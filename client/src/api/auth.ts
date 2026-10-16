@@ -1,0 +1,43 @@
+import { apiRequest } from './http';
+import { clearSession, getSession, saveSession, type Session } from '../auth/session';
+
+export async function login(email: string, password: string): Promise<Session> {
+  const session = await apiRequest<Session>('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password })
+  });
+  await saveSession(session);
+  return session;
+}
+
+export async function register(
+  displayName: string,
+  email: string,
+  password: string
+): Promise<Session> {
+  const session = await apiRequest<Session>('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({ displayName, email, password })
+  });
+  await saveSession(session);
+  return session;
+}
+
+export async function logout(): Promise<void> {
+  const session = await getSession();
+  if (session) {
+    await apiRequest('/auth/logout', {
+      method: 'POST',
+      body: JSON.stringify({ refreshToken: session.refreshToken })
+    }, false).catch(() => undefined);
+  }
+  await clearSession();
+}
+
+export async function deleteAccount(password: string): Promise<void> {
+  await apiRequest<{ deleted: true }>('/auth/account', {
+    method: 'DELETE',
+    body: JSON.stringify({ password })
+  });
+  await clearSession();
+}

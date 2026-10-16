@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "StudySnap",
+    "slug": "studysnap",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "studysnap",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.studysnap.mobile"
+    },
+    "android": {
+      "package": "app.studysnap.mobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#F4F8F3"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "review-reminders"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "StudySnap cần camera để chụp nội dung bài giảng."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

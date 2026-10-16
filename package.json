@@ -1,0 +1,16 @@
+{
+  "name": "studysnap",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.19.0",
+  "scripts": {
+    "dev:client": "pnpm --filter @studysnap/client start",
+    "dev:server": "pnpm --filter @studysnap/server dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

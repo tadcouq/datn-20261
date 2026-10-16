@@ -1,0 +1,12 @@
+node_modules/
+.pnpm-store/
+.env
+.env.*
+!.env.example
+.expo/
+client/android/
+client/ios/
+dist/
+coverage/
+*.log
+.DS_Store

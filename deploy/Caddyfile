@@ -1,0 +1,8 @@
+{$API_DOMAIN} {
+  encode zstd gzip
+  reverse_proxy server:3000
+}
+
+{$MEDIA_DOMAIN} {
+  reverse_proxy minio:9000
+}

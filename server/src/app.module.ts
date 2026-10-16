@@ -1,0 +1,33 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AuthModule } from './auth/auth.module';
+import { validateEnvironment } from './config/env';
+import { HealthModule } from './health/health.module';
+import { GroupsModule } from './groups/groups.module';
+import { PrismaModule } from './prisma/prisma.module';
+import { SharesModule } from './shares/shares.module';
+import { AdminModule } from './admin/admin.module';
+import type { Environment } from './config/env';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnvironment }),
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Environment, true>) => [{
+        ttl: config.get('RATE_LIMIT_TTL_SECONDS', { infer: true }) * 1000,
+        limit: config.get('RATE_LIMIT_MAX', { infer: true })
+      }]
+    }),
+    PrismaModule,
+    AuthModule,
+    GroupsModule,
+    SharesModule,
+    HealthModule,
+    AdminModule
+  ],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }]
+})
+export class AppModule {}
