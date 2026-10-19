@@ -267,6 +267,11 @@ curl -X POST 'http://localhost:3000/v1/groups/0199d0db-32ee-7f99-a6d7-9d2d24e6a5
 
 ## PHẦN 3 — Cấu hình và triển khai cho developer
 
+Runbook thao tác từng lệnh cho Server, Client, Android Emulator và iPhone
+Simulator được tách riêng tại
+[`docs/developer-local-setup.md`](developer-local-setup.md). Phần dưới đây tập
+trung vào quyết định kiến trúc và chuẩn cấu hình dùng chung.
+
 ### 3.1 Monorepo đề xuất
 
 ```text

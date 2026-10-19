@@ -4,7 +4,12 @@
   "private": true,
   "packageManager": "pnpm@10.19.0",
   "scripts": {
+    "infra:up": "docker compose up -d",
+    "infra:down": "docker compose down",
+    "infra:status": "docker compose ps",
     "dev:client": "pnpm --filter @studysnap/client start",
+    "dev:client:ios": "pnpm --filter @studysnap/client ios",
+    "dev:client:android": "pnpm --filter @studysnap/client android",
     "dev:server": "pnpm --filter @studysnap/server dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",

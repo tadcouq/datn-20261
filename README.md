@@ -6,6 +6,7 @@ Bộ tài liệu kiến trúc và cấu hình khởi đầu cho ứng dụng ch�
 dung giảng đường.
 
 - [Hướng dẫn kiến trúc và triển khai](docs/studysnap-implementation-guide.md)
+- [Hướng dẫn Developer: chạy Server, Client và iPhone Simulator](docs/developer-local-setup.md)
 - [OpenAPI contract mẫu](contracts/openapi.yaml)
 - [Biến môi trường client](client/.env.example)
 - [Biến môi trường server](server/.env.example)
