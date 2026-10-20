@@ -2,6 +2,11 @@
 
 Ngày đánh giá: 16/10/2026.
 
+Các yêu cầu bổ sung ghi nhận ngày 20/10/2026 nằm trong
+[backlog sau MVP](post-mvp-backlog.md): cá nhân hóa cài đặt/lịch ôn, chuẩn bị
+widget iPhone và trau chuốt UI. Đây là kế hoạch tiếp theo, chưa phải coverage
+đã hoàn thành của bản MVP.
+
 ## Kết luận
 
 StudySnap hiện là **MVP candidate cho Giai đoạn 1 (local-first) và Social**, đã
