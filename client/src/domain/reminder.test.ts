@@ -30,3 +30,19 @@ describe('nextReminderDate', () => {
     assert.equal(result.getTime(), new Date('2026-10-16T20:00:00').getTime());
   });
 });
+
+it('prepares seven distinct reminders at the selected time separated by retry days', async () => {
+  const { reminderWindow } = await import('./reminder');
+  const dates = reminderWindow(new Date('2026-10-17T10:00:00'), { hour: 8, minute: 15 }, new Date('2026-10-16T12:00:00'), 2);
+  assert.equal(dates.length, 7);
+  assert.equal(dates[0]!.getTime(), new Date('2026-10-18T08:15:00').getTime());
+  assert.equal(dates[6]!.getTime(), new Date('2026-10-30T08:15:00').getTime());
+  assert.equal(new Set(dates.map(Number)).size, 7);
+  assert.throws(() => reminderWindow(new Date(), { hour: 8, minute: 0 }, new Date(), 0));
+});
+
+it('preserves retry cadence when the application is reopened between notifications', async () => {
+  const { reminderWindow } = await import('./reminder');
+  const dates = reminderWindow(new Date('2026-10-17T10:00:00'), { hour: 20, minute: 30 }, new Date('2026-10-18T08:00:00'), 2);
+  assert.equal(dates[0]!.getTime(), new Date('2026-10-19T20:30:00').getTime());
+});

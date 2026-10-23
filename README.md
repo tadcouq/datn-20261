@@ -2,9 +2,12 @@
 
 # StudySnap
 
-Bộ tài liệu kiến trúc và cấu hình khởi đầu cho ứng dụng chụp và ôn tập nội
-dung giảng đường.
+Ứng dụng chụp, tổ chức và ôn tập nội dung giảng đường theo lịch, ưu tiên dữ
+liệu trên thiết bị và hỗ trợ chia sẻ chủ động trong nhóm học.
 
+- [Giới thiệu ứng dụng và chức năng hiện có](docs/studysnap-overview.md)
+- [Trạng thái và checklist sau MVP](docs/post-mvp-backlog.md)
+- [Widget iPhone và hướng dẫn kiểm thử](docs/widget-iphone.md)
 - [Hướng dẫn kiến trúc và triển khai](docs/studysnap-implementation-guide.md)
 - [Hướng dẫn Developer: chạy Server, Client và iPhone Simulator](docs/developer-local-setup.md)
 - [OpenAPI contract mẫu](contracts/openapi.yaml)
@@ -20,7 +23,8 @@ docker compose ps
 
 ## Trạng thái implementation
 
-Vertical slice đầu tiên đã hoạt động:
+Các chức năng nền tảng đã có code (chi tiết trạng thái mới nhất tại
+[giới thiệu ứng dụng](docs/studysnap-overview.md) và [backlog sau MVP](docs/post-mvp-backlog.md)):
 
 - Expo mobile: camera, preview, lưu ảnh app-private, SQLite library.
 - Phiên ôn local với confidence, thời gian nhớ lại tối thiểu 3 giây và lịch

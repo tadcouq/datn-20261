@@ -23,6 +23,7 @@
     },
     "plugins": [
       "expo-router",
+      "./plugins/with-quoted-ios-bundle-script",
       "expo-secure-store",
       [
         "expo-notifications",
@@ -34,6 +35,26 @@
         "expo-camera",
         {
           "cameraPermission": "StudySnap cần camera để chụp nội dung bài giảng."
+        }
+      ],
+      [
+        "expo-widgets",
+        {
+          "bundleIdentifier": "app.studysnap.mobile.widgets",
+          "groupIdentifier": "group.app.studysnap.mobile",
+          "widgets": [
+            {
+              "name": "StudySnapReview",
+              "displayName": "StudySnap",
+              "description": "Ảnh đến hạn ôn tập · Photos due for review",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium"
+                ]
+              }
+            }
+          ]
         }
       ]
     ],

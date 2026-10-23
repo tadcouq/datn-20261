@@ -1,3 +1,4 @@
+import { appendUploadImage } from '../platform/upload-image';
 import { apiRequest } from './http';
 
 export interface ShareSummary {
@@ -18,7 +19,7 @@ export interface ShareReport {
   createdAt: string;
 }
 
-export function createShare(input: {
+export async function createShare(input: {
   groupId: string;
   idempotencyKey: string;
   clientMediaId: string;
@@ -32,11 +33,7 @@ export function createShare(input: {
   body.append('capturedAt', input.capturedAt);
   body.append('width', String(input.width));
   body.append('height', String(input.height));
-  body.append('image', {
-    uri: input.uri,
-    name: `${input.clientMediaId}.jpg`,
-    type: 'image/jpeg'
-  } as unknown as Blob);
+  await appendUploadImage(body, input.uri, `${input.clientMediaId}.jpg`);
   return apiRequest(`/groups/${input.groupId}/shares`, {
     method: 'POST',
     headers: { 'Idempotency-Key': input.idempotencyKey },

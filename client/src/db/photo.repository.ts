@@ -1,3 +1,5 @@
+import { refreshReviewWidget } from '../widgets/publish';
+import { getReviewIntervals } from '../settings/review-settings';
 import { getDatabase } from './database';
 import { nextReview, type ReviewRating } from '../domain/review';
 import { calculateCalibrationPercent, calculateSoftStreak, toLocalDate } from '../domain/progress';
@@ -81,6 +83,7 @@ export async function createPhoto(input: CreatePhotoInput): Promise<void> {
     input.nextReviewAt,
     new Date().toISOString()
   );
+  void refreshReviewWidget().catch(() => undefined);
 }
 
 export async function listPhotos(): Promise<PhotoRecord[]> {
@@ -110,6 +113,7 @@ export async function updatePhoto(input: {
 export async function deletePhotoRecord(id: string): Promise<void> {
   const database = await getDatabase();
   await database.runAsync('DELETE FROM photos WHERE id = ?', id);
+  void refreshReviewWidget().catch(() => undefined);
 }
 
 export async function listDuePhotos(
@@ -136,7 +140,7 @@ export async function recordReview(input: {
 }): Promise<void> {
   const database = await getDatabase();
   const reviewedAt = new Date();
-  const result = nextReview(input.photo.reviewStep, input.rating, reviewedAt);
+  const result = nextReview(input.photo.reviewStep, input.rating, reviewedAt, await getReviewIntervals());
 
   await database.withTransactionAsync(async () => {
     await database.runAsync(
@@ -161,6 +165,7 @@ export async function recordReview(input: {
       input.photo.id
     );
   });
+  void refreshReviewWidget().catch(() => undefined);
 }
 
 export interface ProgressDay {

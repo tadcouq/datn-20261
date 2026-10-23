@@ -1,6 +1,9 @@
+import { refreshReviewWidget } from '@/widgets/publish';
+import { t } from '@/i18n/core';
+import { LanguageProvider, useLanguage } from '@/i18n/language';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
+import { Stack, ThemeProvider, DarkTheme, DefaultTheme } from 'expo-router';
 import { useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
@@ -9,20 +12,35 @@ import { getDatabase } from '@/db/database';
 import { getSession } from '@/auth/session';
 import { processUploadQueue } from '@/queue/upload-queue';
 import { processRemoteDeleteQueue } from '@/queue/delete-queue';
-import { colors } from '@/theme/colors';
-import { refreshReviewReminder } from '@/reminders/review-reminder';
+import { AppThemeProvider, useAppTheme, useThemedStyles } from '@/theme/theme';
+import type { ThemeColors } from '@/theme/colors';
+import { refreshReviewReminder, supportsReviewNotifications } from '@/reminders/review-reminder';
 
 export default function RootLayout() {
+  return <LanguageProvider><AppThemeProvider><RootContent /></AppThemeProvider></LanguageProvider>;
+}
+
+function RootContent() {
+  useLanguage();
+  const { colors, dark } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
 
   useEffect(() => {
-    const notificationSubscription = Notifications.addNotificationResponseReceivedListener(() => {
-      router.push('/(tabs)/review');
+    const appStateSubscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void refreshReviewReminder().catch(() => undefined);
+        void refreshReviewWidget().catch(() => undefined);
+      }
     });
+    const notificationSubscription = supportsReviewNotifications ? Notifications.addNotificationResponseReceivedListener(() => {
+      router.push('/(tabs)/review');
+    }) : undefined;
     getDatabase().then(
       async () => {
         setState('ready');
+        void refreshReviewWidget().catch(() => undefined);
         void refreshReviewReminder().catch(() => undefined);
         try {
           if (await getSession()) {
@@ -35,7 +53,7 @@ export default function RootLayout() {
       },
       () => setState('error')
     );
-    return () => notificationSubscription.remove();
+    return () => { notificationSubscription?.remove(); appStateSubscription.remove(); };
   }, [router]);
 
   if (state !== 'ready') {
@@ -44,7 +62,7 @@ export default function RootLayout() {
         <View style={styles.center}>
           {state === 'loading' ? <ActivityIndicator color={colors.primary} /> : null}
           <Text style={styles.message}>
-            {state === 'loading' ? 'Đang chuẩn bị dữ liệu…' : 'Không thể mở dữ liệu cục bộ.'}
+            {state === 'loading' ? t("Đang chuẩn bị dữ liệu…") : t("Không thể mở dữ liệu cục bộ.")}
           </Text>
         </View>
       </SafeAreaProvider>
@@ -53,13 +71,15 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar style="auto" />
-      <Stack screenOptions={{ headerShown: false }} />
+      <ThemeProvider value={{ ...(dark ? DarkTheme : DefaultTheme), colors: { ...(dark ? DarkTheme : DefaultTheme).colors, background: colors.background, card: colors.surface, text: colors.text, border: colors.border, primary: colors.primary } }}>
+        <StatusBar style={dark ? 'light' : 'dark'} />
+        <Stack screenOptions={{ headerShown: false, headerStyle: { backgroundColor: colors.surface }, headerTintColor: colors.text, contentStyle: { backgroundColor: colors.background } }} />
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   center: {
     flex: 1,
     alignItems: 'center',

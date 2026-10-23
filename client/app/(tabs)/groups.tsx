@@ -1,7 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { DataState } from '@/components/DataState';
+import { readGroupScreen, type GroupScreenState } from '@/features/group-screen';
+import { Alert } from '@/platform/alert';
+import { t, getLocale } from '@/i18n/core';
+import { useLanguage } from '@/i18n/language';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,52 +13,73 @@ import {
   TextInput,
   View
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { deleteAccount, login, logout, register } from '@/api/auth';
 import {
   createGroup,
   createInvite,
   joinGroup,
-  listGroups,
-  type GroupSummary
+  listGroups
 } from '@/api/groups';
 import { getSession, type Session } from '@/auth/session';
-import { colors } from '@/theme/colors';
+import { useAppTheme, useThemedStyles } from '@/theme/theme';
+import type { ThemeColors } from '@/theme/colors';
 import { clearAllServerSyncState } from '@/queue/delete-queue';
 
 export default function GroupsScreen() {
+  useLanguage();
+  const { colors } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
-  const [session, setSession] = useState<Session | null | undefined>(undefined);
-  const [groups, setGroups] = useState<GroupSummary[]>([]);
+  const [screen, setScreen] = useState<GroupScreenState>({ status: 'loading' });
+  const generation = useRef(0);
   const [busy, setBusy] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
 
   const loadGroups = useCallback(async () => {
-    setGroups(await listGroups());
+    const current = ++generation.current;
+    setScreen((previous) => 'session' in previous
+      ? { status: 'groups-loading', session: previous.session }
+      : { status: 'loading' });
+    const result = await readGroupScreen({ getSession, listGroups });
+    if (current === generation.current) setScreen(result);
   }, []);
 
-  useEffect(() => {
-    getSession().then((value) => {
-      setSession(value);
-      if (value) void loadGroups();
-    });
-  }, [loadGroups]);
+  useFocusEffect(useCallback(() => {
+    setScreen({ status: 'loading' });
+    setDeletingAccount(false);
+    setDeletePassword('');
+    void loadGroups();
+    return () => { generation.current++; };
+  }, [loadGroups]));
 
-  if (session === undefined) {
-    return <View style={styles.center}><ActivityIndicator color={colors.primary} /></View>;
-  }
-  if (!session) {
-    return <AuthForm onAuthenticated={(value) => { setSession(value); void loadGroups(); }} />;
+  function signedOut() {
+    generation.current++;
+    setScreen({ status: 'signed-out' });
+    setDeletePassword('');
+    setDeletingAccount(false);
   }
 
-  async function run(action: () => Promise<unknown>): Promise<void> {
+  if (screen.status === 'loading' || screen.status === 'session-error') {
+    return <DataState loading={screen.status === 'loading'} message={t("Không đọc được phiên đăng nhập. Vui lòng thử lại.")} onRetry={() => void loadGroups()} />;
+  }
+  if (!('session' in screen)) {
+    return <AuthForm onAuthenticated={(value) => {
+      setScreen({ status: 'groups-loading', session: value });
+      void loadGroups();
+    }} />;
+  }
+  const session = screen.session;
+  const groups = screen.status === 'ready' ? screen.groups : [];
+
+  async function run(action: () => Promise<unknown>, reload = true): Promise<void> {
     setBusy(true);
     try {
       await action();
-      await loadGroups();
+      if (reload) await loadGroups();
     } catch (error) {
-      Alert.alert('Chưa thực hiện được', error instanceof Error ? error.message : 'Vui lòng thử lại.');
+      Alert.alert(t("Chưa thực hiện được"), error instanceof Error ? t(error.message) : t("Vui lòng thử lại."));
     } finally {
       setBusy(false);
     }
@@ -65,12 +90,9 @@ export default function GroupsScreen() {
     try {
       await deleteAccount(deletePassword);
       await clearAllServerSyncState().catch(() => undefined);
-      setSession(null);
-      setGroups([]);
-      setDeletePassword('');
-      setDeletingAccount(false);
+      signedOut();
     } catch (error) {
-      Alert.alert('Không xóa được tài khoản', error instanceof Error ? error.message : 'Vui lòng thử lại.');
+      Alert.alert(t("Không xóa được tài khoản"), error instanceof Error ? t(error.message) : t("Vui lòng thử lại."));
     } finally {
       setBusy(false);
     }
@@ -80,74 +102,79 @@ export default function GroupsScreen() {
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <View style={styles.accountRow}>
         <View>
-          <Text style={styles.caption}>Đang đăng nhập</Text>
+          <Text style={styles.caption}>{t("Đang đăng nhập")}</Text>
           <Text style={styles.account}>{session.user.displayName || session.user.email}</Text>
         </View>
-        <Pressable onPress={() => run(async () => { await logout(); setSession(null); setGroups([]); })}>
-          <Text style={styles.link}>Đăng xuất</Text>
+        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void run(async () => { await logout(); signedOut(); }, false)}>
+          <Text style={styles.link}>{t("Đăng xuất")}</Text>
         </Pressable>
       </View>
       {deletingAccount ? (
         <View style={styles.dangerCard}>
-          <Text style={styles.dangerTitle}>Xóa tài khoản server</Text>
-          <Text style={styles.caption}>Nhập mật khẩu để xóa tài khoản, nhóm sở hữu và mọi ảnh đã chia sẻ. Dữ liệu học tập local vẫn được giữ.</Text>
+          <Text style={styles.dangerTitle}>{t("Xóa tài khoản server")}</Text>
+          <Text style={styles.caption}>{t("Nhập mật khẩu để xóa tài khoản, nhóm sở hữu và mọi ảnh đã chia sẻ. Dữ liệu học tập local vẫn được giữ.")}</Text>
           <TextInput
             value={deletePassword}
             onChangeText={setDeletePassword}
-            placeholder="Mật khẩu xác nhận"
+            placeholder={t("Mật khẩu xác nhận")}
             secureTextEntry
             style={styles.input}
           />
           <View style={styles.actionRow}>
             <Pressable style={[styles.smallButton, styles.cancelButton]} disabled={busy} onPress={() => { setDeletingAccount(false); setDeletePassword(''); }}>
-              <Text style={styles.cancelText}>Hủy</Text>
+              <Text style={styles.cancelText}>{t("Hủy")}</Text>
             </Pressable>
             <Pressable
               style={[styles.smallButton, styles.dangerButton, (!deletePassword || busy) && styles.disabled]}
               disabled={!deletePassword || busy}
               onPress={() => void removeAccount()}
             >
-              <Text style={styles.primaryText}>Xóa vĩnh viễn</Text>
+              <Text style={styles.primaryText}>{t("Xóa vĩnh viễn")}</Text>
             </Pressable>
           </View>
         </View>
       ) : (
         <Pressable disabled={busy} onPress={() => setDeletingAccount(true)}>
-          <Text style={styles.deleteAccountLink}>Xóa tài khoản server</Text>
+          <Text style={styles.deleteAccountLink}>{t("Xóa tài khoản server")}</Text>
         </Pressable>
       )}
 
       <GroupAction
-        title="Tạo nhóm"
-        placeholder="Tên nhóm học"
-        button="Tạo"
+        title={t("Tạo nhóm")}
+        placeholder={t("Tên nhóm học")}
+        button={t("Tạo")}
         disabled={busy}
         onSubmit={(value) => run(() => createGroup(value))}
       />
       <GroupAction
-        title="Vào nhóm"
-        placeholder="Mã mời"
-        button="Tham gia"
+        title={t("Vào nhóm")}
+        placeholder={t("Mã mời")}
+        button={t("Tham gia")}
         disabled={busy}
         onSubmit={(value) => run(() => joinGroup(value))}
       />
 
-      <Text style={styles.sectionTitle}>Nhóm của bạn</Text>
-      {groups.length === 0 ? <Text style={styles.empty}>Bạn chưa tham gia nhóm nào.</Text> : null}
+      <Text style={styles.sectionTitle}>{t("Nhóm của bạn")}</Text>
+      {screen.status === 'ready' && groups.length === 0 ? <Text style={styles.empty}>{t("Bạn chưa tham gia nhóm nào.")}</Text> : null}
+      {(screen.status === 'groups-loading' || screen.status === 'groups-error') && <DataState
+        loading={screen.status === 'groups-loading'}
+        message={t("Không tải được nhóm. Kiểm tra kết nối rồi thử lại.")}
+        onRetry={() => void loadGroups()}
+      />}
       {groups.map((group) => (
         <View key={group.id} style={styles.groupCard}>
           <Pressable
             style={styles.groupInfo}
             accessibilityRole="button"
-            accessibilityLabel={`Mở bảng tin nhóm ${group.name}`}
+            accessibilityLabel={t("Mở bảng tin nhóm {0}", { 0: group.name })}
             onPress={() => router.push({
               pathname: '/groups/[groupId]',
               params: { groupId: group.id, name: group.name, role: group.role }
             })}
           >
             <Text style={styles.groupName}>{group.name}</Text>
-            <Text style={styles.caption}>{group.memberCount} thành viên · {group.role}</Text>
-            <Text style={styles.openFeed}>Mở bảng tin →</Text>
+            <Text style={styles.caption}>{t("{0} thành viên · {1}", { 0: group.memberCount, 1: group.role })}</Text>
+            <Text style={styles.openFeed}>{t("Mở bảng tin →")}</Text>
           </Pressable>
           {group.role === 'OWNER' ? (
             <Pressable
@@ -155,10 +182,10 @@ export default function GroupsScreen() {
               disabled={busy}
               onPress={() => run(async () => {
                 const invite = await createInvite(group.id);
-                Alert.alert('Mã mời', `${invite.code}\nHết hạn: ${new Date(invite.expiresAt).toLocaleString('vi-VN')}`);
+                Alert.alert(t("Mã mời"), t("{0}\nHết hạn: {1}", { 0: invite.code, 1: new Date(invite.expiresAt).toLocaleString(getLocale()) }));
               })}
             >
-              <Text style={styles.outlineText}>Mời</Text>
+              <Text style={styles.outlineText}>{t("Mời")}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -168,6 +195,9 @@ export default function GroupsScreen() {
 }
 
 function AuthForm({ onAuthenticated }: { onAuthenticated: (session: Session) => void }) {
+  useLanguage();
+  const { colors } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -182,20 +212,21 @@ function AuthForm({ onAuthenticated }: { onAuthenticated: (session: Session) => 
         : await register(displayName.trim(), email.trim(), password);
       onAuthenticated(session);
     } catch (error) {
-      Alert.alert('Không thể đăng nhập', error instanceof Error ? error.message : 'Vui lòng thử lại.');
+      Alert.alert(t("Không thể đăng nhập"), error instanceof Error ? t(error.message) : t("Vui lòng thử lại."));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <View style={styles.authContainer}>
-      <Text style={styles.title}>{mode === 'login' ? 'Đăng nhập để dùng nhóm' : 'Tạo tài khoản'}</Text>
-      <Text style={styles.description}>Camera, thư viện và ôn tập vẫn hoạt động khi chưa đăng nhập.</Text>
+    <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.authContainer}>
+      <Text style={styles.title}>{mode === 'login' ? t("Đăng nhập để dùng nhóm") : t("Tạo tài khoản")}</Text>
+      <Text style={styles.description}>{t("Camera, thư viện và ôn tập vẫn hoạt động khi chưa đăng nhập.")}</Text>
       {mode === 'register' ? (
-        <TextInput value={displayName} onChangeText={setDisplayName} placeholder="Tên hiển thị" style={styles.input} />
+        <TextInput accessibilityLabel={t("Tên hiển thị")} value={displayName} onChangeText={setDisplayName} placeholder={t("Tên hiển thị")} style={styles.input} />
       ) : null}
       <TextInput
+        accessibilityLabel="Email"
         value={email}
         onChangeText={setEmail}
         placeholder="Email"
@@ -204,19 +235,20 @@ function AuthForm({ onAuthenticated }: { onAuthenticated: (session: Session) => 
         style={styles.input}
       />
       <TextInput
+        accessibilityLabel={t("Mật khẩu tối thiểu 8 ký tự")}
         value={password}
         onChangeText={setPassword}
-        placeholder="Mật khẩu tối thiểu 8 ký tự"
+        placeholder={t("Mật khẩu tối thiểu 8 ký tự")}
         secureTextEntry
         style={styles.input}
       />
-      <Pressable style={[styles.primaryButton, busy && styles.disabled]} onPress={submit} disabled={busy}>
-        {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>{mode === 'login' ? 'Đăng nhập' : 'Đăng ký'}</Text>}
+      <Pressable accessibilityRole="button" style={[styles.primaryButton, busy && styles.disabled]} onPress={submit} disabled={busy}>
+        {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>{mode === 'login' ? t("Đăng nhập") : t("Đăng ký")}</Text>}
       </Pressable>
-      <Pressable onPress={() => setMode((value) => value === 'login' ? 'register' : 'login')}>
-        <Text style={styles.link}>{mode === 'login' ? 'Chưa có tài khoản? Đăng ký' : 'Đã có tài khoản? Đăng nhập'}</Text>
+      <Pressable accessibilityRole="button" disabled={busy} style={{ minHeight: 48, justifyContent: 'center' }} onPress={() => setMode((value) => value === 'login' ? 'register' : 'login')}>
+        <Text style={styles.link}>{mode === 'login' ? t("Chưa có tài khoản? Đăng ký") : t("Đã có tài khoản? Đăng nhập")}</Text>
       </Pressable>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -227,6 +259,9 @@ function GroupAction(props: {
   disabled: boolean;
   onSubmit: (value: string) => void;
 }) {
+  useLanguage();
+  const { colors } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
   const [value, setValue] = useState('');
   return (
     <View style={styles.actionCard}>
@@ -245,15 +280,15 @@ function GroupAction(props: {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background },
   container: { padding: 16, gap: 14, backgroundColor: colors.background },
-  authContainer: { flex: 1, justifyContent: 'center', gap: 12, padding: 24, backgroundColor: colors.background },
+  authContainer: { flexGrow: 1, justifyContent: 'center', gap: 12, padding: 24, backgroundColor: colors.background },
   title: { color: colors.text, fontSize: 24, fontWeight: '800', textAlign: 'center' },
   description: { color: colors.muted, lineHeight: 22, textAlign: 'center', marginBottom: 8 },
   input: { minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 14, color: colors.text, backgroundColor: colors.surface },
   primaryButton: { minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.primary },
-  primaryText: { color: '#fff', fontWeight: '800' },
+  primaryText: { color: colors.onPrimary, fontWeight: '800' },
   link: { color: colors.primary, fontWeight: '700', textAlign: 'center' },
   disabled: { opacity: 0.45 },
   accountRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },

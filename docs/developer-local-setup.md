@@ -421,3 +421,74 @@ docker compose config --quiet
 
 Khi báo lỗi API, cung cấp HTTP status, `error.code` và `traceId`; không gửi token,
 password, signed media URL hoặc nội dung ảnh.
+
+## Dev mode trong ứng dụng (post-MVP, 21/10/2026)
+
+Mở **Cài đặt** ở đầu bất kỳ tab nào → mục **Dev mode** để vào trang cài đặt phụ. Tính năng có trong cả
+bản release, không phụ thuộc `__DEV__`. URL mặc định vẫn lấy từ
+`EXPO_PUBLIC_API_BASE_URL` của bản build.
+
+1. Nhập URL API đầy đủ (ô URL luôn cho sửa, sửa sẽ tự bật Dev mode), gồm prefix (mặc định `/v1`), ví dụ
+   `http://192.168.1.10:3000/v1` hoặc `https://test.example.com/v1`.
+2. Chọn **Kiểm tra kết nối** để thử URL đang nhập trước khi lưu. Hai dòng trạng
+   thái kiểm tra `/health/live` và `/health/ready`, có độ trễ và thời điểm đo.
+   Chỉ phản hồi đúng envelope StudySnap mới được coi là thành công. Ready
+   hiện chỉ kiểm tra PostgreSQL qua backend, không xác nhận Redis/MinIO.
+3. Chọn **Lưu và áp dụng** (chỉ bật khi có thay đổi). Trang giữ nguyên, đọc lại
+   cấu hình đã lưu và cập nhật dòng **Đang dùng**. Nếu URL thực tế đổi, ứng dụng yêu cầu xác nhận đăng
+   xuất, hủy hàng đợi upload/delete và bỏ liên kết `shared_copies` trên máy.
+   Ảnh gốc/lịch ôn không bị xóa; bản chia sẻ trên server cũ vẫn tồn tại, cần
+   quản lý từ bảng tin nhóm của server đó. Đang request/refresh token/đồng bộ
+   thì thao tác đổi server bị từ chối để tránh gửi nhầm tác vụ/token.
+4. Chọn **Mặc định**, rồi **Lưu và áp dụng** để quay về URL của bản build.
+
+URL được lưu trên thiết bị, giữ qua lần mở app; kiểm tra health không gửi
+Authorization, không đăng nhập và không tự lưu. Chỉ dùng máy chủ tin cậy:
+đăng nhập sau khi đổi URL sẽ gửi thông tin đăng nhập tới máy chủ được chọn.
+
+Điện thoại cần truy cập được IP của host Docker và cổng đã publish, không dùng
+hostname nội bộ Compose (`server`, `postgres`) hoặc localhost của máy tính.
+Trên điện thoại, localhost là điện thoại. Với server internet, dùng HTTPS có
+chứng chỉ hợp lệ. Dev mode không vượt qua ATS/cleartext policy: HTTP có thể bị
+chặn trên bản release; cấu hình iOS hiện chỉ cho local networking. Muốn thử
+HTTP tùy ý cần bản build dành cho kiểm thử với chính sách native phù hợp,
+hoặc đặt reverse proxy HTTPS trước Docker. Không bật cleartext toàn cục trong
+bản phát hành chỉ vì có công tắc Dev mode. Nếu chạy web, còn phải cấu hình
+CORS ở backend và tránh mixed content HTTPS→HTTP.
+
+### Kiểm tra thủ công trước phát hành
+
+- API đúng + DB chạy: cả hai dòng thành công; tắt DB: live thành công, ready lỗi.
+- Sai port, offline, TLS sai: hiển thị lỗi; hết 5 giây phải thoát trạng thái chờ.
+- URL trả HTML/JSON khác dù HTTP 200: thất bại, không báo kết nối giả.
+- Sửa URL sau khi đo: xóa kết quả cũ; hủy xác nhận: URL đang dùng không đổi.
+- Đổi server khi đã đăng nhập và có tác vụ chờ: không gửi token/job cũ sang
+  server mới; mở Nhóm yêu cầu đăng nhập lại. Đang đồng bộ: không cho đổi.
+- Đóng/mở app: giữ lựa chọn; tắt Dev mode và lưu: trở về mặc định.
+- Xóa dữ liệu học tập: vẫn giữ cấu hình server, tránh đưa session sang host khác.
+- Thử trên iPhone và Android thật cùng LAN, sau đó thử API HTTPS trên internet.
+
+
+## Web local (22/10/2026)
+
+Chạy `pnpm dev:client:web`, build bằng `pnpm build:web` (output `client/dist`).
+Metro đã nhận `.wasm` và gửi các header cần cho SQLite worker:
+
+```http
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: require-corp
+```
+
+Khi host bản export, cấu hình cả hai header trên static server, phục vụ WASM
+với MIME `application/wasm`, và fallback route về `index.html`. Dùng HTTPS
+(hoặc localhost) cho các API trình duyệt yêu cầu secure context. Kiểm tra
+`crossOriginIsolated` trước khi đánh giá lỗi SQLite. Header cô lập origin
+có thể ảnh hưởng ảnh/tài nguyên từ server khác; cần QA social media riêng.
+
+Web chưa đạt parity mobile: nhắc ôn nền chỉ hỗ trợ iOS/Android. Đã có adapter
+lưu ảnh vào SQLite, tải JSON, session theo tab và hộp xác nhận; còn cần QA
+runtime trên trình duyệt. Có nút chọn JPEG/PNG/WebP tối đa 20 MB khi chưa cấp
+camera. Session web giữ qua reload bằng sessionStorage; đóng tab có thể cần
+đăng nhập lại. Export metadata không kèm bytes ảnh. Dữ liệu học tập web phụ
+thuộc quota/lưu trữ của trình duyệt; cần đo với thư viện lớn trước pilot.
+Kế hoạch và checkpoint: [post-MVP](post-mvp-backlog.md).

@@ -1,7 +1,9 @@
+import { Alert } from '@/platform/alert';
+import { t, getLocale } from '@/i18n/core';
+import { useLanguage } from '@/i18n/language';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Image,
   Modal,
@@ -15,7 +17,8 @@ import {
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { deleteShare, getMediaUrl, listShares, reportShare, type ShareSummary } from '@/api/shares';
 import { getSession } from '@/auth/session';
-import { colors } from '@/theme/colors';
+import { useAppTheme, useThemedStyles } from '@/theme/theme';
+import type { ThemeColors } from '@/theme/colors';
 import {
   deleteGroup,
   leaveGroup,
@@ -29,10 +32,13 @@ import { clearGroupSyncState } from '@/queue/delete-queue';
 const DEFAULT_REPORT_REASON = 'Nội dung không phù hợp';
 
 export default function GroupFeedScreen() {
+  useLanguage();
+  const { colors } = useAppTheme();
+  const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const params = useLocalSearchParams<{ groupId: string; name?: string; role?: string }>();
   const groupId = Array.isArray(params.groupId) ? params.groupId[0] : params.groupId;
-  const groupName = valueOf(params.name) || 'Nhóm học';
+  const groupName = valueOf(params.name) || t("Nhóm học");
   const isOwner = valueOf(params.role) === 'OWNER';
   const [currentUserId, setCurrentUserId] = useState<string>();
   const [shares, setShares] = useState<ShareSummary[]>([]);
@@ -54,7 +60,7 @@ export default function GroupFeedScreen() {
       setShares(nextShares);
       setMembers(nextMembers);
     } catch (error) {
-      Alert.alert('Không tải được bảng tin', messageOf(error));
+      Alert.alert(t("Không tải được bảng tin"), messageOf(error));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -73,17 +79,17 @@ export default function GroupFeedScreen() {
       const media = await getMediaUrl(groupId, share.id);
       setFullImageUrl(media.url);
     } catch (error) {
-      Alert.alert('Không mở được ảnh', messageOf(error));
+      Alert.alert(t("Không mở được ảnh"), messageOf(error));
     } finally {
       setActionShareId(undefined);
     }
   }
 
   function confirmDelete(share: ShareSummary): void {
-    Alert.alert('Gỡ ảnh khỏi nhóm?', 'Ảnh chia sẻ sẽ không còn xuất hiện với các thành viên.', [
-      { text: 'Hủy', style: 'cancel' },
+    Alert.alert(t("Gỡ ảnh khỏi nhóm?"), t("Ảnh chia sẻ sẽ không còn xuất hiện với các thành viên."), [
+      { text: t("Hủy"), style: 'cancel' },
       {
-        text: 'Gỡ ảnh',
+        text: t("Gỡ ảnh"),
         style: 'destructive',
         onPress: () => void removeShare(share)
       }
@@ -97,16 +103,16 @@ export default function GroupFeedScreen() {
       await deleteShare(groupId, share.id);
       setShares((current) => current.filter((item) => item.id !== share.id));
     } catch (error) {
-      Alert.alert('Không gỡ được ảnh', messageOf(error));
+      Alert.alert(t("Không gỡ được ảnh"), messageOf(error));
     } finally {
       setActionShareId(undefined);
     }
   }
 
   function confirmReport(share: ShareSummary): void {
-    Alert.alert('Báo cáo nội dung?', DEFAULT_REPORT_REASON, [
-      { text: 'Hủy', style: 'cancel' },
-      { text: 'Báo cáo', onPress: () => void submitReport(share) }
+    Alert.alert(t("Báo cáo nội dung?"), t(DEFAULT_REPORT_REASON), [
+      { text: t("Hủy"), style: 'cancel' },
+      { text: t("Báo cáo"), onPress: () => void submitReport(share) }
     ]);
   }
 
@@ -115,18 +121,18 @@ export default function GroupFeedScreen() {
     setActionShareId(share.id);
     try {
       await reportShare(groupId, share.id, DEFAULT_REPORT_REASON);
-      Alert.alert('Đã gửi báo cáo', 'Quản trị viên nhóm có thể xem xét nội dung này.');
+      Alert.alert(t("Đã gửi báo cáo"), t("Quản trị viên nhóm có thể xem xét nội dung này."));
     } catch (error) {
-      Alert.alert('Không gửi được báo cáo', messageOf(error));
+      Alert.alert(t("Không gửi được báo cáo"), messageOf(error));
     } finally {
       setActionShareId(undefined);
     }
   }
 
   function confirmLeave(): void {
-    Alert.alert('Rời nhóm?', 'Mọi ảnh bạn đã chia sẻ trong nhóm sẽ bị gỡ. Ảnh gốc trên máy vẫn được giữ.', [
-      { text: 'Hủy', style: 'cancel' },
-      { text: 'Rời nhóm', style: 'destructive', onPress: () => void leaveCurrentGroup() }
+    Alert.alert(t("Rời nhóm?"), t("Mọi ảnh bạn đã chia sẻ trong nhóm sẽ bị gỡ. Ảnh gốc trên máy vẫn được giữ."), [
+      { text: t("Hủy"), style: 'cancel' },
+      { text: t("Rời nhóm"), style: 'destructive', onPress: () => void leaveCurrentGroup() }
     ]);
   }
 
@@ -137,16 +143,16 @@ export default function GroupFeedScreen() {
       await clearGroupSyncState(groupId);
       router.back();
     } catch (error) {
-      Alert.alert('Không rời được nhóm', messageOf(error));
+      Alert.alert(t("Không rời được nhóm"), messageOf(error));
     } finally {
       setManagementBusy(false);
     }
   }
 
   function confirmRemoveMember(member: GroupMemberSummary): void {
-    Alert.alert('Xóa thành viên?', `${member.displayName || member.email} và các ảnh họ đã chia sẻ sẽ bị gỡ khỏi nhóm.`, [
-      { text: 'Hủy', style: 'cancel' },
-      { text: 'Xóa', style: 'destructive', onPress: () => void removeMember(member) }
+    Alert.alert(t("Xóa thành viên?"), t("{0} và các ảnh họ đã chia sẻ sẽ bị gỡ khỏi nhóm.", { 0: member.displayName || member.email }), [
+      { text: t("Hủy"), style: 'cancel' },
+      { text: t("Xóa"), style: 'destructive', onPress: () => void removeMember(member) }
     ]);
   }
 
@@ -157,16 +163,16 @@ export default function GroupFeedScreen() {
       setMembers((current) => current.filter((item) => item.id !== member.id));
       setShares((current) => current.filter((share) => share.ownerId !== member.id));
     } catch (error) {
-      Alert.alert('Không xóa được thành viên', messageOf(error));
+      Alert.alert(t("Không xóa được thành viên"), messageOf(error));
     } finally {
       setManagementBusy(false);
     }
   }
 
   function confirmDeleteGroup(): void {
-    Alert.alert('Giải tán nhóm?', 'Mã mời, membership và toàn bộ ảnh chia sẻ của nhóm sẽ bị xóa vĩnh viễn.', [
-      { text: 'Hủy', style: 'cancel' },
-      { text: 'Giải tán', style: 'destructive', onPress: () => void deleteCurrentGroup() }
+    Alert.alert(t("Giải tán nhóm?"), t("Mã mời, membership và toàn bộ ảnh chia sẻ của nhóm sẽ bị xóa vĩnh viễn."), [
+      { text: t("Hủy"), style: 'cancel' },
+      { text: t("Giải tán"), style: 'destructive', onPress: () => void deleteCurrentGroup() }
     ]);
   }
 
@@ -177,7 +183,7 @@ export default function GroupFeedScreen() {
       await clearGroupSyncState(groupId);
       router.back();
     } catch (error) {
-      Alert.alert('Không giải tán được nhóm', messageOf(error));
+      Alert.alert(t("Không giải tán được nhóm"), messageOf(error));
     } finally {
       setManagementBusy(false);
     }
@@ -187,9 +193,9 @@ export default function GroupFeedScreen() {
     setManagementBusy(true);
     try {
       const result = await revokeInvites(groupId);
-      Alert.alert('Đã thu hồi', `${result.revoked} mã mời còn hiệu lực đã bị thu hồi.`);
+      Alert.alert(t("Đã thu hồi"), t("{0} mã mời còn hiệu lực đã bị thu hồi.", { 0: result.revoked }));
     } catch (error) {
-      Alert.alert('Không thu hồi được mã mời', messageOf(error));
+      Alert.alert(t("Không thu hồi được mã mời"), messageOf(error));
     } finally {
       setManagementBusy(false);
     }
@@ -198,8 +204,8 @@ export default function GroupFeedScreen() {
   if (!groupId) {
     return (
       <SafeAreaView style={styles.center}>
-        <Text style={styles.empty}>Thiếu mã nhóm.</Text>
-        <Pressable onPress={() => router.back()}><Text style={styles.link}>Quay lại</Text></Pressable>
+        <Text style={styles.empty}>{t("Thiếu mã nhóm.")}</Text>
+        <Pressable onPress={() => router.back()}><Text style={styles.link}>{t("Quay lại")}</Text></Pressable>
       </SafeAreaView>
     );
   }
@@ -215,10 +221,10 @@ export default function GroupFeedScreen() {
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.list}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={colors.primary} />}
-          ListEmptyComponent={<Text style={styles.empty}>Nhóm chưa có ảnh chia sẻ.</Text>}
+          ListEmptyComponent={<Text style={styles.empty}>{t("Nhóm chưa có ảnh chia sẻ.")}</Text>}
           ListHeaderComponent={
             <View style={styles.managementCard}>
-              <Text style={styles.managementTitle}>Quản lý nhóm</Text>
+              <Text style={styles.managementTitle}>{t("Quản lý nhóm")}</Text>
               {isOwner ? (
                 <>
                   {members.map((member) => (
@@ -229,23 +235,23 @@ export default function GroupFeedScreen() {
                       </View>
                       {member.role === 'MEMBER' ? (
                         <Pressable disabled={managementBusy} onPress={() => confirmRemoveMember(member)}>
-                          <Text style={styles.delete}>Xóa</Text>
+                          <Text style={styles.delete}>{t("Xóa")}</Text>
                         </Pressable>
                       ) : null}
                     </View>
                   ))}
                   <View style={styles.managementActions}>
                     <Pressable disabled={managementBusy} style={styles.outlineAction} onPress={() => void revokeCurrentInvites()}>
-                      <Text style={styles.link}>Thu hồi mã mời</Text>
+                      <Text style={styles.link}>{t("Thu hồi mã mời")}</Text>
                     </Pressable>
                     <Pressable disabled={managementBusy} style={styles.dangerAction} onPress={confirmDeleteGroup}>
-                      <Text style={styles.delete}>Giải tán nhóm</Text>
+                      <Text style={styles.delete}>{t("Giải tán nhóm")}</Text>
                     </Pressable>
                   </View>
                 </>
               ) : (
                 <Pressable disabled={managementBusy} style={styles.dangerAction} onPress={confirmLeave}>
-                  <Text style={styles.delete}>Rời nhóm</Text>
+                  <Text style={styles.delete}>{t("Rời nhóm")}</Text>
                 </Pressable>
               )}
             </View>
@@ -261,15 +267,15 @@ export default function GroupFeedScreen() {
                 </Pressable>
                 <View style={styles.cardFooter}>
                   <View style={styles.meta}>
-                    <Text style={styles.date}>{new Date(item.createdAt).toLocaleString('vi-VN')}</Text>
-                    <Text style={styles.size}>{item.width} × {item.height}</Text>
+                    <Text style={styles.date}>{new Date(item.createdAt).toLocaleString(getLocale())}</Text>
+                    <Text style={styles.size}>{t("{0} × {1}", { 0: item.width, 1: item.height })}</Text>
                   </View>
                   <Pressable disabled={busy} onPress={() => confirmReport(item)}>
-                    <Text style={styles.report}>Báo cáo</Text>
+                    <Text style={styles.report}>{t("Báo cáo")}</Text>
                   </Pressable>
                   {canDelete ? (
                     <Pressable disabled={busy} onPress={() => confirmDelete(item)}>
-                      <Text style={styles.delete}>Gỡ</Text>
+                      <Text style={styles.delete}>{t("Gỡ")}</Text>
                     </Pressable>
                   ) : null}
                 </View>
@@ -282,7 +288,7 @@ export default function GroupFeedScreen() {
       <Modal visible={Boolean(fullImageUrl)} transparent animationType="fade" onRequestClose={() => setFullImageUrl(undefined)}>
         <View style={styles.modal}>
           <Pressable style={styles.closeButton} onPress={() => setFullImageUrl(undefined)}>
-            <Text style={styles.closeText}>Đóng</Text>
+            <Text style={styles.closeText}>{t("Đóng")}</Text>
           </Pressable>
           {fullImageUrl ? <Image source={{ uri: fullImageUrl }} style={styles.fullImage} resizeMode="contain" /> : null}
         </View>
@@ -296,10 +302,10 @@ function valueOf(value: string | string[] | undefined): string | undefined {
 }
 
 function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : 'Vui lòng thử lại.';
+  return error instanceof Error ? t(error.message) : t("Vui lòng thử lại.");
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: colors.background },
   list: { padding: 14, gap: 14 },

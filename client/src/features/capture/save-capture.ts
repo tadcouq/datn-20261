@@ -1,9 +1,10 @@
+import { addReviewDays } from '../../domain/time';
+import { getReviewIntervals } from '../../settings/review-settings';
 import * as Crypto from 'expo-crypto';
-import * as FileSystem from 'expo-file-system/legacy';
+import { persistCapture, removeCapture } from '../../platform/capture-storage';
 import { createPhoto } from '../../db/photo.repository';
 import { setSetting } from '../../db/settings.repository';
 
-const CAPTURE_DIRECTORY = `${FileSystem.documentDirectory}captures/`;
 
 function localDate(date: Date): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -23,15 +24,11 @@ export async function saveCapture(input: {
   subjectName: string;
   note?: string;
 }): Promise<string> {
-  if (!FileSystem.documentDirectory) throw new Error('App storage is unavailable');
   const id = Crypto.randomUUID();
-  const destination = `${CAPTURE_DIRECTORY}${id}.jpg`;
   const capturedAt = new Date();
-  const firstReview = new Date(capturedAt);
-  firstReview.setDate(firstReview.getDate() + 1);
+  const firstReview = addReviewDays(capturedAt, (await getReviewIntervals())[0]!);
 
-  await FileSystem.makeDirectoryAsync(CAPTURE_DIRECTORY, { intermediates: true });
-  await FileSystem.moveAsync({ from: input.temporaryUri, to: destination });
+  const destination = await persistCapture(input.temporaryUri, id);
 
   try {
     await createPhoto({
@@ -46,10 +43,11 @@ export async function saveCapture(input: {
       deviceTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
       nextReviewAt: firstReview.toISOString()
     });
-    if (input.subjectName.trim()) await setSetting('lastSubjectName', input.subjectName.trim());
-    return id;
   } catch (error) {
-    await FileSystem.deleteAsync(destination, { idempotent: true });
+    await removeCapture(destination);
     throw error;
   }
+  // A preference failure must not delete an image already committed to SQLite.
+  if (input.subjectName.trim()) await setSetting('lastSubjectName', input.subjectName.trim()).catch(() => undefined);
+  return id;
 }

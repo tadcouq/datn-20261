@@ -33,3 +33,9 @@ describe('nextReview', () => {
     });
   });
 });
+
+it('uses custom intervals for remembered, blurred and forgotten reviews', () => {
+  assert.equal(nextReview(0, 'remembered', NOW, [2, 5, 10, 20]).nextReviewAt, '2026-10-20T08:00:00.000Z');
+  assert.equal(nextReview(3, 'forgot', NOW, [2, 5, 10, 20]).nextReviewAt, '2026-10-17T08:00:00.000Z');
+  assert.equal(nextReview(2, 'blurred', NOW, [2, 5, 10, 20]).nextReviewAt, '2026-10-17T08:00:00.000Z');
+});

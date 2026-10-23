@@ -1,6 +1,8 @@
 import { clearSession, getSession, saveSession, type Session } from '../auth/session';
+import { refreshStoredSession } from '../auth/refresh-session';
 
-const baseUrl = process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://localhost:3000/v1';
+import { getApiBaseUrl } from '../settings/developer';
+import { withServerOperation } from '../settings/server-runtime';
 
 interface Envelope<T> {
   data: T;
@@ -36,18 +38,17 @@ async function parseError(response: Response): Promise<ApiError> {
 }
 
 async function rotateSession(refreshToken: string): Promise<Session> {
-  const response = await fetch(`${baseUrl}/auth/refresh`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refreshToken })
+  const baseUrl = await getApiBaseUrl();
+  return refreshStoredSession({
+    request: () => fetch(`${baseUrl}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken })
+    }),
+    parseError,
+    clearSession,
+    saveSession
   });
-  if (!response.ok) {
-    await clearSession();
-    throw await parseError(response);
-  }
-  const session = (await response.json() as Envelope<Session>).data;
-  await saveSession(session);
-  return session;
 }
 
 export async function apiRequest<T>(
@@ -55,19 +56,22 @@ export async function apiRequest<T>(
   init: RequestInit = {},
   retry = true
 ): Promise<T> {
-  const session = await getSession();
-  const headers = new Headers(init.headers);
-  if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json');
-  if (session) headers.set('Authorization', `Bearer ${session.accessToken}`);
+  return withServerOperation(async () => {
+    const baseUrl = await getApiBaseUrl();
+    const session = await getSession();
+    const headers = new Headers(init.headers);
+    if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json');
+    if (session) headers.set('Authorization', `Bearer ${session.accessToken}`);
 
-  const response = await fetch(`${baseUrl}${path}`, { ...init, headers });
-  if (response.ok) return (await response.json() as Envelope<T>).data;
+    const response = await fetch(`${baseUrl}${path}`, { ...init, headers });
+    if (response.ok) return (await response.json() as Envelope<T>).data;
 
-  const error = await parseError(response);
-  if (retry && session && error.status === 401 && error.code === 'AUTH_ACCESS_EXPIRED') {
-    refreshPromise ??= rotateSession(session.refreshToken).finally(() => { refreshPromise = null; });
-    await refreshPromise;
-    return apiRequest<T>(path, init, false);
-  }
-  throw error;
+    const error = await parseError(response);
+    if (retry && session && error.status === 401 && error.code === 'AUTH_ACCESS_EXPIRED') {
+      refreshPromise ??= rotateSession(session.refreshToken).finally(() => { refreshPromise = null; });
+      await refreshPromise;
+      return apiRequest<T>(path, init, false);
+    }
+    throw error;
+  });
 }
