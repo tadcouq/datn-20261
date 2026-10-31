@@ -55,3 +55,24 @@ export function scoreTextMatch(captureText: string, slideText: string): number {
   const phraseScore = dice(bigrams(captureTokens), bigrams(slideTokens));
   return Math.min(1, cosineScore * 0.35 + coverageScore * 0.5 + phraseScore * 0.15);
 }
+
+export type MatchConfidence = 'LOW' | 'MEDIUM' | 'HIGH';
+
+/** Top 4 slides by score; OCR text shorter than minCharacters never matches. */
+export function rankSlides<T extends { text: string }>(
+  ocrText: string,
+  slides: readonly T[],
+  minCharacters: number
+): Array<{ slide: T; score: number }> {
+  const normalized = ocrText.trim();
+  if (normalized.length < minCharacters) return [];
+  return slides
+    .map((slide) => ({ slide, score: scoreTextMatch(normalized, slide.text) }))
+    .filter(({ score }) => score > 0)
+    .sort((left, right) => right.score - left.score)
+    .slice(0, 4);
+}
+
+export function matchConfidence(bestScore: number): MatchConfidence {
+  return bestScore >= 0.75 ? 'HIGH' : bestScore >= 0.4 ? 'MEDIUM' : 'LOW';
+}

@@ -155,3 +155,32 @@ describe('DeckIngestProcessor.reconcileOrphans', () => {
     assert.equal(deckUpdates[0].where.id, deckId);
   });
 });
+
+describe('DeckIngestProcessor.rematchPendingCaptures', () => {
+  it('suggests slides for PENDING captures of the week without confirming them', async () => {
+    const updates: any[] = [];
+    const database = {
+      capture: {
+        findMany: async (query: any) => {
+          assert.deepEqual(query.where, { weekId: 'week', matchStatus: 'PENDING', ocrText: { not: '' } });
+          return [
+            { id: 'c-match', ocrText: 'hồi quy tuyến tính sai số bình phương' },
+            { id: 'c-miss', ocrText: 'nhiếp ảnh phong cảnh ban đêm' }
+          ];
+        },
+        updateMany: async (input: any) => { updates.push(input); return { count: 1 }; }
+      },
+      slide: {
+        findMany: async () => [{ id: 's1', text: 'Hồi quy tuyến tính tối thiểu hóa tổng sai số bình phương.' }]
+      }
+    };
+    const processor = new DeckIngestProcessor({} as any, {} as any, { get: () => 15 } as any);
+
+    assert.equal(await processor.rematchPendingCaptures(database as any, 'week'), 1);
+    assert.equal(updates.length, 1);
+    assert.deepEqual(updates[0].where, { id: 'c-match', matchStatus: 'PENDING' });
+    assert.equal(updates[0].data.matchStatus, 'SUGGESTED');
+    assert.ok(updates[0].data.matchScore > 0);
+    assert.equal(updates[0].data.slideId, undefined);
+  });
+});

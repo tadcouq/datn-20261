@@ -5,7 +5,7 @@ import type { Environment } from '../config/env';
 import { CoursesService } from '../courses/courses.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
-import { scoreTextMatch } from './text-matching';
+import { matchConfidence, rankSlides, type MatchConfidence } from './text-matching';
 
 @Injectable()
 export class SlidesService {
@@ -28,29 +28,26 @@ export class SlidesService {
 
   async match(ownerId: string, weekId: string, ocrText: string) {
     await this.courses.assertWeekOwner(ownerId, weekId);
-    const normalized = ocrText.trim();
-    if (normalized.length < this.config.get('MATCH_MIN_OCR_CHARACTERS', { infer: true })) {
-      return { confidence: 'LOW' as const, candidates: [] };
-    }
+    const { confidence, candidates } = await this.matchInWeek(weekId, ocrText);
+    return { confidence, candidates };
+  }
 
+  /** Ranks READY slides of a week; callers must already have checked ownership. */
+  async matchInWeek(weekId: string, ocrText: string) {
+    const minCharacters = this.config.get('MATCH_MIN_OCR_CHARACTERS', { infer: true });
+    if (ocrText.trim().length < minCharacters) {
+      return { confidence: 'LOW' as MatchConfidence, bestScore: null, candidates: [] };
+    }
     const slides = await this.prisma.slide.findMany({
       where: { deck: { weekId, status: 'READY' } },
       include: { deck: { select: { fileName: true } } }
     });
-    const ranked = slides
-      .map((slide) => ({ slide, score: scoreTextMatch(normalized, slide.text) }))
-      .filter(({ score }) => score > 0)
-      .sort((left, right) => right.score - left.score)
-      .slice(0, 4);
-
+    const ranked = rankSlides(ocrText, slides, minCharacters);
     const candidates = await Promise.all(
       ranked.map(({ slide, score }) => this.toCandidate(slide, score))
     );
-    const bestScore = ranked[0]?.score ?? 0;
-    return {
-      confidence: bestScore >= 0.75 ? 'HIGH' as const : bestScore >= 0.4 ? 'MEDIUM' as const : 'LOW' as const,
-      candidates
-    };
+    const bestScore = ranked[0]?.score ?? null;
+    return { confidence: matchConfidence(bestScore ?? 0), bestScore, candidates };
   }
 
   async imageUrl(ownerId: string, slideId: string) {

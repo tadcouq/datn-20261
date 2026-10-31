@@ -10,6 +10,7 @@ import { ConfigService } from '@nestjs/config';
 import sharp from 'sharp';
 import type { Environment } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
+import { rankSlides } from '../slides/text-matching';
 import { StorageService } from '../storage/storage.service';
 import type { DeckIngestJobData } from './queue.constants';
 
@@ -157,6 +158,7 @@ export class DeckIngestProcessor {
           where: { id: deck.id },
           data: { status: 'READY', pageCount, errorCode: null, errorMessage: null }
         });
+        await this.rematchPendingCaptures(database, deck.weekId);
         await database.processingJob.update({
           where: { id: processingJob.id },
           data: { status: 'SUCCEEDED', finishedAt: new Date(), errorCode: null, errorMessage: null }
@@ -182,6 +184,37 @@ export class DeckIngestProcessor {
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
+  }
+
+  /**
+   * Captures taken before any deck of the week was READY stay PENDING; give
+   * them suggestions now. Never confirms: the user still picks a slide or NONE.
+   */
+  async rematchPendingCaptures(
+    database: Pick<PrismaService, 'capture' | 'slide'>,
+    weekId: string
+  ): Promise<number> {
+    const pending = await database.capture.findMany({
+      where: { weekId, matchStatus: 'PENDING', ocrText: { not: '' } },
+      select: { id: true, ocrText: true }
+    });
+    if (pending.length === 0) return 0;
+    const slides = await database.slide.findMany({
+      where: { deck: { weekId, status: 'READY' } },
+      select: { id: true, text: true }
+    });
+    const minCharacters = this.config.get('MATCH_MIN_OCR_CHARACTERS', { infer: true });
+    let suggested = 0;
+    for (const capture of pending) {
+      const best = rankSlides(capture.ocrText, slides, minCharacters)[0];
+      if (!best) continue;
+      const updated = await database.capture.updateMany({
+        where: { id: capture.id, matchStatus: 'PENDING' },
+        data: { matchStatus: 'SUGGESTED', matchScore: best.score }
+      });
+      suggested += updated.count;
+    }
+    return suggested;
   }
 
   async markFailed(processingJobId: string, deckId: string, code: string, message: string): Promise<void> {
