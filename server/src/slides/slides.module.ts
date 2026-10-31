@@ -8,6 +8,7 @@ import { SlidesService } from './slides.service';
 @Module({
   imports: [AuthModule, CoursesModule, StorageModule],
   controllers: [SlidesController],
-  providers: [SlidesService]
+  providers: [SlidesService],
+  exports: [SlidesService]
 })
 export class SlidesModule {}
