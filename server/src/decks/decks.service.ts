@@ -216,13 +216,18 @@ export class DecksService {
       },
       orderBy: { createdAt: 'desc' }
     });
-    return Promise.all(decks.map(async (deck) => {
-      const job = await this.prisma.processingJob.findFirst({
-        where: { kind: 'DECK_INGEST', refId: deck.id },
-        orderBy: { createdAt: 'desc' },
-        select: { id: true }
-      });
-      return { ...this.toResponse(deck, job?.id ?? null), slideCount: deck._count.slides };
+    const jobs = decks.length === 0 ? [] : await this.prisma.processingJob.findMany({
+      where: { kind: 'DECK_INGEST', refId: { in: decks.map((deck) => deck.id) } },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, refId: true }
+    });
+    const latestJobByDeck = new Map<string, string>();
+    for (const job of jobs) {
+      if (!latestJobByDeck.has(job.refId)) latestJobByDeck.set(job.refId, job.id);
+    }
+    return decks.map((deck) => ({
+      ...this.toResponse(deck, latestJobByDeck.get(deck.id) ?? null),
+      slideCount: deck._count.slides
     }));
   }
 

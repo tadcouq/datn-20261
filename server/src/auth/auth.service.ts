@@ -111,6 +111,9 @@ export class AuthService {
       .filter((key): key is string => Boolean(key));
     try {
       await Promise.all(keys.map((key) => this.storage.delete(key)));
+      // Deck sources, rendered slides and thumbnails all live under the
+      // owner's prefix (FR-22: deleting the account deletes its documents).
+      await this.storage.deletePrefix(`users/${userId}/`);
     } catch {
       throw new DomainException(
         HttpStatus.SERVICE_UNAVAILABLE,

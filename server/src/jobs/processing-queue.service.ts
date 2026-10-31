@@ -31,6 +31,11 @@ export class ProcessingQueueService implements OnModuleDestroy {
     await this.queue.add(DECK_INGEST_JOB, data, { jobId: data.processingJobId });
   }
 
+  async ping(): Promise<void> {
+    // A cheap public-API round-trip to Redis; BullMQ v6 hides the raw client.
+    await this.queue.getJobCounts('waiting');
+  }
+
   async remove(jobId: string): Promise<boolean> {
     const job = await this.queue.getJob(jobId);
     if (!job) return false;

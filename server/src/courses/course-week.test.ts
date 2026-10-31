@@ -26,6 +26,14 @@ describe('course week helpers', () => {
     assert.equal(resolveCurrentWeekIndex(start, 3, new Date('2026-12-01T12:00:00Z')), 3);
   });
 
+  it('resolves the current week on the Vietnam calendar date, not UTC', () => {
+    const start = parseDateOnly('2026-10-26');
+    // 2026-11-01T18:00Z is already 01:00 on Monday 2026-11-02 in Asia/Ho_Chi_Minh.
+    assert.equal(resolveCurrentWeekIndex(start, 3, new Date('2026-11-01T18:00:00Z')), 2);
+    assert.equal(resolveCurrentWeekIndex(start, 3, new Date('2026-11-01T16:59:59Z')), 1);
+    assert.equal(resolveCurrentWeekIndex(start, 3, new Date('2026-11-01T18:00:00Z'), 'UTC'), 1);
+  });
+
   it('rejects rollover dates', () => {
     assert.throws(() => parseDateOnly('2026-02-30'));
   });

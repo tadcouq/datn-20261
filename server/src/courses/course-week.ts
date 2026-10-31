@@ -27,12 +27,28 @@ export function buildWeekRanges(startDate: Date, totalWeeks: number): WeekRange[
   });
 }
 
+export const DEFAULT_COURSE_TIME_ZONE = 'Asia/Ho_Chi_Minh';
+
+function calendarDateUtc(now: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(now);
+  const part = (type: string) => Number(parts.find((item) => item.type === type)?.value);
+  return Date.UTC(part('year'), part('month') - 1, part('day'));
+}
+
 export function resolveCurrentWeekIndex(
   startDate: Date,
   totalWeeks: number,
-  now = new Date()
+  now = new Date(),
+  timeZone = DEFAULT_COURSE_TIME_ZONE
 ): number {
-  const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  // Course dates are calendar dates; compare them with "today" in the
+  // learner's time zone so the week flips at local midnight, not 07:00.
+  const todayUtc = calendarDateUtc(now, timeZone);
   const startUtc = Date.UTC(
     startDate.getUTCFullYear(),
     startDate.getUTCMonth(),
