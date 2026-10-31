@@ -1,6 +1,8 @@
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { Queue, Worker } from 'bullmq';
+import { Redis } from 'ioredis';
+import { hostname } from 'node:os';
 import type { Environment } from './config/env';
 import { DeckIngestProcessor } from './jobs/deck-ingest.processor';
 import {
@@ -8,6 +10,7 @@ import {
   PROCESSING_QUEUE,
   type DeckIngestJobData
 } from './jobs/queue.constants';
+import { deckToolCommands, probeTools, startHeartbeat } from './status/worker-heartbeat';
 import { WorkerModule } from './worker.module';
 
 async function bootstrap(): Promise<void> {
@@ -55,7 +58,34 @@ async function bootstrap(): Promise<void> {
       .catch((markError: unknown) => console.error('Failed to record stalled deck job', markError));
   });
 
+  // Advertise this worker and its deck tools so /status can show a missing
+  // LibreOffice/Poppler install before the first upload fails.
+  const tools = await probeTools(deckToolCommands({
+    libreoffice: config.get('LIBREOFFICE_BIN', { infer: true }),
+    pdfinfo: config.get('PDFINFO_BIN', { infer: true }),
+    pdftoppm: config.get('PDFTOPPM_BIN', { infer: true }),
+    pdftotext: config.get('PDFTOTEXT_BIN', { infer: true })
+  }));
+  for (const tool of tools) {
+    if (tool.ok) console.log(`Deck tool ${tool.name}: ${tool.version ?? 'ok'}`);
+    else console.error(`Deck tool ${tool.name} (${tool.bin}) unavailable: ${tool.error}. Run scripts/install-deck-tools.sh or use the Docker image.`);
+  }
+  const redis = new Redis(connection.url, { maxRetriesPerRequest: 1 });
+  redis.on('error', () => undefined);
+  const startedAt = new Date().toISOString();
+  const stopHeartbeat = startHeartbeat(redis, () => ({
+    id: `${hostname()}:${process.pid}`,
+    hostname: hostname(),
+    pid: process.pid,
+    startedAt,
+    updatedAt: new Date().toISOString(),
+    concurrency: config.get('DECK_WORKER_CONCURRENCY', { infer: true }),
+    tools
+  }));
+
   const shutdown = async () => {
+    await stopHeartbeat();
+    redis.disconnect();
     await worker.close();
     await app.close();
   };

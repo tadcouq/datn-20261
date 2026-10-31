@@ -39,7 +39,12 @@ export const envSchema = z.object({
   INVITE_TTL_HOURS: z.coerce.number().int().positive().default(72),
   RATE_LIMIT_TTL_SECONDS: z.coerce.number().int().positive().default(60),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
-  MAX_COURSE_WEEKS: z.coerce.number().int().positive().max(52).default(20)
+  MAX_COURSE_WEEKS: z.coerce.number().int().positive().max(52).default(20),
+  // Guards GET /status. Unset in production hides the page; unset elsewhere leaves it open.
+  STATUS_PAGE_TOKEN: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(16).optional()
+  )
 });
 
 export type Environment = z.infer<typeof envSchema>;

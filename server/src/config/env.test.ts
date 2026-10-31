@@ -29,6 +29,11 @@ describe('validateEnvironment', () => {
     assert.equal(environment.MAX_COURSE_WEEKS, 20);
   });
 
+  it('treats an empty STATUS_PAGE_TOKEN as unset and rejects short tokens', () => {
+    assert.equal(validateEnvironment({ ...validEnvironment, STATUS_PAGE_TOKEN: '' }).STATUS_PAGE_TOKEN, undefined);
+    assert.throws(() => validateEnvironment({ ...validEnvironment, STATUS_PAGE_TOKEN: 'short' }), /STATUS_PAGE_TOKEN/);
+  });
+
   it('rejects short JWT secrets', () => {
     assert.throws(
       () => validateEnvironment({ ...validEnvironment, JWT_ACCESS_SECRET: 'short' }),
