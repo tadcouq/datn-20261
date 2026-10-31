@@ -4,7 +4,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { createCourse, listCourses, type CourseSummary } from '@/api/courses';
 import { getSession } from '@/auth/session';
 import { DataState } from '@/components/DataState';
-import { listCachedCourses, replaceCourseCache } from '@/db/course.repository';
+import { listCachedCourses, replaceCourseCache, upsertCourseCache } from '@/db/course.repository';
 import { t } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
 import { Alert } from '@/platform/alert';
@@ -52,7 +52,7 @@ export default function CoursesScreen() {
     setBusy(true);
     try {
       const course = await createCourse({ title: name, code, startDate, totalWeeks: Number(totalWeeks) });
-      await replaceCourseCache([course]);
+      await upsertCourseCache(course);
       setName('');
       setCode('');
       router.push(('/courses/' + course.id) as never);

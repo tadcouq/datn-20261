@@ -131,7 +131,7 @@ Nếu chưa đạt, ghi số đo thật, ưu tiên sửa chuẩn hóa text và s
 - [x] Thêm module Course/Week.
 - [x] Khi tạo Course, sinh Week 1–N trong một transaction.
 - [x] Tính Week hiện tại theo ngày server.
-- [ ] Tính Week hiện tại theo múi giờ người dùng (mặc định `Asia/Ho_Chi_Minh`), không theo UTC.
+- [x] Tính Week hiện tại theo múi giờ người dùng (mặc định `Asia/Ho_Chi_Minh`), không theo UTC.
 - [x] Kiểm tra mọi Course/Week thuộc người dùng đang đăng nhập.
 
 ### Client
@@ -141,7 +141,7 @@ Nếu chưa đạt, ghi số đo thật, ưu tiên sửa chuẩn hóa text và s
 - [x] Course form gồm tên, mã tùy chọn, ngày bắt đầu và số tuần.
 - [x] Thêm Week selector; mặc định Week hiện tại nhưng cho đổi tay.
 - [x] Cache Course/Week trong SQLite.
-- [ ] Logout, refresh thất bại và xoá tài khoản đều đưa app về màn đăng nhập và xoá cache/queue theo người dùng.
+- [x] Logout, refresh thất bại và xoá tài khoản đều đưa app về màn đăng nhập và xoá cache/queue theo người dùng.
 - [ ] Nhớ Course/Week dùng gần nhất cho camera và import.
 
 ### Hoàn thành khi
@@ -168,15 +168,16 @@ Người dùng đăng nhập, tạo Course và thấy đầy đủ các Week đ�
 - [x] Lưu Slide theo đúng thứ tự.
 - [ ] Trang không có text được đánh dấu (OCR server cho trang scan hoãn post-MVP).
 - [x] Có timeout, retry, error code và cleanup thư mục tạm.
-- [ ] Chỉ đánh `FAILED` ở lần thử cuối; reconcile job `RUNNING` bị treo khi worker chết.
-- [ ] Mỗi job LibreOffice dùng `-env:UserInstallation` riêng.
+- [x] Chỉ đánh `FAILED` ở lần thử cuối; reconcile job `RUNNING` bị treo khi worker chết.
+- [x] Mỗi job LibreOffice dùng `-env:UserInstallation` riêng.
 - [x] Retry không sinh Slide trùng.
 
 ### Self-host
 
 - [x] Thêm LibreOffice, Poppler và font cần thiết vào worker image.
 - [x] Cấu hình concurrency thấp và resource limits.
-- [ ] Thêm worker health/heartbeat; `/health/ready` kiểm tra cả Redis và MinIO.
+- [x] `/health/ready` kiểm tra cả Redis và MinIO.
+- [ ] Thêm worker health/heartbeat.
 - [ ] Backup bao gồm PostgreSQL và MinIO objects mới.
 
 ### Hoàn thành khi
@@ -193,8 +194,8 @@ Một PDF và một PPTX khoảng 30 trang đều chuyển từ upload sang `REA
 - [x] Nút “Nhập slide” trong Week nhận PDF/PPTX.
 - [ ] Hiển thị tên, loại, dung lượng và Course/Week trước khi upload.
 - [x] Upload queue SQLite có idempotency key và retry/backoff.
-- [ ] Copy file đã chọn vào `documentDirectory` trước khi đưa vào queue; xoá sau khi upload xong.
-- [ ] Khoá chống chạy chồng `processDeckUploadQueue`.
+- [x] Copy file đã chọn vào `documentDirectory` trước khi đưa vào queue; xoá sau khi upload xong.
+- [x] Khoá chống chạy chồng `processDeckUploadQueue`.
 - [x] Hiển thị `UPLOADED/PROCESSING/READY/FAILED` và nút retry phù hợp.
 
 ### 4B. Share Sheet — hoãn post-MVP

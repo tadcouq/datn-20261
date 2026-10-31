@@ -898,7 +898,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
         "413":
-          description: File vượt giới hạn dung lượng cấu hình
+          description: File vượt `MAX_DECK_UPLOAD_BYTES` (mặc định 50 MiB); mã lỗi `DECK_TOO_LARGE`.
           content:
             application/json:
               schema:
@@ -1612,7 +1612,7 @@ paths:
       tags: [Health]
       operationId: healthReady
       summary: API sẵn sàng phục vụ
-      description: Hiện chỉ kiểm tra PostgreSQL; mục tiêu MVP là kiểm tra cả Redis và MinIO (K11).
+      description: Kiểm tra PostgreSQL, Redis (BullMQ) và MinIO, mỗi phụ thuộc timeout 2 giây. Lỗi trả 503 với mã `DEPENDENCY_UNAVAILABLE`.
       security: []
       responses:
         "200":
@@ -1967,9 +1967,12 @@ components:
           maxLength: 20000
     SlideCandidate:
       type: object
-      required: [id, index, deckFileName, excerpt, score, thumbnailUrl]
+      required: [id, deckId, index, deckFileName, excerpt, score, thumbnailUrl]
       properties:
         id:
+          type: string
+          format: uuid
+        deckId:
           type: string
           format: uuid
         index:
@@ -2014,7 +2017,7 @@ components:
           description: Thời gian hiệu lực theo giây; mặc định 300 giây.
     ProcessingJob:
       type: object
-      required: [id, ownerId, kind, refId, idempotencyKey, status, attempts, errorCode, errorMessage, createdAt, startedAt, finishedAt]
+      required: [id, ownerId, kind, refId, status, attempts, errorCode, errorMessage, createdAt, startedAt, finishedAt]
       properties:
         id:
           type: string
@@ -2028,12 +2031,10 @@ components:
         refId:
           type: string
           format: uuid
-        idempotencyKey:
-          type: string
-          format: uuid
         status:
           type: string
           enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED]
+          description: Lần thử tạm thời thất bại nhưng còn lượt retry thì job trở lại `QUEUED` kèm `errorCode`; chỉ lần thử cuối mới `FAILED`.
         attempts:
           type: integer
           minimum: 0

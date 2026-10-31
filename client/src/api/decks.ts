@@ -1,6 +1,7 @@
+import type { DeckStatus } from '../domain/deck-status';
 import { apiRequest } from './http';
 
-export type DeckStatus = 'UPLOADED' | 'PROCESSING' | 'READY' | 'FAILED';
+export type { DeckStatus };
 
 export interface DeckSummary {
   id: string;

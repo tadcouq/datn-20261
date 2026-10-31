@@ -6,6 +6,7 @@ import { getCourse, type CourseDetail } from '@/api/courses';
 import { getDeck, listDecks, type DeckSummary } from '@/api/decks';
 import { getJob } from '@/api/jobs';
 import { listSlides, type SlideSummary } from '@/api/slides';
+import { slidesOfDeck } from '@/domain/deck-slides';
 import { DataState } from '@/components/DataState';
 import { cacheCourseDetail, getCachedCourse, listCachedDecks, replaceDeckCache } from '@/db/course.repository';
 import { chooseWeekId } from '@/features/course-selection';
@@ -92,7 +93,7 @@ export default function CourseDetailScreen() {
         const latest = await getDeck(deck.id).catch(() => null);
         if (latest) setDecks((current) => current.map((item) => item.id === latest.id ? latest : item));
         if (job?.status === 'SUCCEEDED') {
-          const deckSlides = await listSlides(weekId as string).catch(() => []);
+          const deckSlides = slidesOfDeck(await listSlides(weekId as string).catch(() => []), deck.id);
           setSlides((current) => ({ ...current, [deck.id]: deckSlides }));
         }
       }));
@@ -142,7 +143,7 @@ export default function CourseDetailScreen() {
 
   async function loadDeckSlides(deck: DeckSummary): Promise<void> {
     try {
-      const nextSlides = await listSlides(weekId as string);
+      const nextSlides = slidesOfDeck(await listSlides(weekId as string), deck.id);
       setSlides((current) => ({ ...current, [deck.id]: nextSlides }));
     } catch (cause) {
       Alert.alert(t('Không tải được slide'), messageOf(cause));

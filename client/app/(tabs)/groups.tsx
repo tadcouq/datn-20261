@@ -24,7 +24,6 @@ import {
 import { getSession, type Session } from '@/auth/session';
 import { useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
-import { clearAllServerSyncState } from '@/queue/delete-queue';
 
 export default function GroupsScreen() {
   useLanguage();
@@ -89,7 +88,6 @@ export default function GroupsScreen() {
     setBusy(true);
     try {
       await deleteAccount(deletePassword);
-      await clearAllServerSyncState().catch(() => undefined);
       signedOut();
     } catch (error) {
       Alert.alert(t("Không xóa được tài khoản"), error instanceof Error ? t(error.message) : t("Vui lòng thử lại."));
