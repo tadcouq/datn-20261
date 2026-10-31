@@ -1,56 +1,61 @@
-# StudySnap — đánh giá mức sẵn sàng MVP
+# StudySnap — trạng thái sẵn sàng MVP
 
-Ngày đánh giá: 16/10/2026.
-
-Các yêu cầu bổ sung ghi nhận ngày 20/10/2026 nằm trong
-[backlog sau MVP](post-mvp-backlog.md): cá nhân hóa cài đặt/lịch ôn, chuẩn bị
-widget iPhone và trau chuốt UI. Đây là kế hoạch tiếp theo, chưa phải coverage
-đã hoàn thành của bản MVP.
+Ngày rà soát gần nhất: **31/10/2026**.
 
 ## Kết luận
 
-StudySnap hiện là **MVP candidate cho Giai đoạn 1 (local-first) và Social**, đã
-hoàn tất các hạng mục code và vận hành tối thiểu trước device UAT. Luồng chụp →
-thư viện → ôn → tiến độ đã đủ để kiểm chứng G1–G3; vòng đời tài khoản/nhóm, kiểm
-duyệt System Admin, rate limit, HTTPS và backup/restore đã có implementation.
+StudySnap **chưa sẵn sàng nghiệm thu là MVP iPhone-first hoàn chỉnh** theo vòng:
 
-Không tuyên bố pilot-ready cho tới khi camera, SQLite migration, local
-notification, share sheet và xóa file được UAT trên ít nhất một máy Android và
-một máy iOS thật.
+> Đăng nhập → Course/Week → PDF/PPTX → Capture/OCR → xác nhận slide → Card AI nháp → duyệt → ôn tập.
 
-## Coverage theo SRS
+Hai lớp hiện cùng tồn tại:
 
-| SRS | Trạng thái | Ghi chú |
-| --- | --- | --- |
-| F-01 Chụp nhanh | Đạt ở code | Cần đo thời gian mở/lưu trên thiết bị thật |
-| F-02 Môn và ghi chú | Đạt | Nhớ môn gần nhất; ghi chú vẫn tùy chọn |
-| F-03 Thư viện | Gần đạt | Có ngày/môn/tìm/sửa/xóa; chưa có pinch-to-zoom |
-| F-04 Lịch ôn | Đạt | 1/3/7/14 ngày, tối đa 10 thẻ/ngày |
-| F-05 Nhắc ôn | Đạt ở code | Một lịch cục bộ kế tiếp; bắt buộc UAT background thực tế |
-| F-06 Phiên ôn | Gần đạt | Confidence + 3 giây + rating; sửa ghi chú thực hiện qua Library |
-| F-07 Progress | Đạt | Heatmap có nhãn accessibility, weekly metrics, soft streak |
-| F-08 Tài khoản | Đạt ở code | Auth/logout/xóa account; access token cũ bị vô hiệu sau khi xóa |
-| F-09 Quản lý nhóm | Đạt ở code | Tạo/mời/thu hồi/join/leave/remove member/giải tán nhóm |
-| F-10 Upload | Đạt ở code | Nén, strip metadata, retry, idempotency, delete queue |
-| F-11 Feed | Đạt ở code | Thumbnail lazy-load và signed full-media URL |
-| F-12 An toàn nội dung | Đạt ở code | System Admin có queue, signed media access được audit, REMOVE/DISMISS |
-| M9 Cài đặt/quyền riêng tư | Gần đạt | Giờ nhắc, cảnh báo, export metadata, xóa local; thiếu export ảnh gốc |
+1. **Baseline v1 photo-first:** camera, thư viện ảnh local, lịch ôn Photo, progress, reminder và Social/Group.
+2. **Lát cắt v2 đang triển khai:** auth bắt buộc, Course/Week, Deck ingest server, Slide và text matcher.
 
-## Gate bắt buộc trước pilot 5–10 người
+Course/Week/Deck đã có implementation client/server và test tự động, nhưng vẫn phải qua integration/device UAT trước khi gọi là testable end-to-end. Capture/OCR/confirmation/Card AI/Card review của v2 chưa được triển khai đầy đủ.
 
-- UAT Android/iOS thật cho permission denial, kill/reopen app, timezone và bộ
-  nhớ gần đầy.
-- Xác nhận notification vẫn phát khi app bị đóng và chỉ phát khi có thẻ đến hạn.
-- Điền domain/secret thật, deploy Caddy HTTPS và thực hiện restore drill trên môi
-  trường tách biệt theo runbook (cấu hình và script đã có).
-- Kết nối error monitoring không chứa PII và chốt retention policy; rate limit
-  toàn cục đã được bật bằng `RATE_LIMIT_*`.
-- Chạy test migration trên database/SQLite có dữ liệu từ phiên bản trước.
-- Chuẩn bị consent nghiên cứu và cách đo KPI G1–G3 cho nhóm pilot.
+## Bằng chứng tự động hiện tại
 
-## Quyết định phát hành
+- Client: 53 test và TypeScript typecheck.
+- Server: 33 test và TypeScript typecheck.
+- Expo web export và public config đã chạy.
+- API local `/v1/health/live` và `/v1/health/ready` trả thành công.
+- PostgreSQL, Redis và MinIO local healthy.
+- PDF một trang đã từng ingest qua Docker worker thành Deck `READY` và tạo Slide/object.
+- OpenAPI có Course/Deck/Slide/Job; Capture/Card/Review còn thiếu.
 
-- `EXPO_PUBLIC_ENABLE_SOCIAL=false`: có thể chuyển sang **internal device UAT**
-  ngay sau khi build development client.
-- `EXPO_PUBLIC_ENABLE_SOCIAL=true`: có thể vào internal UAT. Pilot bên ngoài chỉ
-  go khi device UAT đạt, HTTPS có chứng thư hợp lệ và restore drill có biên bản.
+Các bằng chứng trên không thay thế UAT iPhone hoặc kiểm thử integration contract đầy đủ.
+
+## Trạng thái theo lát cắt
+
+| Phạm vi | Trạng thái | Còn thiếu trước nghiệm thu |
+|---|---|---|
+| Auth bắt buộc | Có code | UAT login/logout/token invalidation trên thiết bị |
+| Course/Week | Có client/server/cache | Integration test với API thật và migration SQLite có dữ liệu |
+| PDF/PPTX Files picker | Có code | Durable file copy, app-kill/restart/offline UAT |
+| Deck ingest worker | PDF E2E đã có | PPTX, scan, timeout/failure fixtures, benchmark 30 trang |
+| Slide browser | Grid thumbnail cơ bản | Viewer/cache và signed URL UAT |
+| Capture gắn Week | Chưa đủ | API/outbox và privacy derivative |
+| OCR hybrid | Chưa có | Apple Vision module và server fallback |
+| Xác nhận match/`NONE` | Chưa có | Capture integration và UI bắt buộc xác nhận |
+| Card AI nháp | Chưa có | Provider adapter, sourceQuote, SUSPECT, moderation |
+| Review Card | Chưa có | Accepted-card scheduler, sync và Photo compatibility migration |
+| Share Extension | Chưa có | App Group inbox và recovery |
+
+## Gate tiếp theo
+
+- Chạy luồng Course → Week → upload PDF/PPTX → READY → thumbnail trên API local thật.
+- Test queue sau app kill, offline/relaunch và file URI không bị mất.
+- Test SQLite upgrade từ database v1 có Photo/Review thật.
+- Hoàn thiện Capture/OCR/confirmation/Card trước khi dùng nhãn “MVP hoàn chỉnh”.
+- UAT ít nhất một iPhone cũ và một iPhone mới; kiểm tra dark mode, VoiceOver và màn hình nhỏ.
+- Benchmark ingest 30 trang, corpus matching và quality gate Card theo `trace.md`.
+
+## Tài liệu nguồn
+
+- [Đặc tả v2](studysnap-v2-solution-spec.md)
+- [Kế hoạch triển khai iPhone-first](iphone-first-mvp-implementation-steps.md)
+- [Migration guide](studysnap-v2-repo-migration-guide.md)
+- [Ma trận truy vết](trace.md)
+- [Tổng quan baseline v1](legacy-v1-notes.md)

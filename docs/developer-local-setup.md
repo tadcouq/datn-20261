@@ -16,8 +16,7 @@ StudySnap gồm hai tiến trình độc lập:
 | MinIO S3 API | Docker | `http://localhost:19000` |
 | MinIO Console | Docker | `http://localhost:19001` |
 
-Client local-first vẫn dùng được camera, thư viện và ôn tập khi Server tắt. Các
-tính năng đăng nhập, nhóm, chia sẻ và kiểm duyệt cần Server cùng hạ tầng Docker.
+Các màn hình Photo v1 vẫn có dữ liệu local, nhưng luồng học v2 bắt buộc đăng nhập và cần Server cho Course/Week, Deck, Capture matching và Card. Group/Share v1 cũng cần Server cùng hạ tầng Docker.
 
 ## 2. Yêu cầu chung và cài đặt lần đầu
 
@@ -491,4 +490,4 @@ runtime trên trình duyệt. Có nút chọn JPEG/PNG/WebP tối đa 20 MB khi 
 camera. Session web giữ qua reload bằng sessionStorage; đóng tab có thể cần
 đăng nhập lại. Export metadata không kèm bytes ảnh. Dữ liệu học tập web phụ
 thuộc quota/lưu trữ của trình duyệt; cần đo với thư viện lớn trước pilot.
-Kế hoạch và checkpoint: [post-MVP](post-mvp-backlog.md).
+Kế hoạch và checkpoint hiện hành: [MVP iPhone-first](iphone-first-mvp-implementation-steps.md), [traceability](trace.md) và [readiness](mvp-readiness.md).
