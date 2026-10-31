@@ -35,6 +35,7 @@ Ngoài phạm vi hiện tại: AI chạy hoàn toàn trên thiết bị, mua h�
 | D-08 | Mỗi lần đọc hàng đợi tối đa 10 thẻ; heatmap phân biệt ngày còn việc và ngày đã hoàn tất. |
 | D-09 | OCR Capture chỉ chạy on-device bằng Apple Vision; server chỉ nhận OCR text, không nhận ảnh Capture trong MVP. |
 | D-10 | Không tự xác nhận slide: người học luôn chọn một slide hoặc `NONE`. |
+| D-11 | Không đăng nhập OAuth tài khoản ChatGPT/OpenAI cho từng người. Nhu cầu “dùng chung một tài khoản OpenAI” được đáp ứng bằng provider hệ thống: server giữ một API key OpenAI trong env, mọi người dùng chưa cấu hình BYOK đi qua key này, giới hạn bằng quota/concurrency theo người dùng. |
 
 ### 2.2 Mặc định thiết kế, còn cần nghiệm thu
 
