@@ -5,7 +5,7 @@ info:
   description: >-
     Contract StudySnap v2 cho MVP iPhone-first: Auth, Course/Week, Deck/Slide, Capture,
     Card, Review, AI provider và Job; Group/Share v1 giữ để tương thích.
-    Course/Deck/Slide/Job đã có implementation. Capture, Card, Review, AI provider được
+    Course/Deck/Slide/Job/Capture đã có implementation. Card, Review, AI provider được
     mô tả trước khi triển khai (x-implementation-status: planned).
   license:
     name: Proprietary - academic project
@@ -1125,7 +1125,7 @@ paths:
       tags: [Captures]
       operationId: listWeekCaptures
       summary: Liệt kê Capture của tuần học, mới nhất trước
-      x-implementation-status: planned
+      x-implementation-status: implemented
       security:
         - bearerAuth: []
       parameters:
@@ -1158,8 +1158,9 @@ paths:
         Ảnh không được gửi lên server. Server chạy matcher trên các slide READY của tuần.
         Nếu tuần chưa có Deck READY, matchStatus là PENDING và server match lại khi ingest xong.
         Nếu có ứng viên, matchStatus là SUGGESTED; server không bao giờ tự CONFIRMED.
-        Gửi lại cùng Idempotency-Key trả về Capture đã tạo.
-      x-implementation-status: planned
+        Gửi lại cùng Idempotency-Key (UUID, giữ 24 giờ) trả về Capture đã tạo kèm ứng viên tính lại.
+        Idempotency-Key thiếu hoặc không phải UUID trả 422 VALIDATION_FAILED.
+      x-implementation-status: implemented
       security:
         - bearerAuth: []
       parameters:
@@ -1190,7 +1191,9 @@ paths:
         "404":
           $ref: "#/components/responses/WeekNotFound"
         "409":
-          description: Idempotency-Key đã dùng cho request khác
+          description: >-
+            IDEMPOTENCY_KEY_REUSED khi key đã dùng với payload hoặc user khác;
+            IDEMPOTENCY_RESOURCE_MISSING khi Capture gốc của key không còn.
           content:
             application/json:
               schema:
@@ -1205,7 +1208,7 @@ paths:
       tags: [Captures]
       operationId: getCapture
       summary: Lấy Capture kèm ứng viên slide hiện tại
-      x-implementation-status: planned
+      x-implementation-status: implemented
       security:
         - bearerAuth: []
       parameters:
@@ -1237,8 +1240,9 @@ paths:
       description: >-
         slideId phải thuộc cùng tuần với Capture. slideId null nghĩa là "Không thuộc slide"
         (matchStatus NONE). Gọi lại với cùng giá trị là idempotent; đổi lựa chọn được phép
-        khi Capture chưa có Card ACCEPTED.
-      x-implementation-status: planned
+        khi Capture chưa có Card ACCEPTED. Slide phải thuộc Deck READY của cùng tuần, nếu không
+        trả 422 CAPTURE_SLIDE_NOT_IN_WEEK.
+      x-implementation-status: implemented
       security:
         - bearerAuth: []
       parameters:
@@ -1266,7 +1270,7 @@ paths:
         "404":
           $ref: "#/components/responses/CaptureNotFound"
         "409":
-          description: Capture đã có Card ACCEPTED nên không đổi slide được
+          description: CAPTURE_HAS_ACCEPTED_CARDS — Capture đã có Card ACCEPTED nên không đổi slide được
           content:
             application/json:
               schema:
@@ -2070,6 +2074,7 @@ components:
           type: [number, "null"]
           minimum: 0
           maximum: 1
+          description: Độ tin cậy trung bình của Vision; chỉ để chẩn đoán, MVP không lưu.
         note:
           type: [string, "null"]
           maxLength: 500
@@ -2098,9 +2103,13 @@ components:
           type: [number, "null"]
           minimum: 0
           maximum: 1
+          description: Điểm ứng viên tốt nhất lúc tạo hoặc lúc match lại sau khi Deck READY.
         matchStatus:
           type: string
           enum: [PENDING, SUGGESTED, CONFIRMED, NONE]
+          description: >-
+            PENDING: chưa có ứng viên (tuần chưa có slide READY hoặc OCR rỗng). SUGGESTED: có ứng viên,
+            chờ người dùng. CONFIRMED/NONE chỉ do người dùng đặt qua confirm.
         note:
           type: [string, "null"]
         createdAt:

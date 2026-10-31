@@ -110,7 +110,7 @@ Nếu chưa đạt, ghi số đo thật, ưu tiên sửa chuẩn hóa text và s
 
 - [x] Course CRUD/list và Week list/current.
 - [x] Upload Deck, đọc Deck status và danh sách Slide.
-- [ ] Tạo Capture, yêu cầu matching, xác nhận Slide hoặc `NONE`.
+- [x] Tạo Capture, yêu cầu matching, xác nhận Slide hoặc `NONE`.
 - [ ] Đọc và cập nhật Card nháp.
 - [ ] Đọc Card đến hạn và đồng bộ CardReview.
 - [x] Đọc ProcessingJob status.
@@ -142,7 +142,7 @@ Nếu chưa đạt, ghi số đo thật, ưu tiên sửa chuẩn hóa text và s
 - [x] Thêm Week selector; mặc định Week hiện tại nhưng cho đổi tay.
 - [x] Cache Course/Week trong SQLite.
 - [x] Logout, refresh thất bại và xoá tài khoản đều đưa app về màn đăng nhập và xoá cache/queue theo người dùng.
-- [ ] Nhớ Course/Week dùng gần nhất cho camera và import.
+- [x] Nhớ Course/Week dùng gần nhất cho camera (`lastCaptureCourseId/WeekId`); import luôn chạy trong màn Week.
 
 ### Hoàn thành khi
 
@@ -217,19 +217,19 @@ Một tài liệu từ Files đi vào pipeline, không bị upload trùng và ng
 
 ### Client
 
-- [ ] Giữ ảnh gốc trong app-private storage.
-- [ ] Capture luôn có Course/Week trước khi lưu.
-- [ ] Thêm Expo native module dùng `VNRecognizeTextRequest`.
-- [ ] Vision trả text, confidence và lỗi rõ ràng.
-- [ ] Chạy OCR ngoài UI/JS thread.
-- [ ] Chỉ gửi OCR text và metadata lên server; ảnh không rời thiết bị.
-- [ ] OCR rỗng/lỗi thì vẫn lưu Capture và cho chọn slide tay hoặc `NONE`.
-- [ ] Capture vẫn lưu được khi offline hoặc OCR lỗi.
+- [x] Giữ ảnh gốc trong app-private storage (`documentDirectory/slide-captures/`).
+- [x] Capture luôn có Course/Week trước khi lưu.
+- [x] Thêm Expo native module dùng `VNRecognizeTextRequest` (`client/modules/vision-ocr`; chờ UAT trên dev build).
+- [x] Vision trả text, confidence và lỗi `ERR_VISION_OCR`; JS quy lỗi/rỗng về `ocrSource: NONE`.
+- [x] Chạy OCR ngoài UI/JS thread (`DispatchQueue.global`).
+- [x] Chỉ gửi OCR text và metadata lên server; ảnh không rời thiết bị.
+- [x] OCR rỗng/lỗi thì vẫn lưu Capture và cho chọn slide tay hoặc `NONE`.
+- [x] Capture vẫn lưu được khi offline hoặc OCR lỗi (outbox SQLite `capture_jobs`, migration v7).
 
 ### Server
 
-- [ ] `CapturesModule`: tạo Capture (metadata + OCR text, idempotency key), đọc theo Week, xác nhận slide hoặc `NONE`.
-- [ ] Gọi lại matcher hiện có (`SlidesService.match`) khi tạo Capture; Deck chưa `READY` thì để `PENDING` và match lại khi ingest xong.
+- [x] `CapturesModule`: tạo Capture (metadata + OCR text, idempotency key), đọc theo Week, xác nhận slide hoặc `NONE`.
+- [x] Gọi lại matcher hiện có (`SlidesService.matchInWeek`) khi tạo Capture; Deck chưa `READY` thì để `PENDING` và match lại khi ingest xong.
 - OCR server fallback và object tạm có retention: hoãn post-MVP.
 
 ### Hoàn thành khi
@@ -250,12 +250,12 @@ Capture không mất khi app bị kill/mất mạng (thử ít nhất 5 lần ki
 
 ### Client confirmation
 
-- [ ] Hiển thị ảnh chụp và đề xuất chính.
-- [ ] Hiển thị tối đa ba lựa chọn khác.
-- [ ] Bắt buộc chọn một Slide hoặc “Không thuộc slide”.
-- [ ] Không tự confirm trong MVP.
-- [ ] Nếu Deck chưa `READY`, để Capture chờ rồi tự match lại.
-- [ ] Confirmation idempotent.
+- [x] Hiển thị ảnh chụp và đề xuất chính.
+- [x] Hiển thị tối đa ba lựa chọn khác.
+- [x] Bắt buộc chọn một Slide hoặc “Không thuộc slide”.
+- [x] Không tự confirm trong MVP.
+- [x] Nếu Deck chưa `READY`, để Capture chờ rồi tự match lại (`rematchPendingCaptures` khi Deck READY).
+- [x] Confirmation idempotent.
 
 ### Hoàn thành khi
 
