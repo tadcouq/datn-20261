@@ -1,0 +1,46 @@
+import { apiRequest } from './http';
+
+export type DeckStatus = 'UPLOADED' | 'PROCESSING' | 'READY' | 'FAILED';
+
+export interface DeckSummary {
+  id: string;
+  weekId: string;
+  fileName: string;
+  mimeType: string;
+  byteSize: number;
+  status: DeckStatus;
+  pageCount: number | null;
+  slideCount?: number;
+  error: { code: string; message: string | null } | null;
+  jobId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function listDecks(weekId: string): Promise<DeckSummary[]> {
+  return apiRequest(`/weeks/${encodeURIComponent(weekId)}/decks`);
+}
+
+export function uploadDeck(input: {
+  weekId: string;
+  filename: string;
+  mimeType: string;
+  uri: string;
+  idempotencyKey: string;
+}): Promise<DeckSummary> {
+  const body = new FormData();
+  body.append('file', {
+    uri: input.uri,
+    name: input.filename,
+    type: input.mimeType
+  } as unknown as Blob);
+  return apiRequest(`/weeks/${encodeURIComponent(input.weekId)}/decks`, {
+    method: 'POST',
+    headers: { 'Idempotency-Key': input.idempotencyKey },
+    body
+  });
+}
+
+export function getDeck(deckId: string): Promise<DeckSummary> {
+  return apiRequest(`/decks/${encodeURIComponent(deckId)}`);
+}

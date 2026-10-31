@@ -9,6 +9,10 @@ import { GroupsModule } from './groups/groups.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { SharesModule } from './shares/shares.module';
 import { AdminModule } from './admin/admin.module';
+import { CoursesModule } from './courses/courses.module';
+import { DecksModule } from './decks/decks.module';
+import { JobsModule } from './jobs/jobs.module';
+import { SlidesModule } from './slides/slides.module';
 import type { Environment } from './config/env';
 
 @Module({
@@ -26,7 +30,11 @@ import type { Environment } from './config/env';
     GroupsModule,
     SharesModule,
     HealthModule,
-    AdminModule
+    AdminModule,
+    CoursesModule,
+    DecksModule,
+    JobsModule,
+    SlidesModule
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }]
 })
