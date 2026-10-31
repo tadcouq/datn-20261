@@ -6,12 +6,14 @@ import {
   ParseUUIDPipe,
   Post,
   UploadedFile,
+  UseFilters,
   UseGuards,
   UseInterceptors
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { AccessTokenGuard } from '../auth/access-token.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
+import { DeckTooLargeFilter } from './deck-too-large.filter';
 import { DecksService } from './decks.service';
 
 @Controller()
@@ -20,7 +22,9 @@ export class DecksController {
   constructor(private readonly decks: DecksService) {}
 
   @Post('weeks/:weekId/decks')
-  @UseInterceptors(FileInterceptor('file', { limits: { files: 1, fileSize: 50 * 1024 * 1024 } }))
+  // fileSize comes from MAX_DECK_UPLOAD_BYTES via MulterModule in DecksModule.
+  @UseInterceptors(FileInterceptor('file'))
+  @UseFilters(DeckTooLargeFilter)
   create(
     @CurrentUser() user: Express.Request['user'],
     @Param('weekId', new ParseUUIDPipe()) weekId: string,

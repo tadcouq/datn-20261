@@ -12,7 +12,9 @@ export class JobsService {
 
   async get(ownerId: string, jobId: string) {
     const job = await this.prisma.processingJob.findFirst({
-      where: { id: jobId, ownerId }
+      where: { id: jobId, ownerId },
+      // idempotencyKey is an internal queue key, not part of the API contract.
+      omit: { idempotencyKey: true }
     });
     if (!job) {
       throw new DomainException(HttpStatus.NOT_FOUND, 'JOB_NOT_FOUND', 'Không tìm thấy tác vụ xử lý.');

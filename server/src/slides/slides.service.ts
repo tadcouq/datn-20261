@@ -69,6 +69,7 @@ export class SlidesService {
 
   private async toCandidate(slide: {
     id: string;
+    deckId: string;
     index: number;
     text: string;
     thumbKey: string;
@@ -76,6 +77,7 @@ export class SlidesService {
   }, score: number | null) {
     return {
       id: slide.id,
+      deckId: slide.deckId,
       index: slide.index,
       deckFileName: slide.deck.fileName,
       excerpt: slide.text.slice(0, 300),

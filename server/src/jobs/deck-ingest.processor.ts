@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 import { Injectable } from '@nestjs/common';
+import { UnrecoverableError } from 'bullmq';
 import { ConfigService } from '@nestjs/config';
 import sharp from 'sharp';
 import type { Environment } from '../config/env';
@@ -14,6 +15,15 @@ import type { DeckIngestJobData } from './queue.constants';
 
 const run = promisify(execFile);
 const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+// Jobs older than this that are QUEUED/RUNNING in Postgres but missing from
+// Redis were lost (Redis flush, enqueue crash); they will never progress.
+const ORPHAN_GRACE_MS = 10 * 60 * 1000;
+
+export interface DeckIngestAttempt {
+  /** BullMQ attemptsMade: failed attempts before the current one. */
+  attemptsMade: number;
+  maxAttempts: number;
+}
 
 class IngestError extends Error {
   constructor(readonly code: string, message: string) {
@@ -29,7 +39,10 @@ export class DeckIngestProcessor {
     private readonly config: ConfigService<Environment, true>
   ) {}
 
-  async process(data: DeckIngestJobData): Promise<void> {
+  async process(
+    data: DeckIngestJobData,
+    attempt: DeckIngestAttempt = { attemptsMade: 0, maxAttempts: 1 }
+  ): Promise<void> {
     const processingJob = await this.prisma.processingJob.findUnique({
       where: { id: data.processingJobId }
     });
@@ -59,9 +72,19 @@ export class DeckIngestProcessor {
 
       let pdfPath = inputPath;
       if (deck.mimeType === PPTX_MIME) {
+        // A private profile per job avoids LibreOffice's profile lock when
+        // several conversions run at once or HOME is not writable.
         await this.runTool(
           this.config.get('LIBREOFFICE_BIN', { infer: true }),
-          ['--headless', '--convert-to', 'pdf', '--outdir', directory, inputPath]
+          [
+            `-env:UserInstallation=file://${join(directory, 'lo-profile')}`,
+            '--headless',
+            '--convert-to',
+            'pdf',
+            '--outdir',
+            directory,
+            inputPath
+          ]
         );
         pdfPath = join(directory, `${basename(inputPath, '.pptx')}.pdf`);
       }
@@ -143,20 +166,58 @@ export class DeckIngestProcessor {
       await Promise.allSettled(createdKeys.map((key) => this.storage.delete(key)));
       const code = error instanceof IngestError ? error.code : 'DECK_INGEST_FAILED';
       const message = error instanceof Error ? error.message.slice(0, 500) : 'Xử lý tài liệu thất bại.';
-      await this.prisma.$transaction([
-        this.prisma.deck.update({
-          where: { id: deck.id },
-          data: { status: 'FAILED', errorCode: code, errorMessage: message }
-        }),
-        this.prisma.processingJob.update({
+      const deterministic = error instanceof IngestError;
+      const finalAttempt = attempt.attemptsMade + 1 >= attempt.maxAttempts;
+      if (!deterministic && !finalAttempt) {
+        // BullMQ will retry; keep the deck PROCESSING so clients do not see
+        // FAILED flip back to PROCESSING between attempts.
+        await this.prisma.processingJob.update({
           where: { id: processingJob.id },
-          data: { status: 'FAILED', errorCode: code, errorMessage: message, finishedAt: new Date() }
-        })
-      ]);
-      throw error;
+          data: { status: 'QUEUED', errorCode: code, errorMessage: message }
+        });
+        throw error;
+      }
+      await this.markFailed(processingJob.id, deck.id, code, message);
+      throw deterministic ? new UnrecoverableError(`${code}: ${message}`) : error;
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
+  }
+
+  async markFailed(processingJobId: string, deckId: string, code: string, message: string): Promise<void> {
+    await this.prisma.$transaction([
+      this.prisma.deck.updateMany({
+        where: { id: deckId, status: { in: ['UPLOADED', 'PROCESSING'] } },
+        data: { status: 'FAILED', errorCode: code, errorMessage: message }
+      }),
+      this.prisma.processingJob.updateMany({
+        where: { id: processingJobId, status: { in: ['QUEUED', 'RUNNING'] } },
+        data: { status: 'FAILED', errorCode: code, errorMessage: message, finishedAt: new Date() }
+      })
+    ]);
+  }
+
+  async reconcileOrphans(existsInQueue: (processingJobId: string) => Promise<boolean>): Promise<number> {
+    const candidates = await this.prisma.processingJob.findMany({
+      where: {
+        kind: 'DECK_INGEST',
+        status: { in: ['QUEUED', 'RUNNING'] },
+        createdAt: { lt: new Date(Date.now() - ORPHAN_GRACE_MS) }
+      },
+      select: { id: true, refId: true }
+    });
+    let failed = 0;
+    for (const job of candidates) {
+      if (await existsInQueue(job.id)) continue;
+      await this.markFailed(
+        job.id,
+        job.refId,
+        'DECK_JOB_LOST',
+        'Tác vụ xử lý không còn trong hàng đợi.'
+      );
+      failed += 1;
+    }
+    return failed;
   }
 
   private runTool(command: string, args: string[]) {

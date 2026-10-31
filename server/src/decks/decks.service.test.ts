@@ -462,3 +462,37 @@ describe('DecksService.create idempotency', () => {
     assert.equal(result.id, existingDeckId);
   });
 });
+
+describe('DecksService.list', () => {
+  it('loads the latest ingest job for all decks in one query', async () => {
+    const secondDeckId = '6c0f7ad4-7a43-4f87-9f3e-8f1d4a2f6c11';
+    let jobQueries = 0;
+    const prisma = {
+      deck: {
+        findMany: async () => [
+          { ...deck(), _count: { slides: 3 } },
+          { ...deck(), id: secondDeckId, _count: { slides: 0 } }
+        ]
+      },
+      processingJob: {
+        findMany: async ({ where }: any) => {
+          jobQueries += 1;
+          assert.deepEqual(where.refId.in, [existingDeckId, secondDeckId]);
+          return [
+            { id: 'newest-a', refId: existingDeckId },
+            { id: 'older-a', refId: existingDeckId }
+          ];
+        },
+        findFirst: async () => { throw new Error('N+1 query'); }
+      }
+    };
+
+    const result = await service(prisma).list(ownerId, weekId);
+
+    assert.equal(jobQueries, 1);
+    assert.deepEqual(result.map((item) => [item.id, item.jobId, item.slideCount]), [
+      [existingDeckId, 'newest-a', 3],
+      [secondDeckId, null, 0]
+    ]);
+  });
+});
