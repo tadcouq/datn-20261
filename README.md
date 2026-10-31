@@ -2,13 +2,20 @@
 
 # StudySnap
 
-Ứng dụng chụp, tổ chức và ôn tập nội dung giảng đường theo lịch, ưu tiên dữ
-liệu trên thiết bị và hỗ trợ chia sẻ chủ động trong nhóm học.
+Ứng dụng chụp, tổ chức và ôn tập nội dung giảng đường. Repository hiện chứa
+implementation v1 theo hướng photo-first/local-first và đặc tả đích v2 theo hướng
+Course/Week, OCR, khớp slide, thẻ AI có nguồn dẫn và Course Pack.
 
-- [Giới thiệu ứng dụng và chức năng hiện có](docs/studysnap-overview.md)
-- [Trạng thái và checklist sau MVP](docs/post-mvp-backlog.md)
+> **Lưu ý trạng thái:** tài liệu v2 là kiến trúc đích, chưa phải danh sách chức năng
+> đã triển khai. Xem migration guide và traceability trước khi đánh giá readiness.
+
+- [Đặc tả giải pháp StudySnap v2](docs/studysnap-v2-solution-spec.md)
+- [Các bước triển khai MVP iPhone-first](docs/iphone-first-mvp-implementation-steps.md)
+- [Hướng dẫn chuyển đổi repository sang v2](docs/studysnap-v2-repo-migration-guide.md)
+- [Ma trận truy vết yêu cầu](docs/trace.md)
+- [Đánh giá readiness hiện tại](docs/mvp-readiness.md)
+- [Ghi chú lịch sử baseline v1](docs/legacy-v1-notes.md)
 - [Widget iPhone và hướng dẫn kiểm thử](docs/widget-iphone.md)
-- [Hướng dẫn kiến trúc và triển khai](docs/studysnap-implementation-guide.md)
 - [Hướng dẫn Developer: chạy Server, Client và iPhone Simulator](docs/developer-local-setup.md)
 - [OpenAPI contract mẫu](contracts/openapi.yaml)
 - [Biến môi trường client](client/.env.example)
@@ -21,10 +28,10 @@ docker compose up -d
 docker compose ps
 ```
 
-## Trạng thái implementation
+## Trạng thái implementation v1
 
-Các chức năng nền tảng đã có code (chi tiết trạng thái mới nhất tại
-[giới thiệu ứng dụng](docs/studysnap-overview.md) và [backlog sau MVP](docs/post-mvp-backlog.md)):
+Các chức năng dưới đây là baseline đã có code, không phải coverage của v2 (chi tiết tại
+[ghi chú baseline v1](docs/legacy-v1-notes.md) và [traceability v2](docs/trace.md)):
 
 - Expo mobile: camera, preview, lưu ảnh app-private, SQLite library.
 - Phiên ôn local với confidence, thời gian nhớ lại tối thiểu 3 giây và lịch
@@ -94,4 +101,4 @@ curl -fsS "https://$(sed -n 's/^API_DOMAIN=//p' deploy/.env.production)/v1/healt
 ```
 
 Chi tiết backup, restore và checklist sau deploy nằm trong
-[runbook triển khai](docs/studysnap-implementation-guide.md#7-triển-khai-production).
+[hướng dẫn developer](docs/developer-local-setup.md) và các script trong `deploy/`.

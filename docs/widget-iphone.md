@@ -76,7 +76,7 @@ Chạy prebuild trong bản sao tạm để không ghi đè native local có s�
 4. Offline/đóng app: entry theo lịch; quá 24 giờ: trạng thái cũ rõ ràng.
 5. Qua nửa đêm, đổi múi giờ/DST: due timestamp UTC không thay đổi; nhãn giờ local đúng.
 6. Hai theme, hai ngôn ngữ, chữ lớn: không cắt số/nút; không lộ nội dung bài học.
-7. Cài lại/không snapshot/deep link cold start: không crash, không cần đăng nhập.
+7. Cài lại/không snapshot/deep link cold start: không crash; nếu chưa đăng nhập, app mở màn hình đăng nhập theo auth gate hiện hành.
 
 Chưa thực hiện các kịch bản native trên. QA web, camera, bàn phím, VoiceOver,
 nhắc nền và API release vẫn là gate phát hành; không chặn chuẩn bị widget.
@@ -94,7 +94,7 @@ nhắc nền và API release vẫn là gate phát hành; không chặn chuẩn b
 - File app: `/private/tmp/studysnap-widget-derived/Build/Products/Release-iphonesimulator/StudySnap.app`.
 - Đã cài thành công lên iPhone 17 Pro Simulator (iOS 26.3), giữ dữ liệu app
   hiện có. Chưa mở app/test giao diện theo yêu cầu người dùng.
-- Typecheck, 46 test client + 2 server và diff check đạt.
+- Bằng chứng gần nhất toàn repository (31/10/2026): typecheck, 53 test client, 33 test server và diff check đạt; widget vẫn cần UAT hiển thị riêng.
 - Bản Release chứa JS bundle, không cần chạy Metro để test widget.
 
 Mở StudySnap một lần để app ghi timeline, về Home Screen → sửa màn hình → thêm

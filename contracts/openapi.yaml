@@ -16,6 +16,14 @@ tags:
     description: Nhóm học, membership và mã mời.
   - name: Shares
     description: Chia sẻ bản ảnh nén vào nhóm.
+  - name: Courses
+    description: Môn học và các tuần học thuộc sở hữu của người dùng.
+  - name: Decks
+    description: Tài liệu PDF/PPTX được tải lên và xử lý bất đồng bộ.
+  - name: Slides
+    description: Slide đã xử lý, ảnh slide và đối sánh văn bản OCR.
+  - name: Jobs
+    description: Trạng thái và thao tác huỷ tác vụ xử lý bất đồng bộ.
   - name: Admin
     description: Hàng đợi kiểm duyệt dành cho System Admin được cấu hình bằng allowlist email.
 paths:
@@ -667,6 +675,437 @@ paths:
         "422":
           $ref: "#/components/responses/ValidationError"
 
+  /courses:
+    get:
+      tags: [Courses]
+      operationId: listCourses
+      summary: Liệt kê các môn học chưa lưu trữ của người dùng
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Danh sách môn học, mới cập nhật trước
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Course"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      tags: [Courses]
+      operationId: createCourse
+      summary: Tạo môn học và sinh các tuần học liên tiếp
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCourseRequest"
+      responses:
+        "201":
+          description: Môn học và các tuần học đã được tạo
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/Course"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /courses/{courseId}:
+    get:
+      tags: [Courses]
+      operationId: getCourse
+      summary: Lấy môn học và toàn bộ tuần học
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+      responses:
+        "200":
+          description: Chi tiết môn học
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/Course"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Không tìm thấy môn học chưa lưu trữ thuộc người dùng
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    delete:
+      tags: [Courses]
+      operationId: archiveCourse
+      summary: Lưu trữ môn học
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+      responses:
+        "200":
+          description: Môn học đã được đánh dấu lưu trữ
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ArchivedResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Không tìm thấy môn học chưa lưu trữ thuộc người dùng
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /weeks/{weekId}/decks:
+    get:
+      tags: [Decks]
+      operationId: listWeekDecks
+      summary: Liệt kê tài liệu của tuần học
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WeekId"
+      responses:
+        "200":
+          description: Danh sách tài liệu, mới tạo trước
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/DeckDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      tags: [Decks]
+      operationId: createDeck
+      summary: Tải PDF/PPTX lên và xếp tác vụ xử lý
+      description: Tải tối đa một file, giới hạn cấu hình mặc định 50 MiB. File được kiểm tra bằng nội dung; tài liệu xử lý tối đa 200 trang theo cấu hình mặc định. Cùng Idempotency-Key, tuần học và nội dung file trả lại kết quả hiện có.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WeekId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  maxLength: 52428800
+                  description: File PDF hoặc PPTX hợp lệ, tối đa 50 MiB theo cấu hình mặc định.
+            encoding:
+              file:
+                contentType: application/pdf, application/vnd.openxmlformats-officedocument.presentationml.presentation
+      responses:
+        "201":
+          description: Tài liệu đã tồn tại hoặc đã được tạo; tác vụ xử lý được trả về nếu có
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/Deck"
+        "400":
+          description: Thiếu file hoặc nội dung không phải PDF/PPTX hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
+        "409":
+          description: Idempotency-Key đã được dùng với người dùng, loại tác vụ hoặc payload khác
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "413":
+          description: File vượt giới hạn dung lượng cấu hình
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          description: Object storage hoặc hàng đợi xử lý không khả dụng
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /decks/{deckId}:
+    get:
+      tags: [Decks]
+      operationId: getDeck
+      summary: Lấy trạng thái và số slide của tài liệu
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/DeckId"
+      responses:
+        "200":
+          description: Chi tiết tài liệu
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/DeckDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Không tìm thấy tài liệu thuộc môn học chưa lưu trữ của người dùng
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /weeks/{weekId}/slides:
+    get:
+      tags: [Slides]
+      operationId: listWeekSlides
+      summary: Liệt kê slide từ các tài liệu đã xử lý xong của tuần học
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WeekId"
+      responses:
+        "200":
+          description: Danh sách slide theo thứ tự tạo tài liệu rồi số trang; thumbnailUrl là signed URL ngắn hạn
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/SlideCandidate"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /weeks/{weekId}/slides/match:
+    post:
+      tags: [Slides]
+      operationId: matchWeekSlides
+      summary: Xếp hạng slide theo văn bản OCR
+      description: Trả tối đa 4 ứng viên có score lớn hơn 0. Nếu văn bản sau khi trim ngắn hơn giới hạn cấu hình mặc định 15 ký tự, confidence là LOW và candidates rỗng.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WeekId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MatchSlidesRequest"
+      responses:
+        "201":
+          description: Kết quả đối sánh slide
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SlideMatchResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /slides/{slideId}/image:
+    get:
+      tags: [Slides]
+      operationId: getSlideImageUrl
+      summary: Lấy signed URL ngắn hạn cho ảnh slide đầy đủ
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SlideId"
+      responses:
+        "200":
+          description: Signed URL ảnh slide và thời gian hiệu lực theo giây
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SignedUrl"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Không tìm thấy slide thuộc môn học chưa lưu trữ của người dùng
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /jobs/{jobId}:
+    get:
+      tags: [Jobs]
+      operationId: getJob
+      summary: Lấy trạng thái tác vụ xử lý của người dùng
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "200":
+          description: Chi tiết tác vụ xử lý
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ProcessingJob"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/JobNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /jobs/{jobId}/cancel:
+    post:
+      tags: [Jobs]
+      operationId: cancelJob
+      summary: Huỷ tác vụ đang chờ
+      description: Chỉ tác vụ có trạng thái QUEUED và còn trong hàng đợi mới có thể huỷ.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "201":
+          description: Tác vụ đã được huỷ
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/CancelledResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/JobNotFound"
+        "409":
+          description: Tác vụ không còn ở trạng thái có thể huỷ hoặc đã rời hàng đợi
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /admin/reports:
     get:
       tags: [Admin]
@@ -803,6 +1242,41 @@ components:
       schema:
         type: string
         format: uuid
+    CourseId:
+      name: courseId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    WeekId:
+      name: weekId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    DeckId:
+      name: deckId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    SlideId:
+      name: slideId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    JobId:
+      name: jobId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -811,6 +1285,242 @@ components:
         type: string
         format: uuid
   schemas:
+    CreateCourseRequest:
+      type: object
+      additionalProperties: false
+      required: [title, startDate, totalWeeks]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        code:
+          type: [string, "null"]
+          maxLength: 30
+        startDate:
+          type: string
+          format: date
+        totalWeeks:
+          type: integer
+          minimum: 1
+          maximum: 52
+          description: Giới hạn triển khai do MAX_COURSE_WEEKS cấu hình (mặc định 20, tối đa 52).
+    Course:
+      type: object
+      required: [id, title, code, startDate, totalWeeks, currentWeekId, currentWeekIndex, weeks, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        code:
+          type: [string, "null"]
+        startDate:
+          type: string
+          format: date-time
+        totalWeeks:
+          type: integer
+          minimum: 1
+        currentWeekId:
+          type: [string, "null"]
+          format: uuid
+        currentWeekIndex:
+          type: integer
+          minimum: 1
+        weeks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Week"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Week:
+      type: object
+      required: [id, index, title, startDate, endDate]
+      properties:
+        id:
+          type: string
+          format: uuid
+        index:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+        startDate:
+          type: string
+          format: date-time
+        endDate:
+          type: string
+          format: date-time
+    ArchivedResult:
+      type: object
+      required: [archived]
+      properties:
+        archived:
+          type: boolean
+          const: true
+    Deck:
+      type: object
+      required: [id, weekId, fileName, mimeType, byteSize, status, pageCount, error, jobId, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        weekId:
+          type: string
+          format: uuid
+        fileName:
+          type: string
+          maxLength: 255
+        mimeType:
+          type: string
+          enum:
+            - application/pdf
+            - application/vnd.openxmlformats-officedocument.presentationml.presentation
+        byteSize:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum: [UPLOADED, PROCESSING, READY, FAILED]
+        pageCount:
+          type: [integer, "null"]
+          minimum: 1
+        error:
+          oneOf:
+            - $ref: "#/components/schemas/ProcessingError"
+            - type: "null"
+        jobId:
+          type: [string, "null"]
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    DeckDetail:
+      allOf:
+        - $ref: "#/components/schemas/Deck"
+        - type: object
+          required: [slideCount]
+          properties:
+            slideCount:
+              type: integer
+              minimum: 0
+    ProcessingError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: [string, "null"]
+    MatchSlidesRequest:
+      type: object
+      additionalProperties: false
+      required: [ocrText]
+      properties:
+        ocrText:
+          type: string
+          minLength: 1
+          maxLength: 20000
+    SlideCandidate:
+      type: object
+      required: [id, index, deckFileName, excerpt, score, thumbnailUrl]
+      properties:
+        id:
+          type: string
+          format: uuid
+        index:
+          type: integer
+          minimum: 1
+        deckFileName:
+          type: string
+        excerpt:
+          type: string
+          maxLength: 300
+        score:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 1
+          description: null khi liệt kê slide; giá trị 0..1 khi trả về từ endpoint match.
+        thumbnailUrl:
+          type: string
+          format: uri
+          description: Signed URL ngắn hạn; client không được lưu bền vững.
+    SlideMatchResult:
+      type: object
+      required: [confidence, candidates]
+      properties:
+        confidence:
+          type: string
+          enum: [LOW, MEDIUM, HIGH]
+        candidates:
+          type: array
+          maxItems: 4
+          items:
+            $ref: "#/components/schemas/SlideCandidate"
+    SignedUrl:
+      type: object
+      required: [url, expiresIn]
+      properties:
+        url:
+          type: string
+          format: uri
+        expiresIn:
+          type: integer
+          minimum: 1
+          description: Thời gian hiệu lực theo giây; mặc định 300 giây.
+    ProcessingJob:
+      type: object
+      required: [id, ownerId, kind, refId, idempotencyKey, status, attempts, errorCode, errorMessage, createdAt, startedAt, finishedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        ownerId:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [DECK_INGEST, CAPTURE_OCR, SLIDE_MATCH, CARD_GENERATION]
+        refId:
+          type: string
+          format: uuid
+        idempotencyKey:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED]
+        attempts:
+          type: integer
+          minimum: 0
+        errorCode:
+          type: [string, "null"]
+        errorMessage:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+        startedAt:
+          type: [string, "null"]
+          format: date-time
+        finishedAt:
+          type: [string, "null"]
+          format: date-time
+    CancelledResult:
+      type: object
+      required: [cancelled]
+      properties:
+        cancelled:
+          type: boolean
+          const: true
     RegisterRequest:
       type: object
       additionalProperties: false
@@ -1065,6 +1775,18 @@ components:
         traceId:
           type: string
   responses:
+    WeekNotFound:
+      description: Không tìm thấy tuần học thuộc môn học chưa lưu trữ của người dùng
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    JobNotFound:
+      description: Không tìm thấy tác vụ xử lý thuộc người dùng
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
     BadRequest:
       description: Request không hợp lệ
       content:
