@@ -1,0 +1,203 @@
+import * as Crypto from 'expo-crypto';
+import { getDatabase } from '../db/database';
+import { confirmCapture, createCapture, type CaptureDetail } from '../api/captures';
+import type { CaptureMatchStatus, OcrSource } from '../domain/capture-match';
+import { withServerOperation } from '../settings/server-runtime';
+import { persistSlideCapture, removeSlideCapture } from '../platform/slide-capture-storage';
+import { singleFlight } from './single-flight';
+import { classifyDeckUploadError, deckUploadRetryAt } from './deck-upload-policy';
+
+/** Settings that remember the Course/Week of the latest slide capture. */
+export const LAST_CAPTURE_COURSE_KEY = 'lastCaptureCourseId';
+export const LAST_CAPTURE_WEEK_KEY = 'lastCaptureWeekId';
+
+export interface CaptureInput {
+  courseId: string;
+  weekId: string;
+  uri: string;
+  ocrText: string;
+  ocrSource: OcrSource;
+  ocrConfidence: number | null;
+  note?: string | null;
+  takenAt: string;
+}
+
+export interface LocalCapture {
+  id: string;
+  courseId: string;
+  weekId: string;
+  uri: string;
+  ocrText: string;
+  ocrSource: OcrSource;
+  note: string | null;
+  takenAt: string;
+  serverCaptureId: string | null;
+  syncStatus: 'pending' | 'uploading' | 'failed' | 'blocked' | 'synced';
+  matchStatus: CaptureMatchStatus | null;
+  slideId: string | null;
+  lastError: string | null;
+}
+
+interface CaptureJobRow {
+  id: string;
+  course_id: string;
+  week_id: string;
+  local_uri: string;
+  ocr_text: string;
+  ocr_source: OcrSource;
+  ocr_confidence: number | null;
+  note: string | null;
+  taken_at: string;
+  idempotency_key: string;
+  server_capture_id: string | null;
+  sync_status: LocalCapture['syncStatus'];
+  match_status: CaptureMatchStatus | null;
+  slide_id: string | null;
+  attempt_count: number;
+  last_error: string | null;
+}
+
+const mapCapture = (row: CaptureJobRow): LocalCapture => ({
+  id: row.id,
+  courseId: row.course_id,
+  weekId: row.week_id,
+  uri: row.local_uri,
+  ocrText: row.ocr_text,
+  ocrSource: row.ocr_source,
+  note: row.note,
+  takenAt: row.taken_at,
+  serverCaptureId: row.server_capture_id,
+  syncStatus: row.sync_status,
+  matchStatus: row.match_status,
+  slideId: row.slide_id,
+  lastError: row.last_error
+});
+
+/** Keeps the photo on the device and queues the OCR text for the server. */
+export async function enqueueCapture(input: CaptureInput): Promise<string> {
+  const database = await getDatabase();
+  const id = Crypto.randomUUID();
+  const now = new Date().toISOString();
+  const localUri = await persistSlideCapture(input.uri, id);
+  await database.runAsync(
+    `INSERT INTO capture_jobs(
+      id, course_id, week_id, local_uri, ocr_text, ocr_source, ocr_confidence, note,
+      taken_at, idempotency_key, sync_status, next_attempt_at, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+    id, input.courseId, input.weekId, localUri, input.ocrText, input.ocrSource,
+    input.ocrConfidence, input.note?.trim() || null, input.takenAt, Crypto.randomUUID(), now, now, now
+  ).catch(async (error: unknown) => {
+    await removeSlideCapture(localUri).catch(() => undefined);
+    throw error;
+  });
+  return id;
+}
+
+export async function getLocalCapture(id: string): Promise<LocalCapture | null> {
+  const database = await getDatabase();
+  const row = await database.getFirstAsync<CaptureJobRow>('SELECT * FROM capture_jobs WHERE id = ?', id);
+  return row ? mapCapture(row) : null;
+}
+
+export async function listLocalCaptures(courseId: string, weekId: string): Promise<LocalCapture[]> {
+  const database = await getDatabase();
+  const rows = await database.getAllAsync<CaptureJobRow>(
+    'SELECT * FROM capture_jobs WHERE course_id = ? AND week_id = ? ORDER BY taken_at DESC',
+    courseId, weekId
+  );
+  return rows.map(mapCapture);
+}
+
+export async function retryCaptureSync(id: string): Promise<void> {
+  const database = await getDatabase();
+  const now = new Date().toISOString();
+  await database.runAsync(
+    `UPDATE capture_jobs
+     SET sync_status = 'pending', next_attempt_at = ?, last_error = NULL, updated_at = ?
+     WHERE id = ? AND sync_status IN ('failed', 'blocked')`,
+    now, now, id
+  );
+}
+
+/** Stores the server's latest match status (detail screen refresh, rematch after deck READY). */
+export async function recordCaptureMatch(id: string, matchStatus: CaptureMatchStatus, slideId: string | null): Promise<void> {
+  const database = await getDatabase();
+  await database.runAsync(
+    'UPDATE capture_jobs SET match_status = ?, slide_id = ?, updated_at = ? WHERE id = ?',
+    matchStatus, slideId, new Date().toISOString(), id
+  );
+}
+
+/** slideId null records "Không thuộc slide". Needs the capture to be synced first. */
+export async function confirmLocalCapture(capture: LocalCapture, slideId: string | null): Promise<void> {
+  if (!capture.serverCaptureId) throw new Error('Ảnh chụp chưa được đồng bộ.');
+  const confirmed = await confirmCapture(capture.serverCaptureId, slideId);
+  await recordCaptureMatch(capture.id, confirmed.matchStatus, confirmed.slideId);
+}
+
+type CaptureRunResult = { synced: CaptureDetail[]; failed: number; blocked: number };
+
+const captureFlight = singleFlight(() => withServerOperation(syncReadyCaptures));
+
+export function processCaptureQueue(): Promise<CaptureRunResult> {
+  return captureFlight.run();
+}
+
+export function waitForCaptureQueueIdle(): Promise<void> {
+  return captureFlight.idle();
+}
+
+async function syncReadyCaptures(): Promise<CaptureRunResult> {
+  const database = await getDatabase();
+  const rows = await database.getAllAsync<CaptureJobRow>(
+    `SELECT * FROM capture_jobs
+     WHERE sync_status IN ('pending', 'failed', 'uploading') AND next_attempt_at <= ?
+     ORDER BY created_at ASC LIMIT 10`,
+    new Date().toISOString()
+  );
+  const synced: CaptureDetail[] = [];
+  let failed = 0;
+  let blocked = 0;
+  for (const job of rows) {
+    await database.runAsync(
+      "UPDATE capture_jobs SET sync_status = 'uploading', updated_at = ? WHERE id = ?",
+      new Date().toISOString(), job.id
+    );
+    try {
+      // The idempotency key makes a retry after a lost response return the same capture.
+      const capture = await createCapture({
+        weekId: job.week_id,
+        takenAt: job.taken_at,
+        ocrText: job.ocr_text,
+        ocrSource: job.ocr_source,
+        ocrConfidence: job.ocr_confidence,
+        note: job.note,
+        idempotencyKey: job.idempotency_key
+      });
+      synced.push(capture);
+      await database.runAsync(
+        `UPDATE capture_jobs SET
+           sync_status = 'synced', server_capture_id = ?, match_status = ?, slide_id = ?,
+           last_error = NULL, updated_at = ?
+         WHERE id = ?`,
+        capture.id, capture.matchStatus, capture.slideId, new Date().toISOString(), job.id
+      );
+    } catch (error) {
+      const attemptCount = job.attempt_count + 1;
+      const blockedJob = classifyDeckUploadError(error) === 'blocked';
+      await database.runAsync(
+        `UPDATE capture_jobs SET
+           sync_status = ?, attempt_count = ?, next_attempt_at = ?, last_error = ?, updated_at = ?
+         WHERE id = ?`,
+        blockedJob ? 'blocked' : 'failed',
+        attemptCount,
+        blockedJob ? '9999-12-31T23:59:59.999Z' : deckUploadRetryAt(attemptCount),
+        error instanceof Error ? error.message.slice(0, 500) : 'Unknown sync error',
+        new Date().toISOString(),
+        job.id
+      );
+      blockedJob ? blocked++ : failed++;
+    }
+  }
+  return { synced, failed, blocked };
+}

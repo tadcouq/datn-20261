@@ -19,6 +19,7 @@ import { getSetting } from '@/db/settings.repository';
 import { useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 import { refreshReviewReminder } from '@/reminders/review-reminder';
+import { LAST_CAPTURE_COURSE_KEY, LAST_CAPTURE_WEEK_KEY } from '@/queue/capture-queue';
 
 export default function CaptureScreen() {
   useLanguage();
@@ -57,6 +58,16 @@ export default function CaptureScreen() {
     setCameraError(false);
     setCameraReady(false);
     setCameraAttempt((attempt) => attempt + 1);
+  }
+
+  // Slide captures belong to a Course/Week; reopen the last one, or let the user pick a course.
+  async function openSlideCapture(): Promise<void> {
+    const [courseId, weekId] = await Promise.all([
+      getSetting(LAST_CAPTURE_COURSE_KEY).catch(() => null),
+      getSetting(LAST_CAPTURE_WEEK_KEY).catch(() => null)
+    ]);
+    if (courseId && weekId) router.push({ pathname: '/captures/new', params: { courseId, weekId } });
+    else router.push('/(tabs)/courses');
   }
 
   async function takePicture(): Promise<void> {
@@ -165,6 +176,9 @@ export default function CaptureScreen() {
     <View style={styles.cameraScreen}>
       <CameraView key={cameraAttempt} ref={camera} style={StyleSheet.absoluteFill} facing="back" onCameraReady={() => setCameraReady(true)} onMountError={() => { setCameraReady(false); setCameraError(true); }} />
       <View style={styles.cameraOverlay}>
+        <Pressable accessibilityRole="button" style={styles.slideModeButton} onPress={() => void openSlideCapture()}>
+          <Text style={styles.captureHintText}>{t('Chụp gắn slide môn học')}</Text>
+        </Pressable>
         <WebPhotoPicker onPick={setPreview} disabled={busy} />
         <View style={styles.captureHint}>
           {!cameraReady && <Text accessibilityLiveRegion="polite" style={styles.captureHintText}>{t('Đang mở camera…')}</Text>}
@@ -192,6 +206,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   cameraOverlay: { flex: 1, justifyContent: 'space-between', alignItems: 'center', paddingVertical: 28 },
   captureHint: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: colors.overlay },
   captureHintText: { color: '#fff', fontWeight: '600' },
+  slideModeButton: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: '#fff', backgroundColor: colors.overlay },
   privacyHint: { color: '#fff', fontSize: 12, marginTop: 2 },
   shutterOuter: { width: 78, height: 78, borderRadius: 39, padding: 6, borderWidth: 3, borderColor: '#fff' },
   shutterInner: { flex: 1, borderRadius: 32, backgroundColor: '#fff' },

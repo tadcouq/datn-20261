@@ -1,6 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 import { runMigrations, type DatabaseMigration } from './migrations';
-import { DECK_CACHE_V6_SQL } from './user-scoped-data';
+import { CAPTURE_JOBS_V7_SQL, DECK_CACHE_V6_SQL } from './user-scoped-data';
 
 let databasePromise: Promise<SQLite.SQLiteDatabase> | undefined;
 
@@ -166,6 +166,12 @@ const migrations: readonly DatabaseMigration[] = [
     version: 6,
     async up(database) {
       await database.execAsync(DECK_CACHE_V6_SQL);
+    }
+  },
+  {
+    version: 7,
+    async up(database) {
+      await database.execAsync(CAPTURE_JOBS_V7_SQL);
     }
   }
 ];

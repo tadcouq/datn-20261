@@ -2,16 +2,19 @@ import { getDatabase } from '../db/database';
 import { deleteSetting, getSetting, setSetting } from '../db/settings.repository';
 import { clearUserScopedRows, shouldClearForSessionOwner } from '../db/user-scoped-data';
 import { removeAllDeckUploads } from '../platform/deck-upload-storage';
+import { removeAllSlideCaptures } from '../platform/slide-capture-storage';
+import { waitForCaptureQueueIdle } from '../queue/capture-queue';
 import { waitForDeckUploadQueueIdle } from '../queue/deck-upload-queue';
 
 const SESSION_OWNER_KEY = 'sessionOwnerUserId';
 
-/** Removes cached server data and pending uploads of the account that signed out. */
+/** Removes cached server data, pending uploads and slide captures of the account that signed out. */
 export async function clearLocalAccountData(): Promise<void> {
   // Never delete files or rows underneath an upload that is still running.
-  await waitForDeckUploadQueueIdle();
+  await Promise.all([waitForDeckUploadQueueIdle(), waitForCaptureQueueIdle()]);
   await clearUserScopedRows(await getDatabase());
   await removeAllDeckUploads().catch(() => undefined);
+  await removeAllSlideCaptures().catch(() => undefined);
   await deleteSetting(SESSION_OWNER_KEY);
 }
 
