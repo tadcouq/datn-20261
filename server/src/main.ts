@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { HttpStatus, ValidationPipe, type ValidationError } from '@nestjs/common';
+import { HttpStatus, RequestMethod, ValidationPipe, type ValidationError } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import type { NextFunction, Request, Response } from 'express';
@@ -40,7 +40,12 @@ async function bootstrap(): Promise<void> {
     credentials: false,
     maxAge: 600
   });
-  app.setGlobalPrefix(config.get('API_PREFIX', { infer: true }));
+  app.setGlobalPrefix(config.get('API_PREFIX', { infer: true }), {
+    exclude: [
+      { path: 'status', method: RequestMethod.GET },
+      { path: 'status.json', method: RequestMethod.GET }
+    ]
+  });
   app.useGlobalPipes(new ValidationPipe({
     whitelist: true,
     forbidNonWhitelisted: true,

@@ -22,6 +22,12 @@ RUN apt-get update \
       libreoffice-impress \
       poppler-utils \
     && rm -rf /var/lib/apt/lists/*
+# Fail the build, not the first upload, if a deck tool is missing.
+RUN for bin in soffice pdfinfo pdftoppm pdftotext; do \
+      command -v "$bin" >/dev/null || { echo "missing deck tool: $bin" >&2; exit 1; }; \
+    done \
+    && soffice --version \
+    && pdfinfo -v 2>&1 | head -n 1
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/server/node_modules ./server/node_modules
 COPY --from=build /app/server/dist ./server/dist
