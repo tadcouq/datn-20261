@@ -1,0 +1,90 @@
+# StudySnap — triển khai server (local LAN và production)
+
+Cập nhật 31/10/2026. Hai cách chạy dùng chung một image `server/Dockerfile` (API và
+deck-worker). Image đã cài sẵn LibreOffice Impress, Poppler (`pdfinfo`, `pdftoppm`,
+`pdftotext`) và font DejaVu/Liberation; bước build **dừng với lỗi** nếu thiếu một
+trong các công cụ này, nên không có trường hợp server chạy mà upload tài liệu mới
+phát hiện thiếu tool.
+
+## 1. Chọn cách chạy
+
+| | Local LAN (thử trên iPhone cùng Wi-Fi) | Production (domain thật) |
+|---|---|---|
+| Lệnh | `scripts/setup-server.sh local` | `scripts/setup-server.sh production` |
+| Compose | `docker-compose.yml`, profile `app` | `deploy/docker-compose.production.yml` |
+| URL API cho app | `http://<IP-LAN>:3000/v1` | `https://<API_DOMAIN>/v1` |
+| Ảnh/thumbnail (presigned) | `http://<IP-LAN>:19000` | `https://<MEDIA_DOMAIN>` |
+| TLS | Không | Caddy tự lấy chứng chỉ Let's Encrypt |
+| Secret | Cố định, chỉ cho local | Script sinh bằng `openssl rand`, ghi `deploy/.env.production` (mode 600, git-ignored) |
+| Tài khoản test | `owner@studysnap.local` / `StudySnapDev123!` (seed) | Không seed; người dùng tự đăng ký trong app |
+| Trang trạng thái | `http://<IP-LAN>:3000/status` (mở) | `https://<API_DOMAIN>/status?token=<STATUS_PAGE_TOKEN>` |
+
+`localhost` chỉ dùng được cho Simulator trên cùng máy Mac. iPhone thật phải dùng IP
+LAN (local) hoặc domain (production), vì presigned URL của thumbnail được ký bằng
+`S3_PUBLIC_ENDPOINT`.
+
+## 2. Production trên Linux
+
+Yêu cầu: máy Linux có cổng 80/443 mở, DNS `A`/`AAAA` của `API_DOMAIN` và
+`MEDIA_DOMAIN` trỏ về máy.
+
+```bash
+git clone <repo> studysnap && cd studysnap
+scripts/setup-server.sh production
+```
+
+Script sẽ:
+
+1. Cài Docker Engine và compose plugin nếu chưa có. Script hỏi trước khi chạy `get.docker.com`.
+2. Hỏi domain và email admin, sinh mật khẩu Postgres/MinIO, JWT secret, `STATUS_PAGE_TOKEN`.
+3. `docker compose up -d --build`, gồm build image có LibreOffice và Poppler, chạy `prisma migrate deploy`.
+4. Chờ `/v1/health/ready` trong container, thử HTTPS công khai, rồi in URL API và trang trạng thái.
+
+Chạy lại script thì file `.env.production` cũ được giữ nguyên. Lệnh này cũng dùng để
+cập nhật sau khi `git pull`. Sao lưu file env cùng bản backup (`deploy/backup.sh`):
+mất file này thì không đọc lại được dữ liệu MinIO/Postgres.
+
+Không dùng script thì làm thủ công: `cp deploy/.env.production.example
+deploy/.env.production`, điền giá trị, rồi chạy lệnh compose trong README.
+
+## 3. Worker chạy ngoài Docker
+
+```bash
+scripts/setup-server.sh native   # hoặc: sh scripts/install-deck-tools.sh
+```
+
+Script hỗ trợ apt (Debian/Ubuntu), dnf (Fedora/RHEL), apk (Alpine) và brew (macOS),
+sau đó in version từng tool. Trên macOS cần đặt
+`LIBREOFFICE_BIN=/Applications/LibreOffice.app/Contents/MacOS/soffice` trong `server/.env`.
+
+## 4. Trang trạng thái `/status`
+
+Route nằm ngoài prefix `/v1`: `GET /status` (HTML, tự làm mới 10 giây, hỗ trợ dark
+mode) và `GET /status.json`. Trang hiển thị:
+
+- PostgreSQL, Redis, MinIO kèm độ trễ.
+- Từng deck-worker còn sống (heartbeat Redis, TTL 60 giây) kèm version LibreOffice và Poppler mà worker tự kiểm tra lúc khởi động.
+- Số job BullMQ, migration mới nhất, số lượng user/course/capture, deck và job theo trạng thái.
+- Cấu hình công khai (media endpoint, giới hạn upload).
+
+`overall` có ba mức:
+- `down`: mất database.
+- `degraded`: mất Redis hoặc MinIO, không có worker, hoặc worker thiếu tool.
+- `ok`: không gặp trường hợp nào ở trên.
+
+Bảo vệ:
+- Đặt `STATUS_PAGE_TOKEN` (≥16 ký tự) thì bắt buộc gửi `?token=` hoặc `Authorization: Bearer`.
+- Production không đặt token thì route trả 404.
+- Môi trường development không có token thì trang mở.
+
+Trang không đọc Docker socket. Trạng thái "container" được suy ra từ kết nối dịch vụ
+và heartbeat, nên không cấp quyền root trên host cho API.
+
+## 5. Client trỏ tới server nào
+
+- Build: `EXPO_PUBLIC_API_BASE_URL=https://<API_DOMAIN>/v1` (production) hoặc
+  `http://<IP-LAN>:3000/v1` (local) được nhúng lúc build.
+- Lúc chạy: màn hình đăng nhập hiển thị máy chủ đang dùng. Nút **Cài đặt** (có cả
+  trước khi đăng nhập) gồm ngôn ngữ, giao diện và Dev mode để đổi URL API mà không
+  cần build lại. Khi server chuyển từ local sang domain thật, chỉ cần nhập URL mới ở đó.
+- Không kết nối được thì màn đăng nhập báo lỗi kèm URL máy chủ và gợi ý đổi trong Cài đặt.
