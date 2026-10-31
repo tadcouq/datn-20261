@@ -11,9 +11,9 @@ StudySnap **chưa sẵn sàng nghiệm thu là MVP iPhone-first hoàn chỉnh** 
 Hai lớp hiện cùng tồn tại:
 
 1. **Baseline v1 photo-first:** camera, thư viện ảnh local, lịch ôn Photo, progress, reminder và Social/Group. Lớp này giữ nguyên, chạy song song.
-2. **Lát cắt v2 đang triển khai:** auth bắt buộc, Course/Week, Deck ingest server, Slide và text matcher.
+2. **Lát cắt v2 đang triển khai:** auth bắt buộc, Course/Week, Deck ingest server, Slide, text matcher, Capture + Vision OCR + xác nhận slide.
 
-Nửa đầu vòng (Course/Week/Deck/Slide) đã có code và test tự động; các lỗi đã biết K1–K13 đã xử lý ở Đợt 0, còn chờ UAT thiết bị. Nửa sau (Capture/OCR/xác nhận/Card AI/ôn Card) mới có bảng Prisma, chưa có API và UI.
+Course/Week/Deck/Slide và Capture/OCR/xác nhận slide (Đợt 2) đã có code và test tự động; các lỗi đã biết K1–K13 đã xử lý ở Đợt 0, còn chờ UAT thiết bị. Card AI và ôn Card mới có bảng Prisma, chưa có API và UI.
 
 ## Quyết định phạm vi (31/10/2026)
 
@@ -27,13 +27,14 @@ Nửa đầu vòng (Course/Week/Deck/Slide) đã có code và test tự động;
 
 ## Bằng chứng tự động hiện tại
 
-- Client: 59 test và TypeScript typecheck.
-- Server: 52 test và TypeScript typecheck.
+- Client: 63 test và TypeScript typecheck.
+- Server: 63 test và TypeScript typecheck.
+- Expo autolinking nhận local module `vision-ocr` (`VisionOcrModule`); Swift chưa build vì chưa chạy `expo run:ios`.
 - Expo web export và public config đã chạy.
 - API local `/v1/health/live` và `/v1/health/ready` đã từng trả thành công; ready nay kiểm PostgreSQL, Redis và MinIO (chưa chạy lại trên stack local sau khi sửa).
 - PostgreSQL, Redis và MinIO local healthy.
 - PDF một trang đã từng ingest qua Docker worker thành Deck `READY` và tạo Slide/object.
-- OpenAPI v0.2.0 mô tả Course/Deck/Slide/Job (đã có code) và Capture/Card/Review/AI provider/health (chưa có code).
+- OpenAPI v0.2.0 mô tả Course/Deck/Slide/Job/Capture (đã có code) và Card/Review/AI provider (chưa có code).
 
 Các bằng chứng trên không thay thế UAT iPhone hoặc kiểm thử integration contract đầy đủ.
 
@@ -73,9 +74,9 @@ Còn mở (chưa sửa, cần quyết định):
 | PDF/PPTX Files picker | Có code | App-kill/restart/offline UAT; retry Deck `FAILED` |
 | Deck ingest worker | PDF E2E đã có | PPTX, failure fixtures, đo 30 trang, chạy thử kill worker |
 | Slide browser | Grid thumbnail cơ bản | UAT thumbnail trên thiết bị (K13); viewer |
-| Capture gắn Week | Chưa có API | `CapturesModule`, outbox client |
-| OCR Apple Vision | Chưa có | Expo native module `VNRecognizeTextRequest` (cần dev build) |
-| Xác nhận match/`NONE` | Matcher server có | API confirm và UI bắt buộc xác nhận |
+| Capture gắn Week | Có API (`CapturesModule`, idempotency) và outbox SQLite v7 | UAT kill app/offline ≥5 lần |
+| OCR Apple Vision | Có Expo module `client/modules/vision-ocr` (Swift, `VNRecognizeTextRequest`, vi/en) | Build dev client `expo run:ios`; đo trên ảnh rõ/mờ/loá |
+| Xác nhận match/`NONE` | Có API confirm và màn `captures/[captureId]` (1 gợi ý + 3 lựa chọn + “Không thuộc slide”); match lại khi Deck READY | UAT; đo top-1/top-3 trên dataset ~20 ảnh |
 | AI provider (BYOK) | Chưa có | 4 adapter, AES-GCM, SSRF guard, màn Settings |
 | Card AI nháp | Chưa có | Processor `CARD_GENERATION`, sourceQuote, `SUSPECT` |
 | Review Card | Chưa có | Scheduler cho Card `ACCEPTED`, sync CardReview |
@@ -84,7 +85,8 @@ Còn mở (chưa sửa, cần quyết định):
 
 - UAT các lỗi K2/K3/K4/K13 trên thiết bị.
 - Chạy luồng Course → Week → upload PDF/PPTX → READY → thumbnail trên API local thật.
-- Hoàn thiện Capture/Vision OCR/xác nhận/AI provider/Card/ôn Card trước khi dùng nhãn “MVP hoàn chỉnh”.
+- UAT Capture/Vision OCR/xác nhận trên dev build iPhone.
+- Hoàn thiện AI provider/Card/ôn Card trước khi dùng nhãn “MVP hoàn chỉnh”.
 - UAT ít nhất một iPhone cũ và một iPhone mới; kiểm tra dark mode, VoiceOver và màn hình nhỏ.
 - Đo ingest 30 trang, matching top-1/top-3 và chất lượng Card theo rubric trong `trace.md`.
 

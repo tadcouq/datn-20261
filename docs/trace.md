@@ -25,9 +25,9 @@ Các trạng thái trên là trạng thái triển khai, không phải kết lu�
 | FR-01 | Course/Week | Auth bắt buộc, SQLite cache, Course list/create/detail và Week selector đã có; logout về màn login và xoá cache theo người dùng (K2, K3 đã sửa); tạo Course upsert cache (K7 đã sửa) | Prisma, CRUD và sinh Week/current-week đã chạy live; current week theo `Asia/Ho_Chi_Minh` (K8 đã sửa) | UAT iPhone đổi tài khoản, ownership integration test | 2 | PARTIAL |
 | FR-02 | Deck ingest | Files picker PDF/PPTX, hàng đợi SQLite và retry/status đã có; file được copy vào `documentDirectory` (K4), queue single-flight (K5), enum dùng chung + migration v6 (K1) | Upload/idempotency/MinIO/BullMQ/LibreOffice/Poppler/Sharp đã chạy E2E với PDF; chỉ `FAILED` ở lần thử cuối, reconcile job mồ côi/stalled (K9), profile LibreOffice riêng (K10) | PPTX/failure fixtures, restart/device UAT, retry Deck `FAILED`; OCR trang scan hoãn | 3/4 | PARTIAL |
 | FR-03 | Slide browser | Grid thumbnail theo Deck (lọc theo `deckId`, K6 đã sửa); chưa viewer toàn màn hình/cache offline | Có Slide, list theo Week và signed private image | Viewer/cache, ownership integration test và device UAT | 4 | PARTIAL |
-| FR-04 | Context Capture | Camera + ảnh private v1, chưa gắn Week/outbox v2; chưa có Vision module | Có model Capture nhưng chưa có module/API | Capture API/outbox, Week binding, Apple Vision module; ảnh không lên server nên không cần derivative/retention | 5 | PARTIAL |
+| FR-04 | Context Capture | Màn `captures/new` gắn Course/Week, ảnh lưu `documentDirectory/slide-captures/`, outbox `capture_jobs` (migration v7) có idempotency/retry; module `vision-ocr`; ảnh không rời thiết bị | `CapturesModule`: tạo (Idempotency-Key UUID, replay 24h), list theo Week, get | UAT dev build iPhone (Vision thật, kill/offline) | 5 | IMPLEMENTED, chờ UAT |
 | FR-05 | Marks/note | Có note v1; chưa có vùng `[0,1]` | Chưa có marks API/schema đầy đủ | Hoãn region editor; note tối thiểu đi cùng Capture/Card | Sau MVP | DEFERRED |
-| FR-06 | Slide match | Chưa có OCR/confirmation UI | Có matcher text theo Week, top 4 và signed candidates; unit test | Vision OCR, Capture integration, confirm/`NONE` (không tự gắn), đo top-1/top-3 | 5/6 | PARTIAL |
+| FR-06 | Slide match | Màn xác nhận: 1 gợi ý + tối đa 3 lựa chọn + “Không thuộc slide”, bắt buộc chọn | `rankSlides`/`matchConfidence`; Capture `SUGGESTED`/`PENDING`, không tự gắn; confirm idempotent, chặn slide khác tuần (`CAPTURE_SLIDE_NOT_IN_WEEK`) và khi có Card ACCEPTED; match lại capture `PENDING` khi Deck READY | Đo top-1/top-3 trên dataset thật | 5/6 | IMPLEMENTED, chờ đo |
 | FR-07 | Highlight | Không có | Không có | Ngoài lát dọc iPhone-first hiện tại | Sau MVP | DEFERRED |
 | FR-08 | Card/StudyNote | Photo vẫn là đơn vị ôn | Có model Card; chưa có generation API/worker; StudyNote hoãn | Card draft 1–3 qua `LlmPort`, sourceQuote verification, SUSPECT, khử trùng trong Week | 7 | PARTIAL |
 | FR-09 | Card moderation | Chưa có draft inbox | Chưa có Cards module/API | Accept/Edit+Accept/Reject; chỉ accepted vào schedule | 7 | MISSING |
@@ -49,15 +49,15 @@ Các trạng thái trên là trạng thái triển khai, không phải kết lu�
 
 | Hạng mục | Bằng chứng baseline | Khoảng trống v2 | Trạng thái |
 |---|---|---|---|
-| Expo + SQLite + private files | `client/package.json`, `client/src/db/database.ts`, `client/src/db/migrations.ts` | Course/Week/Deck cache + upload queue đã có; thiếu Capture/Card migration/outbox v2 | PARTIAL |
-| Navigation/auth | `client/app/_layout.tsx`, `client/app/login.tsx`, `client/app/(tabs)/courses.tsx`, `client/app/courses/[courseId].tsx` | Auth gate và Course/Week/Deck routes có; thiếu Capture confirmation/Card routes | PARTIAL |
+| Expo + SQLite + private files | `client/package.json`, `client/src/db/database.ts`, `client/src/db/migrations.ts` | Course/Week/Deck cache, upload queue và outbox Capture (v7) đã có; thiếu Card | PARTIAL |
+| Navigation/auth | `client/app/_layout.tsx`, `client/app/login.tsx`, `client/app/(tabs)/courses.tsx`, `client/app/courses/[courseId].tsx`, `client/app/captures/*` | Auth gate, Course/Week/Deck và Capture/xác nhận có; thiếu Card routes | PARTIAL |
 | Review domain | `client/src/domain/review.ts` | Card-based scheduler và sync | REUSE |
-| NestJS modules | `server/src/app.module.ts` | Có Course/Deck/Job/Slide; thiếu Capture/Card/Review | PARTIAL |
+| NestJS modules | `server/src/app.module.ts` | Có Course/Deck/Job/Slide/Capture; thiếu Card/Review | PARTIAL |
 | Prisma | `server/prisma/schema.prisma` | Có Course/Week/Deck/Slide/Capture/Card/CardReview/ProcessingJob; entity sau-MVP chưa có | PARTIAL |
 | Redis | `docker-compose.yml`, `server/src/jobs/processing-queue.service.ts` | BullMQ ingest chạy; thiếu observability và các job Capture/Card | PARTIAL |
 | MinIO | compose, StorageService và DeckIngestProcessor | Deck/page/thumb đã kiểm chứng; xoá theo prefix người dùng khi xoá tài khoản (K12) | PARTIAL |
 | Production deploy | `deploy/docker-compose.production.yml`, `server/Dockerfile` | API + deck-worker/LibreOffice/Poppler có; readiness kiểm PostgreSQL/Redis/MinIO và `depends_on: redis` (K11); thiếu processor Card | PARTIAL |
-| OpenAPI | `contracts/openapi.yaml` | v0.2.0: Course/Deck/Slide/Job đã có implementation; Capture/Card/Review/AI provider/health đã mô tả, chưa có implementation | PARTIAL |
+| OpenAPI | `contracts/openapi.yaml` | v0.2.0: Course/Deck/Slide/Job/Capture đã có implementation; Card/Review/AI provider đã mô tả, chưa có implementation | PARTIAL |
 | Backup/restore | `deploy/backup.sh`, `deploy/restore.sh` | Deck/Slide objects, queue policy, restore drill | PARTIAL |
 
 ## 4. Truy vết NFR
