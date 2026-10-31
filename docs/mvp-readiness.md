@@ -10,7 +10,6 @@ StudySnap **chưa sẵn sàng nghiệm thu là MVP iPhone-first hoàn chỉnh** 
 
 Hai lớp hiện cùng tồn tại:
 
-<<<<<<< Updated upstream
 1. **Baseline v1 photo-first:** camera, thư viện ảnh local, lịch ôn Photo, progress, reminder và Social/Group. Lớp này giữ nguyên, chạy song song.
 2. **Lát cắt v2 đang triển khai:** auth bắt buộc, Course/Week, Deck ingest server, Slide và text matcher.
 
@@ -58,30 +57,10 @@ Các bằng chứng trên không thay thế UAT iPhone hoặc kiểm thử integ
 
 Lỗi nhỏ: Multer 413 trả `HTTP_413` thay vì `DECK_TOO_LARGE`; giới hạn 50 MiB hard-code; `GET /jobs/{id}` trả `idempotencyKey`; N+1 khi list Deck; glob test `src/**/*.test.ts` không quote.
 
-=======
-1. **Baseline v1 photo-first:** camera, thư viện ảnh local, lịch ôn Photo, progress, reminder và Social/Group.
-2. **Lát cắt v2 đang triển khai:** auth bắt buộc, Course/Week, Deck ingest server, Slide và text matcher.
-
-Course/Week/Deck đã có implementation client/server và test tự động, nhưng vẫn phải qua integration/device UAT trước khi gọi là testable end-to-end. Capture/OCR/confirmation/Card AI/Card review của v2 chưa được triển khai đầy đủ.
-
-## Bằng chứng tự động hiện tại
-
-- Client: 53 test và TypeScript typecheck.
-- Server: 33 test và TypeScript typecheck.
-- Expo web export và public config đã chạy.
-- API local `/v1/health/live` và `/v1/health/ready` trả thành công.
-- PostgreSQL, Redis và MinIO local healthy.
-- PDF một trang đã từng ingest qua Docker worker thành Deck `READY` và tạo Slide/object.
-- OpenAPI có Course/Deck/Slide/Job; Capture/Card/Review còn thiếu.
-
-Các bằng chứng trên không thay thế UAT iPhone hoặc kiểm thử integration contract đầy đủ.
-
->>>>>>> Stashed changes
 ## Trạng thái theo lát cắt
 
 | Phạm vi | Trạng thái | Còn thiếu trước nghiệm thu |
 |---|---|---|
-<<<<<<< Updated upstream
 | Auth bắt buộc | Có code | Sửa K2/K3; UAT login/logout/đổi tài khoản trên thiết bị |
 | Course/Week | Có client/server/cache | Sửa K7/K8; integration test với API thật |
 | PDF/PPTX Files picker | Có code | Sửa K1/K4/K5; app-kill/restart/offline UAT |
@@ -101,28 +80,6 @@ Các bằng chứng trên không thay thế UAT iPhone hoặc kiểm thử integ
 - Hoàn thiện Capture/Vision OCR/xác nhận/AI provider/Card/ôn Card trước khi dùng nhãn “MVP hoàn chỉnh”.
 - UAT ít nhất một iPhone cũ và một iPhone mới; kiểm tra dark mode, VoiceOver và màn hình nhỏ.
 - Đo ingest 30 trang, matching top-1/top-3 và chất lượng Card theo rubric trong `trace.md`.
-=======
-| Auth bắt buộc | Có code | UAT login/logout/token invalidation trên thiết bị |
-| Course/Week | Có client/server/cache | Integration test với API thật và migration SQLite có dữ liệu |
-| PDF/PPTX Files picker | Có code | Durable file copy, app-kill/restart/offline UAT |
-| Deck ingest worker | PDF E2E đã có | PPTX, scan, timeout/failure fixtures, benchmark 30 trang |
-| Slide browser | Grid thumbnail cơ bản | Viewer/cache và signed URL UAT |
-| Capture gắn Week | Chưa đủ | API/outbox và privacy derivative |
-| OCR hybrid | Chưa có | Apple Vision module và server fallback |
-| Xác nhận match/`NONE` | Chưa có | Capture integration và UI bắt buộc xác nhận |
-| Card AI nháp | Chưa có | Provider adapter, sourceQuote, SUSPECT, moderation |
-| Review Card | Chưa có | Accepted-card scheduler, sync và Photo compatibility migration |
-| Share Extension | Chưa có | App Group inbox và recovery |
-
-## Gate tiếp theo
-
-- Chạy luồng Course → Week → upload PDF/PPTX → READY → thumbnail trên API local thật.
-- Test queue sau app kill, offline/relaunch và file URI không bị mất.
-- Test SQLite upgrade từ database v1 có Photo/Review thật.
-- Hoàn thiện Capture/OCR/confirmation/Card trước khi dùng nhãn “MVP hoàn chỉnh”.
-- UAT ít nhất một iPhone cũ và một iPhone mới; kiểm tra dark mode, VoiceOver và màn hình nhỏ.
-- Benchmark ingest 30 trang, corpus matching và quality gate Card theo `trace.md`.
->>>>>>> Stashed changes
 
 ## Tài liệu nguồn
 
