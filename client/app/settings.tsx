@@ -4,6 +4,7 @@ import { t, getLocale } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
 import { SettingsBackButton } from '@/components/SettingsBackButton';
 import { TimeSettings } from '@/components/TimeSettings';
+import { AppearanceSettings } from '@/components/AppearanceSettings';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,10 +23,8 @@ import type { ThemeColors } from '@/theme/colors';
 import { deleteAllLocalData, exportLocalMetadata } from '@/privacy/local-data';
 
 export default function SettingsScreen() {
-  const { language, setLanguage } = useLanguage();
-  const [languageBusy, setLanguageBusy] = useState(false);
-  const { colors, mode, setMode } = useAppTheme();
-  const [themeBusy, setThemeBusy] = useState(false);
+  useLanguage();
+  const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const [enabled, setEnabled] = useState(false);
@@ -147,24 +146,7 @@ export default function SettingsScreen() {
     <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.safeArea}>
       <Stack.Screen options={{ headerShown: true, title: t("Cài đặt"), headerBackVisible: false, headerLeft: () => <SettingsBackButton fallback="/(tabs)/capture" /> }} />
       {!loaded ? <DataState loading={!loadError} message={t("Không đọc được cài đặt")} onRetry={() => void loadSettings()} /> : <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={styles.screen}>
-        <View style={styles.card}>
-          <Text style={styles.title}>{t('Ngôn ngữ')}</Text>
-          <View style={styles.themeOptions}>
-            {(['vi', 'en'] as const).map((value) => <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: language === value }} disabled={languageBusy} style={[styles.themeOption, language === value && { borderColor: colors.primary, backgroundColor: colors.background }]} onPress={() => {
-              setLanguageBusy(true);
-              void setLanguage(value).catch((error) => Alert.alert(t('Chưa hoàn tất'), error instanceof Error ? t(error.message) : t('Vui lòng thử lại.'))).finally(() => setLanguageBusy(false));
-            }}><Text style={{ color: language === value ? colors.primary : colors.text }}>{value === 'vi' ? 'Tiếng Việt' : 'English'}</Text></Pressable>)}
-          </View>
-        </View>
-        <View style={styles.card}>
-          <Text style={styles.title}>{t("Giao diện")}</Text>
-          <View style={styles.themeOptions}>
-            {(['system', 'light', 'dark'] as const).map((value) => <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: mode === value }} disabled={themeBusy} style={[styles.themeOption, mode === value && { borderColor: colors.primary, backgroundColor: colors.background }]} onPress={() => {
-              setThemeBusy(true);
-              void setMode(value).catch(() => Alert.alert(t("Không lưu được giao diện"), t("Vui lòng thử lại."))).finally(() => setThemeBusy(false));
-            }}><Text style={{ color: mode === value ? colors.primary : colors.text }}>{value === 'system' ? t("Hệ thống") : value === 'dark' ? t("Tối") : t("Sáng")}</Text></Pressable>)}
-          </View>
-        </View>
+        <AppearanceSettings />
         <View style={styles.card}>
           <Text style={styles.title}>{t("Lịch ôn và thông báo")}</Text>
           <Text style={styles.label}>{t("Khoảng cách ôn lại nội dung (ngày)")}</Text>
@@ -210,8 +192,6 @@ export default function SettingsScreen() {
 }
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
-  themeOptions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  themeOption: { minHeight: 48, paddingHorizontal: 16, justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: colors.border },
   safeArea: { flex: 1, backgroundColor: colors.background },
   screen: { width: '100%', maxWidth: 860, alignSelf: 'center', flexGrow: 1, gap: 14, padding: 16, backgroundColor: colors.background },
   card: { gap: 14, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
