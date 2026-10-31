@@ -50,13 +50,13 @@ Các trạng thái trên là trạng thái triển khai, không phải kết lu�
 | Hạng mục | Bằng chứng baseline | Khoảng trống v2 | Trạng thái |
 |---|---|---|---|
 | Expo + SQLite + private files | `client/package.json`, `client/src/db/database.ts`, `client/src/db/migrations.ts` | Course/Week/Deck cache, upload queue và outbox Capture (v7) đã có; thiếu Card | PARTIAL |
-| Navigation/auth | `client/app/_layout.tsx`, `client/app/login.tsx`, `client/app/(tabs)/courses.tsx`, `client/app/courses/[courseId].tsx`, `client/app/captures/*` | Auth gate, Course/Week/Deck và Capture/xác nhận có; thiếu Card routes | PARTIAL |
+| Navigation/auth | `client/app/_layout.tsx`, `client/app/login.tsx`, `client/app/auth-settings.tsx`, `client/app/(tabs)/courses.tsx`, `client/app/courses/[courseId].tsx`, `client/app/captures/*` | Auth gate, đăng nhập/đăng ký, Cài đặt trước đăng nhập (đổi URL API), Course/Week/Deck và Capture/xác nhận có; thiếu Card routes | PARTIAL |
 | Review domain | `client/src/domain/review.ts` | Card-based scheduler và sync | REUSE |
 | NestJS modules | `server/src/app.module.ts` | Có Course/Deck/Job/Slide/Capture; thiếu Card/Review | PARTIAL |
 | Prisma | `server/prisma/schema.prisma` | Có Course/Week/Deck/Slide/Capture/Card/CardReview/ProcessingJob; entity sau-MVP chưa có | PARTIAL |
 | Redis | `docker-compose.yml`, `server/src/jobs/processing-queue.service.ts` | BullMQ ingest chạy; thiếu observability và các job Capture/Card | PARTIAL |
 | MinIO | compose, StorageService và DeckIngestProcessor | Deck/page/thumb đã kiểm chứng; xoá theo prefix người dùng khi xoá tài khoản (K12) | PARTIAL |
-| Production deploy | `deploy/docker-compose.production.yml`, `server/Dockerfile` | API + deck-worker/LibreOffice/Poppler có; readiness kiểm PostgreSQL/Redis/MinIO và `depends_on: redis` (K11); thiếu processor Card | PARTIAL |
+| Production deploy | `deploy/docker-compose.production.yml`, `server/Dockerfile`, `scripts/setup-server.sh`, `docs/deployment.md` | API + deck-worker/LibreOffice/Poppler có (build fail nếu thiếu tool); readiness kiểm PostgreSQL/Redis/MinIO và `depends_on: redis` (K11); script setup local/production/native; trang `/status` + worker heartbeat; chưa chạy thử trên VPS thật; thiếu processor Card | PARTIAL |
 | OpenAPI | `contracts/openapi.yaml` | v0.2.0: Course/Deck/Slide/Job/Capture đã có implementation; Card/Review/AI provider đã mô tả, chưa có implementation | PARTIAL |
 | Backup/restore | `deploy/backup.sh`, `deploy/restore.sh` | Deck/Slide objects, queue policy, restore drill | PARTIAL |
 

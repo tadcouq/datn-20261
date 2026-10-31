@@ -143,6 +143,7 @@ Nếu chưa đạt, ghi số đo thật, ưu tiên sửa chuẩn hóa text và s
 - [x] Cache Course/Week trong SQLite.
 - [x] Logout, refresh thất bại và xoá tài khoản đều đưa app về màn đăng nhập và xoá cache/queue theo người dùng.
 - [x] Nhớ Course/Week dùng gần nhất cho camera (`lastCaptureCourseId/WeekId`); import luôn chạy trong màn Week.
+- [x] Màn đăng nhập có tạo tài khoản và hiển thị máy chủ đang dùng; Cài đặt trước đăng nhập gồm ngôn ngữ, giao diện và Dev mode đổi URL API (`client/app/auth-settings.tsx`).
 
 ### Hoàn thành khi
 
@@ -177,7 +178,7 @@ Người dùng đăng nhập, tạo Course và thấy đầy đủ các Week đ�
 - [x] Thêm LibreOffice, Poppler và font cần thiết vào worker image.
 - [x] Cấu hình concurrency thấp và resource limits.
 - [x] `/health/ready` kiểm tra cả Redis và MinIO.
-- [ ] Thêm worker health/heartbeat.
+- [x] Thêm worker health/heartbeat: worker probe LibreOffice/Poppler lúc khởi động và gửi heartbeat Redis; xem trên `/status` (`docs/deployment.md`).
 - [ ] Backup bao gồm PostgreSQL và MinIO objects mới.
 
 ### Hoàn thành khi
