@@ -14,6 +14,7 @@ import { subscribeAuthState } from '@/auth/auth-state';
 import { processUploadQueue } from '@/queue/upload-queue';
 import { processRemoteDeleteQueue } from '@/queue/delete-queue';
 import { processDeckUploadQueue } from '@/queue/deck-upload-queue';
+import { processCaptureQueue } from '@/queue/capture-queue';
 import { AppThemeProvider, useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 import { refreshReviewReminder, supportsReviewNotifications } from '@/reminders/review-reminder';
@@ -53,6 +54,7 @@ function RootContent() {
             void processUploadQueue().catch(() => undefined);
             void processRemoteDeleteQueue().catch(() => undefined);
             void processDeckUploadQueue().catch(() => undefined);
+            void processCaptureQueue().catch(() => undefined);
           }
         } catch {
           setState('unauthenticated');
@@ -86,6 +88,8 @@ function RootContent() {
             <Stack.Screen name="settings" />
             <Stack.Screen name="developer-settings" />
             <Stack.Screen name="courses/[courseId]" />
+            <Stack.Screen name="captures/new" />
+            <Stack.Screen name="captures/[captureId]" />
             <Stack.Screen name="groups/[groupId]" />
           </Stack.Protected>
           <Stack.Protected guard={state === 'unauthenticated'}>

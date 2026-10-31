@@ -1,7 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { getCourse, type CourseDetail } from '@/api/courses';
 import { getDeck, listDecks, type DeckSummary } from '@/api/decks';
 import { getJob } from '@/api/jobs';
@@ -13,6 +13,7 @@ import { chooseWeekId } from '@/features/course-selection';
 import { t } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
 import { Alert } from '@/platform/alert';
+import { listLocalCaptures, processCaptureQueue, type LocalCapture } from '@/queue/capture-queue';
 import { DECK_MIME_TYPES, enqueueDeckUpload, listDeckUploadJobs, processDeckUploadQueue, retryDeckUpload, type DeckUploadJob } from '@/queue/deck-upload-queue';
 import { useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
@@ -30,6 +31,8 @@ export default function CourseDetailScreen() {
   const [weekId, setWeekId] = useState<string | null>(null);
   const [decks, setDecks] = useState<DeckSummary[]>([]);
   const [jobs, setJobs] = useState<DeckUploadJob[]>([]);
+  const [captures, setCaptures] = useState<LocalCapture[]>([]);
+  const router = useRouter();
   const [slides, setSlides] = useState<Record<string, SlideSummary[]>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -38,12 +41,14 @@ export default function CourseDetailScreen() {
 
   const refreshDecks = useCallback(async (targetWeekId: string, allowCache = true) => {
     if (!courseId) return;
-    const [cachedDecks, nextJobs] = await Promise.all([
+    const [cachedDecks, nextJobs, nextCaptures] = await Promise.all([
       allowCache ? listCachedDecks(courseId, targetWeekId).catch(() => []) : Promise.resolve([]),
-      listDeckUploadJobs(courseId, targetWeekId).catch(() => [])
+      listDeckUploadJobs(courseId, targetWeekId).catch(() => []),
+      listLocalCaptures(courseId, targetWeekId).catch(() => [])
     ]);
     if (allowCache && cachedDecks.length) setDecks(cachedDecks);
     setJobs(nextJobs);
+    setCaptures(nextCaptures);
     const remote = await listDecks(targetWeekId);
     await replaceDeckCache(courseId, targetWeekId, remote);
     setDecks(remote);
@@ -79,7 +84,7 @@ export default function CourseDetailScreen() {
   useEffect(() => {
     if (!weekId) return;
     const timer = setInterval(() => {
-      void processDeckUploadQueue().then(() => refreshDecks(weekId, false)).catch(() => undefined);
+      void Promise.all([processDeckUploadQueue(), processCaptureQueue()]).then(() => refreshDecks(weekId, false)).catch(() => undefined);
     }, POLL_DELAY_MS);
     return () => clearInterval(timer);
   }, [refreshDecks, weekId]);
@@ -105,6 +110,7 @@ export default function CourseDetailScreen() {
     requestedWeekId.current = nextWeekId;
     setWeekId(nextWeekId);
     setDecks([]);
+    setCaptures([]);
     setSlides({});
     try { await refreshDecks(nextWeekId); }
     catch (cause) { Alert.alert(t('Không tải được tài liệu'), messageOf(cause)); }
@@ -182,7 +188,23 @@ export default function CourseDetailScreen() {
           {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>{t('Thêm PDF hoặc PowerPoint')}</Text>}
         </Pressable>
         <Text style={styles.hint}>{t('Tệp được lưu trong hàng đợi trên máy và tự gửi lại khi kết nối khả dụng.')}</Text>
+        <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/captures/new', params: { courseId, weekId: selectedWeek.id } })} style={styles.retryButton}>
+          <Text style={styles.retryText}>{t('Chụp slide hoặc bảng trong tuần')}</Text>
+        </Pressable>
       </> : null}
+      {captures.length ? <Text style={styles.sectionTitle}>{t('Ảnh chụp trong tuần')}</Text> : null}
+      {captures.map((capture) => <Pressable
+        key={capture.id}
+        accessibilityRole="button"
+        onPress={() => router.push({ pathname: '/captures/[captureId]', params: { captureId: capture.id } })}
+        style={styles.jobCard}
+      >
+        <Image source={{ uri: capture.uri }} style={styles.captureThumb} resizeMode="cover" />
+        <View style={styles.flex}>
+          <Text numberOfLines={1} style={styles.deckTitle}>{capture.ocrText.split('\n')[0] || t('Ảnh chưa có chữ')}</Text>
+          <Text style={styles.caption}>{captureStatusLabel(capture)}</Text>
+        </View>
+      </Pressable>)}
       {jobs.map((job) => <View key={job.id} style={styles.jobCard}>
         <View style={styles.flex}>
           <Text style={styles.deckTitle}>{job.title}</Text>
@@ -225,6 +247,13 @@ function uploadStatusLabel(job: DeckUploadJob): string {
   if (job.status === 'blocked') return t('Cần xử lý thủ công');
   return t('Đang chờ tải lên');
 }
+function captureStatusLabel(capture: LocalCapture): string {
+  if (capture.syncStatus !== 'synced') return capture.syncStatus === 'blocked' ? t('Cần xử lý thủ công') : t('Đang chờ đồng bộ');
+  if (capture.matchStatus === 'CONFIRMED') return t('Đã gắn slide');
+  if (capture.matchStatus === 'NONE') return t('Không thuộc slide');
+  if (capture.matchStatus === 'SUGGESTED') return t('Có gợi ý — cần xác nhận');
+  return t('Chờ tài liệu để gợi ý slide');
+}
 function deckStatusLabel(deck: DeckSummary): string {
   if (deck.status === 'READY') return t('Sẵn sàng');
   if (deck.status === 'FAILED') return t('Xử lý thất bại');
@@ -259,5 +288,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   slideGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   slideCell: { width: '48%', aspectRatio: 16 / 10, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.background },
   thumbnail: { width: '100%', height: '100%' },
+  captureThumb: { width: 64, height: 48, borderRadius: 8, backgroundColor: colors.background },
   slideNumber: { position: 'absolute', bottom: 5, right: 6, color: '#fff', fontWeight: '900', backgroundColor: colors.overlay, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 }
 });

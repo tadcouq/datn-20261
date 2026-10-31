@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { clearUserScopedRows, DECK_CACHE_V6_SQL, shouldClearForSessionOwner, type UserScopedDatabase } from './user-scoped-data';
+import { CAPTURE_JOBS_V7_SQL, clearUserScopedRows, DECK_CACHE_V6_SQL, shouldClearForSessionOwner, type UserScopedDatabase } from './user-scoped-data';
 
 function openDatabase(): { sql: DatabaseSync; database: UserScopedDatabase } {
   const sql = new DatabaseSync(':memory:');
@@ -16,6 +16,7 @@ function openDatabase(): { sql: DatabaseSync; database: UserScopedDatabase } {
     CREATE TABLE shared_copies (share_id TEXT PRIMARY KEY);
     CREATE TABLE remote_delete_jobs (id TEXT PRIMARY KEY);
   `);
+  sql.exec(CAPTURE_JOBS_V7_SQL);
   const database: UserScopedDatabase = {
     async getAllAsync<T>(source: string, ...params: unknown[]) {
       return sql.prepare(source).all(...(params as [])) as T[];
@@ -50,7 +51,7 @@ it('v6 rebuilds deck_cache so every API deck status is accepted', () => {
   assert.throws(() => sql.exec(deckRow('UPLOADING')), /CHECK constraint failed/);
 });
 
-it('clears every account-scoped table, keeps device photos and returns pending deck files', async () => {
+it('clears every account-scoped table, keeps device photos and returns deck and capture files', async () => {
   const { sql, database } = openDatabase();
   sql.exec(`
     INSERT INTO photos (id) VALUES ('photo-1');
@@ -60,13 +61,18 @@ it('clears every account-scoped table, keeps device photos and returns pending d
     INSERT INTO upload_jobs (id) VALUES ('upload-1');
     INSERT INTO shared_copies (share_id) VALUES ('share-1');
     INSERT INTO remote_delete_jobs (id) VALUES ('delete-1');
+    INSERT INTO capture_jobs (id, course_id, week_id, local_uri, ocr_source, taken_at, idempotency_key, next_attempt_at, created_at, updated_at)
+      VALUES ('capture-1', 'course-1', 'week-1', 'file:///docs/slide-captures/c.jpg', 'APPLE_VISION', 'now', 'key-1', 'now', 'now', 'now');
   `);
   sql.exec(DECK_CACHE_V6_SQL);
   sql.exec(deckRow('READY'));
 
-  assert.deepEqual(await clearUserScopedRows(database), ['file:///docs/deck-uploads/a.pdf']);
+  assert.deepEqual(await clearUserScopedRows(database), [
+    'file:///docs/deck-uploads/a.pdf',
+    'file:///docs/slide-captures/c.jpg'
+  ]);
 
-  for (const table of ['course_cache', 'course_week_cache', 'deck_cache', 'deck_upload_jobs', 'upload_jobs', 'shared_copies', 'remote_delete_jobs']) {
+  for (const table of ['capture_jobs', 'course_cache', 'course_week_cache', 'deck_cache', 'deck_upload_jobs', 'upload_jobs', 'shared_copies', 'remote_delete_jobs']) {
     assert.equal((sql.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n, 0, table);
   }
   assert.equal((sql.prepare('SELECT COUNT(*) AS n FROM photos').get() as { n: number }).n, 1);
@@ -76,4 +82,16 @@ it('clears local account data whenever the signed-in user changes', () => {
   assert.equal(shouldClearForSessionOwner(null, 'user-a'), true);
   assert.equal(shouldClearForSessionOwner('user-a', 'user-b'), true);
   assert.equal(shouldClearForSessionOwner('user-a', 'user-a'), false);
+});
+
+it('v7 capture outbox rejects unknown OCR sources and match statuses', () => {
+  const { sql } = openDatabase();
+  const insert = (source: string, match: string | null) => sql.prepare(
+    `INSERT INTO capture_jobs (id, course_id, week_id, local_uri, ocr_source, match_status, taken_at, idempotency_key, next_attempt_at, created_at, updated_at)
+     VALUES (?, 'c', 'w', 'u', ?, ?, 'now', ?, 'now', 'now', 'now')`
+  ).run(`${source}-${match}`, source, match, `${source}-${match}`);
+  insert('APPLE_VISION', 'SUGGESTED');
+  insert('NONE', null);
+  assert.throws(() => insert('SERVER', null), /CHECK constraint failed/);
+  assert.throws(() => insert('NONE', 'AUTO'), /CHECK constraint failed/);
 });

@@ -26,6 +26,41 @@ export const DECK_CACHE_V6_SQL = `
     ON deck_cache(course_id, week_id, created_at DESC);
 `;
 
+/**
+ * Migration v7: outbox + local record of slide captures (Đợt 2). The image stays
+ * on the device; only OCR text is sent. A row is kept after sync so the confirm
+ * screen can show the photo and the server-side match status.
+ */
+export const CAPTURE_JOBS_V7_SQL = `
+  CREATE TABLE IF NOT EXISTS capture_jobs (
+    id TEXT PRIMARY KEY NOT NULL,
+    course_id TEXT NOT NULL,
+    week_id TEXT NOT NULL,
+    local_uri TEXT NOT NULL,
+    ocr_text TEXT NOT NULL DEFAULT '',
+    ocr_source TEXT NOT NULL CHECK(ocr_source IN ('APPLE_VISION', 'NONE')),
+    ocr_confidence REAL,
+    note TEXT,
+    taken_at TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    server_capture_id TEXT UNIQUE,
+    sync_status TEXT NOT NULL DEFAULT 'pending'
+      CHECK(sync_status IN ('pending', 'uploading', 'failed', 'blocked', 'synced')),
+    match_status TEXT
+      CHECK(match_status IS NULL OR match_status IN ('PENDING', 'SUGGESTED', 'CONFIRMED', 'NONE')),
+    slide_id TEXT,
+    attempt_count INTEGER NOT NULL DEFAULT 0,
+    next_attempt_at TEXT NOT NULL,
+    last_error TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS capture_jobs_ready_idx
+    ON capture_jobs(sync_status, next_attempt_at, created_at);
+  CREATE INDEX IF NOT EXISTS capture_jobs_week_idx
+    ON capture_jobs(course_id, week_id, taken_at DESC);
+`;
+
 export interface UserScopedDatabase {
   getAllAsync<T>(source: string, ...params: unknown[]): Promise<T[]>;
   runAsync(source: string, ...params: unknown[]): Promise<unknown>;
@@ -35,14 +70,18 @@ export interface UserScopedDatabase {
 /**
  * Deletes every row that belongs to the signed-in account (server caches and
  * pending server work). Local-first Photo v1 data is device data and is kept.
- * Returns the local file URIs of pending deck uploads so callers can delete them.
+ * Returns the local file URIs of pending deck uploads and slide captures so
+ * callers can delete them.
  */
 export async function clearUserScopedRows(database: UserScopedDatabase): Promise<string[]> {
   let uris: string[] = [];
   await database.withTransactionAsync(async () => {
-    const rows = await database.getAllAsync<{ local_uri: string }>('SELECT local_uri FROM deck_upload_jobs');
+    const rows = await database.getAllAsync<{ local_uri: string }>(
+      'SELECT local_uri FROM deck_upload_jobs UNION ALL SELECT local_uri FROM capture_jobs'
+    );
     uris = rows.map((row) => row.local_uri);
     for (const table of [
+      'capture_jobs',
       'deck_upload_jobs',
       'deck_cache',
       'course_week_cache',
