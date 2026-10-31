@@ -21,6 +21,7 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen name="capture" options={{ title: t("Chụp"), tabBarLabel: t("Chụp") }} />
+      <Tabs.Screen name="courses" options={{ title: t("Môn học"), tabBarLabel: t("Môn học") }} />
       <Tabs.Screen name="library" options={{ title: t("Thư viện"), tabBarLabel: t("Thư viện") }} />
       <Tabs.Screen name="review" options={{ title: t("Ôn tập"), tabBarLabel: t("Ôn tập") }} />
       <Tabs.Screen name="progress" options={{ title: t("Tiến độ"), tabBarLabel: t("Tiến độ") }} />

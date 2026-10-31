@@ -24,10 +24,22 @@ export const envSchema = z.object({
   S3_FORCE_PATH_STYLE: z.stringbool().default(true),
   SIGNED_URL_TTL_SECONDS: z.coerce.number().int().positive().default(300),
   MAX_UPLOAD_BYTES: z.coerce.number().int().positive().default(10 * 1024 * 1024),
+  MAX_DECK_UPLOAD_BYTES: z.coerce.number().int().positive().default(50 * 1024 * 1024),
+  MAX_DECK_PAGES: z.coerce.number().int().positive().default(200),
+  MATCH_MIN_OCR_CHARACTERS: z.coerce.number().int().positive().default(15),
+  JOB_MAX_ATTEMPTS: z.coerce.number().int().positive().max(10).default(3),
+  JOB_BACKOFF_MS: z.coerce.number().int().positive().default(5_000),
+  DECK_WORKER_CONCURRENCY: z.coerce.number().int().positive().max(4).default(1),
+  DECK_TOOL_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
+  LIBREOFFICE_BIN: z.string().min(1).default('soffice'),
+  PDFINFO_BIN: z.string().min(1).default('pdfinfo'),
+  PDFTOPPM_BIN: z.string().min(1).default('pdftoppm'),
+  PDFTOTEXT_BIN: z.string().min(1).default('pdftotext'),
   MAX_GROUP_MEMBERS: z.coerce.number().int().positive().default(20),
   INVITE_TTL_HOURS: z.coerce.number().int().positive().default(72),
   RATE_LIMIT_TTL_SECONDS: z.coerce.number().int().positive().default(60),
-  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100)
+  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
+  MAX_COURSE_WEEKS: z.coerce.number().int().positive().max(52).default(20)
 });
 
 export type Environment = z.infer<typeof envSchema>;

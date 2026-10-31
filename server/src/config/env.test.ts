@@ -20,6 +20,13 @@ describe('validateEnvironment', () => {
     assert.equal(environment.PORT, 3000);
     assert.equal(environment.API_PREFIX, 'v1');
     assert.equal(environment.SIGNED_URL_TTL_SECONDS, 300);
+    assert.equal(environment.MAX_DECK_UPLOAD_BYTES, 50 * 1024 * 1024);
+    assert.equal(environment.MAX_DECK_PAGES, 200);
+    assert.equal(environment.MATCH_MIN_OCR_CHARACTERS, 15);
+    assert.equal(environment.JOB_MAX_ATTEMPTS, 3);
+    assert.equal(environment.DECK_WORKER_CONCURRENCY, 1);
+    assert.equal(environment.DECK_TOOL_TIMEOUT_MS, 120_000);
+    assert.equal(environment.MAX_COURSE_WEEKS, 20);
   });
 
   it('rejects short JWT secrets', () => {

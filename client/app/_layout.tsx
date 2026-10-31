@@ -10,8 +10,10 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { getDatabase } from '@/db/database';
 import { getSession } from '@/auth/session';
+import { subscribeAuthState } from '@/auth/auth-state';
 import { processUploadQueue } from '@/queue/upload-queue';
 import { processRemoteDeleteQueue } from '@/queue/delete-queue';
+import { processDeckUploadQueue } from '@/queue/deck-upload-queue';
 import { AppThemeProvider, useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 import { refreshReviewReminder, supportsReviewNotifications } from '@/reminders/review-reminder';
@@ -25,9 +27,12 @@ function RootContent() {
   const { colors, dark } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
-  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [state, setState] = useState<'loading' | 'authenticated' | 'unauthenticated' | 'error'>('loading');
 
   useEffect(() => {
+    const unsubscribeAuth = subscribeAuthState((authenticated) => {
+      setState(authenticated ? 'authenticated' : 'unauthenticated');
+    });
     const appStateSubscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
         void refreshReviewReminder().catch(() => undefined);
@@ -39,24 +44,26 @@ function RootContent() {
     }) : undefined;
     getDatabase().then(
       async () => {
-        setState('ready');
-        void refreshReviewWidget().catch(() => undefined);
-        void refreshReviewReminder().catch(() => undefined);
         try {
-          if (await getSession()) {
+          const session = await getSession();
+          setState(session ? 'authenticated' : 'unauthenticated');
+          if (session) {
+            void refreshReviewWidget().catch(() => undefined);
+            void refreshReviewReminder().catch(() => undefined);
             void processUploadQueue().catch(() => undefined);
             void processRemoteDeleteQueue().catch(() => undefined);
+            void processDeckUploadQueue().catch(() => undefined);
           }
         } catch {
-          // Local capture/review remains usable when session storage is unavailable.
+          setState('unauthenticated');
         }
       },
       () => setState('error')
     );
-    return () => { notificationSubscription?.remove(); appStateSubscription.remove(); };
+    return () => { unsubscribeAuth(); notificationSubscription?.remove(); appStateSubscription.remove(); };
   }, [router]);
 
-  if (state !== 'ready') {
+  if (state === 'loading' || state === 'error') {
     return (
       <SafeAreaProvider>
         <View style={styles.center}>
@@ -73,7 +80,18 @@ function RootContent() {
     <SafeAreaProvider>
       <ThemeProvider value={{ ...(dark ? DarkTheme : DefaultTheme), colors: { ...(dark ? DarkTheme : DefaultTheme).colors, background: colors.background, card: colors.surface, text: colors.text, border: colors.border, primary: colors.primary } }}>
         <StatusBar style={dark ? 'light' : 'dark'} />
-        <Stack screenOptions={{ headerShown: false, headerStyle: { backgroundColor: colors.surface }, headerTintColor: colors.text, contentStyle: { backgroundColor: colors.background } }} />
+        <Stack screenOptions={{ headerShown: false, headerStyle: { backgroundColor: colors.surface }, headerTintColor: colors.text, contentStyle: { backgroundColor: colors.background } }}>
+          <Stack.Protected guard={state === 'authenticated'}>
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="settings" />
+            <Stack.Screen name="developer-settings" />
+            <Stack.Screen name="courses/[courseId]" />
+            <Stack.Screen name="groups/[groupId]" />
+          </Stack.Protected>
+          <Stack.Protected guard={state === 'unauthenticated'}>
+            <Stack.Screen name="login" />
+          </Stack.Protected>
+        </Stack>
       </ThemeProvider>
     </SafeAreaProvider>
   );

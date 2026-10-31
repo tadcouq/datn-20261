@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Prisma, Share } from '@prisma/client';
+import { Prisma, type Share } from '@prisma/client';
 import sharp, { type OutputInfo } from 'sharp';
 import { isUUID } from 'class-validator';
 import { DomainException } from '../common/domain.exception';
@@ -55,7 +55,17 @@ export class SharesService {
       throw new DomainException(HttpStatus.PAYLOAD_TOO_LARGE, 'MEDIA_TOO_LARGE', 'Ảnh vượt giới hạn dung lượng.');
     }
 
+    const legacyFingerprint = createHash('sha256')
+      .update(input.userId)
+      .update(input.groupId)
+      .update(input.dto.clientMediaId)
+      .update(input.dto.capturedAt)
+      .update(String(input.dto.width))
+      .update(String(input.dto.height))
+      .update(input.file.buffer)
+      .digest('hex');
     const fingerprint = createHash('sha256')
+      .update('SHARE_CREATE')
       .update(input.userId)
       .update(input.groupId)
       .update(input.dto.clientMediaId)
@@ -66,18 +76,32 @@ export class SharesService {
       .digest('hex');
     const replay = await this.prisma.idempotencyRecord.findUnique({ where: { key: input.idempotencyKey } });
     if (replay && replay.expiresAt > new Date()) {
-      if (replay.userId !== input.userId || replay.fingerprint !== fingerprint) {
+      const stable = replay.response as { kind?: string; shareId?: string };
+      const legacyShare = stable.kind === undefined && stable.shareId !== undefined;
+      if (
+        replay.userId !== input.userId
+        || (replay.fingerprint !== fingerprint && !(legacyShare && replay.fingerprint === legacyFingerprint))
+      ) {
         throw new DomainException(
           HttpStatus.CONFLICT,
           'IDEMPOTENCY_KEY_REUSED',
           'Idempotency key đã được dùng với payload khác.'
         );
       }
-      const stable = replay.response as { shareId?: string };
-      if (stable.shareId) {
-        const share = await this.prisma.share.findUnique({ where: { id: stable.shareId } });
-        if (share) return this.toResponse(share);
+      if ((!legacyShare && stable.kind !== 'SHARE_CREATE') || !stable.shareId) {
+        throw new DomainException(
+          HttpStatus.CONFLICT,
+          'IDEMPOTENCY_KEY_REUSED',
+          'Idempotency key đã được dùng với payload khác.'
+        );
       }
+      const share = await this.prisma.share.findUnique({ where: { id: stable.shareId } });
+      if (share) return this.toResponse(share);
+      throw new DomainException(
+        HttpStatus.CONFLICT,
+        'IDEMPOTENCY_RESOURCE_MISSING',
+        'Tài nguyên của yêu cầu idempotent không còn tồn tại.'
+      );
     }
     if (replay) await this.prisma.idempotencyRecord.delete({ where: { key: replay.key } });
 
@@ -90,7 +114,42 @@ export class SharesService {
         }
       }
     });
-    if (existing?.status === 'READY' && !existing.deletedAt) return this.toResponse(existing);
+    if (existing?.status === 'READY' && !existing.deletedAt) {
+      try {
+        await this.prisma.$transaction(async (database) => {
+          await database.idempotencyRecord.create({
+            data: {
+              key: input.idempotencyKey,
+              userId: input.userId,
+              fingerprint,
+              statusCode: HttpStatus.CREATED,
+              response: { kind: 'SHARE_CREATE', shareId: existing.id } satisfies Prisma.InputJsonValue,
+              expiresAt: new Date(Date.now() + 86_400_000)
+            }
+          });
+        });
+        return this.toResponse(existing);
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+          const raced = await this.prisma.idempotencyRecord.findUnique({
+            where: { key: input.idempotencyKey }
+          });
+          if (raced && raced.expiresAt > new Date() && raced.userId === input.userId) {
+            const response = raced.response as { kind?: string; shareId?: string };
+            if (raced.fingerprint === fingerprint && response.kind === 'SHARE_CREATE' && response.shareId) {
+              const share = await this.prisma.share.findUnique({ where: { id: response.shareId } });
+              if (share) return this.toResponse(share);
+            }
+          }
+          throw new DomainException(
+            HttpStatus.CONFLICT,
+            'IDEMPOTENCY_KEY_REUSED',
+            'Idempotency key đã được dùng với payload khác.'
+          );
+        }
+        throw error;
+      }
+    }
     if (existing) {
       throw new DomainException(
         HttpStatus.CONFLICT,
@@ -158,7 +217,7 @@ export class SharesService {
             userId: input.userId,
             fingerprint,
             statusCode: 201,
-            response: { shareId } satisfies Prisma.InputJsonValue,
+            response: { kind: 'SHARE_CREATE', shareId } satisfies Prisma.InputJsonValue,
             expiresAt: new Date(Date.now() + 86_400_000)
           }
         });
@@ -167,6 +226,23 @@ export class SharesService {
       return this.toResponse(share);
     } catch (error) {
       await Promise.allSettled([this.storage.delete(objectKey), this.storage.delete(thumbnailKey)]);
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        const raced = await this.prisma.idempotencyRecord.findUnique({
+          where: { key: input.idempotencyKey }
+        });
+        if (raced && raced.expiresAt > new Date() && raced.userId === input.userId) {
+          const response = raced.response as { kind?: string; shareId?: string };
+          if (raced.fingerprint === fingerprint && response.kind === 'SHARE_CREATE' && response.shareId) {
+            const share = await this.prisma.share.findUnique({ where: { id: response.shareId } });
+            if (share) return this.toResponse(share);
+          }
+        }
+        throw new DomainException(
+          HttpStatus.CONFLICT,
+          'IDEMPOTENCY_KEY_REUSED',
+          'Idempotency key đã được dùng với payload khác.'
+        );
+      }
       throw error;
     }
   }

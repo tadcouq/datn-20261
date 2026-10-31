@@ -25,6 +25,46 @@ enum ReportStatus {
   DISMISSED
 }
 
+enum DeckStatus {
+  UPLOADED
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum CaptureMatchStatus {
+  PENDING
+  SUGGESTED
+  CONFIRMED
+  NONE
+}
+
+enum CardState {
+  DRAFT
+  ACCEPTED
+  REJECTED
+}
+
+enum CardFlag {
+  OK
+  SUSPECT
+}
+
+enum ProcessingJobKind {
+  DECK_INGEST
+  CAPTURE_OCR
+  SLIDE_MATCH
+  CARD_GENERATION
+}
+
+enum ProcessingJobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
 model User {
   id           String        @id @default(uuid()) @db.Uuid
   email        String        @unique @db.VarChar(254)
@@ -39,8 +79,175 @@ model User {
   shares       Share[]
   reports      Report[]      @relation("ReportAuthor")
   auditLogs    AuditLog[]    @relation("AuditActor")
+  courses      Course[]
+  captures     Capture[]
+  cards        Card[]
+  processingJobs ProcessingJob[]
 
   @@map("users")
+}
+
+model Course {
+  id         String    @id @default(uuid()) @db.Uuid
+  ownerId    String    @map("owner_id") @db.Uuid
+  title      String    @db.VarChar(120)
+  code       String?   @db.VarChar(30)
+  startDate  DateTime  @map("start_date") @db.Date
+  totalWeeks Int       @map("total_weeks")
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  owner      User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  weeks      Week[]
+
+  @@index([ownerId, archivedAt])
+  @@map("courses")
+}
+
+model Week {
+  id        String   @id @default(uuid()) @db.Uuid
+  courseId  String   @map("course_id") @db.Uuid
+  index     Int
+  title     String   @db.VarChar(120)
+  startDate DateTime @map("start_date") @db.Date
+  endDate   DateTime @map("end_date") @db.Date
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  decks     Deck[]
+  captures  Capture[]
+  cards     Card[]
+
+  @@unique([courseId, index])
+  @@index([courseId, startDate])
+  @@map("weeks")
+}
+
+model Deck {
+  id           String     @id @default(uuid()) @db.Uuid
+  weekId       String     @map("week_id") @db.Uuid
+  fileName     String     @map("file_name") @db.VarChar(255)
+  fileHash     String     @map("file_hash") @db.VarChar(64)
+  sourceKey    String     @map("source_key")
+  mimeType     String     @map("mime_type") @db.VarChar(100)
+  byteSize     Int        @map("byte_size")
+  status       DeckStatus @default(UPLOADED)
+  pageCount    Int?       @map("page_count")
+  errorCode    String?    @map("error_code") @db.VarChar(100)
+  errorMessage String?    @map("error_message") @db.VarChar(500)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  week         Week       @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  slides       Slide[]
+
+  @@unique([weekId, fileHash])
+  @@index([weekId, status])
+  @@map("decks")
+}
+
+model Slide {
+  id        String   @id @default(uuid()) @db.Uuid
+  deckId    String   @map("deck_id") @db.Uuid
+  index     Int
+  text      String   @default("") @db.Text
+  textHash  String   @map("text_hash") @db.VarChar(64)
+  imageKey  String   @map("image_key")
+  thumbKey  String   @map("thumb_key")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deck      Deck     @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  captures  Capture[]
+  cards     Card[]
+
+  @@unique([deckId, index])
+  @@index([deckId, textHash])
+  @@map("slides")
+}
+
+model Capture {
+  id          String             @id @default(uuid()) @db.Uuid
+  ownerId     String             @map("owner_id") @db.Uuid
+  weekId      String             @map("week_id") @db.Uuid
+  slideId     String?            @map("slide_id") @db.Uuid
+  takenAt     DateTime           @map("taken_at") @db.Timestamptz(3)
+  ocrText     String             @default("") @map("ocr_text") @db.Text
+  ocrSource   String?            @map("ocr_source") @db.VarChar(30)
+  matchScore  Float?             @map("match_score")
+  matchStatus CaptureMatchStatus @default(PENDING) @map("match_status")
+  note        String?            @db.VarChar(500)
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  owner       User               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  week        Week               @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  slide       Slide?             @relation(fields: [slideId], references: [id], onDelete: SetNull)
+  cards       Card[]
+
+  @@index([ownerId, weekId, takenAt(sort: Desc)])
+  @@index([weekId, matchStatus])
+  @@map("captures")
+}
+
+model Card {
+  id          String    @id @default(uuid()) @db.Uuid
+  ownerId     String    @map("owner_id") @db.Uuid
+  weekId      String    @map("week_id") @db.Uuid
+  captureId   String?   @map("capture_id") @db.Uuid
+  slideId     String?   @map("slide_id") @db.Uuid
+  front       String    @db.Text
+  back        String    @db.Text
+  sourceQuote String    @map("source_quote") @db.Text
+  state       CardState @default(DRAFT)
+  flag        CardFlag  @default(OK)
+  reviewStep  Int       @default(0) @map("review_step")
+  nextReviewAt DateTime? @map("next_review_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  owner       User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  week        Week      @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  capture     Capture?  @relation(fields: [captureId], references: [id], onDelete: SetNull)
+  slide       Slide?    @relation(fields: [slideId], references: [id], onDelete: SetNull)
+  reviews     CardReview[]
+
+  @@index([ownerId, state, nextReviewAt])
+  @@index([weekId, state])
+  @@map("cards")
+}
+
+model CardReview {
+  id            String   @id @default(uuid()) @db.Uuid
+  cardId        String   @map("card_id") @db.Uuid
+  deviceEventId String   @map("device_event_id") @db.Uuid
+  reviewedAt    DateTime @map("reviewed_at") @db.Timestamptz(3)
+  confidence    Int
+  grade         String   @db.VarChar(20)
+  stepBefore    Int      @map("step_before")
+  stepAfter     Int      @map("step_after")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  card          Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@unique([cardId, deviceEventId])
+  @@index([cardId, reviewedAt(sort: Desc)])
+  @@map("card_reviews")
+}
+
+model ProcessingJob {
+  id             String              @id @default(uuid()) @db.Uuid
+  ownerId        String              @map("owner_id") @db.Uuid
+  kind           ProcessingJobKind
+  refId          String              @map("ref_id") @db.Uuid
+  idempotencyKey String              @unique @map("idempotency_key") @db.Uuid
+  status         ProcessingJobStatus @default(QUEUED)
+  attempts       Int                 @default(0)
+  errorCode      String?             @map("error_code") @db.VarChar(100)
+  errorMessage   String?             @map("error_message") @db.VarChar(500)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  startedAt      DateTime?           @map("started_at") @db.Timestamptz(3)
+  finishedAt     DateTime?           @map("finished_at") @db.Timestamptz(3)
+  owner          User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, status, createdAt])
+  @@index([kind, refId])
+  @@map("processing_jobs")
 }
 
 model Session {

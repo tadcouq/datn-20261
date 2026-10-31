@@ -1,0 +1,262 @@
+import * as DocumentPicker from 'expo-document-picker';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { getCourse, type CourseDetail } from '@/api/courses';
+import { getDeck, listDecks, type DeckSummary } from '@/api/decks';
+import { getJob } from '@/api/jobs';
+import { listSlides, type SlideSummary } from '@/api/slides';
+import { DataState } from '@/components/DataState';
+import { cacheCourseDetail, getCachedCourse, listCachedDecks, replaceDeckCache } from '@/db/course.repository';
+import { chooseWeekId } from '@/features/course-selection';
+import { t } from '@/i18n/core';
+import { useLanguage } from '@/i18n/language';
+import { Alert } from '@/platform/alert';
+import { DECK_MIME_TYPES, enqueueDeckUpload, listDeckUploadJobs, processDeckUploadQueue, retryDeckUpload, type DeckUploadJob } from '@/queue/deck-upload-queue';
+import { useThemedStyles } from '@/theme/theme';
+import type { ThemeColors } from '@/theme/colors';
+
+const POLL_DELAY_MS = 2500;
+
+export default function CourseDetailScreen() {
+  useLanguage();
+  const styles = useThemedStyles(createStyles);
+  const params = useLocalSearchParams<{ courseId: string }>();
+  const courseId = Array.isArray(params.courseId) ? params.courseId[0] : params.courseId;
+  const generation = useRef(0);
+  const requestedWeekId = useRef<string | null>(null);
+  const [course, setCourse] = useState<CourseDetail>();
+  const [weekId, setWeekId] = useState<string | null>(null);
+  const [decks, setDecks] = useState<DeckSummary[]>([]);
+  const [jobs, setJobs] = useState<DeckUploadJob[]>([]);
+  const [slides, setSlides] = useState<Record<string, SlideSummary[]>>({});
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const refreshDecks = useCallback(async (targetWeekId: string, allowCache = true) => {
+    if (!courseId) return;
+    const [cachedDecks, nextJobs] = await Promise.all([
+      allowCache ? listCachedDecks(courseId, targetWeekId).catch(() => []) : Promise.resolve([]),
+      listDeckUploadJobs(courseId, targetWeekId).catch(() => [])
+    ]);
+    if (allowCache && cachedDecks.length) setDecks(cachedDecks);
+    setJobs(nextJobs);
+    const remote = await listDecks(targetWeekId);
+    await replaceDeckCache(courseId, targetWeekId, remote);
+    setDecks(remote);
+  }, [courseId]);
+
+  const load = useCallback(async (asRefresh = false) => {
+    if (!courseId) return;
+    const current = ++generation.current;
+    asRefresh ? setRefreshing(true) : setLoading(true);
+    setError(false);
+    const cached = await getCachedCourse(courseId).catch(() => null);
+    if (current === generation.current && cached) setCourse(cached);
+    try {
+      const remote = await getCourse(courseId);
+      await cacheCourseDetail(remote);
+      if (current !== generation.current) return;
+      setCourse(remote);
+      const selected = chooseWeekId(remote.weeks, requestedWeekId.current);
+      setWeekId(selected);
+      if (selected) await refreshDecks(selected);
+    } catch {
+      if (current === generation.current && !cached) setError(true);
+      const selected = cached ? chooseWeekId(cached.weeks, requestedWeekId.current) : null;
+      if (current === generation.current) setWeekId(selected);
+      if (selected) await refreshDecks(selected).catch(() => undefined);
+    } finally {
+      if (current === generation.current) { setLoading(false); setRefreshing(false); }
+    }
+  }, [courseId, refreshDecks]);
+
+  useEffect(() => { void load(); return () => { generation.current++; }; }, [load]);
+
+  useEffect(() => {
+    if (!weekId) return;
+    const timer = setInterval(() => {
+      void processDeckUploadQueue().then(() => refreshDecks(weekId, false)).catch(() => undefined);
+    }, POLL_DELAY_MS);
+    return () => clearInterval(timer);
+  }, [refreshDecks, weekId]);
+
+  useEffect(() => {
+    const pending = decks.filter((deck) => deck.status === 'PROCESSING' || deck.status === 'UPLOADED');
+    if (!pending.length) return;
+    const timer = setInterval(() => {
+      void Promise.all(pending.map(async (deck) => {
+        const job = deck.jobId ? await getJob(deck.jobId).catch(() => null) : null;
+        const latest = await getDeck(deck.id).catch(() => null);
+        if (latest) setDecks((current) => current.map((item) => item.id === latest.id ? latest : item));
+        if (job?.status === 'SUCCEEDED') {
+          const deckSlides = await listSlides(weekId as string).catch(() => []);
+          setSlides((current) => ({ ...current, [deck.id]: deckSlides }));
+        }
+      }));
+    }, POLL_DELAY_MS);
+    return () => clearInterval(timer);
+  }, [decks]);
+
+  async function selectWeek(nextWeekId: string): Promise<void> {
+    requestedWeekId.current = nextWeekId;
+    setWeekId(nextWeekId);
+    setDecks([]);
+    setSlides({});
+    try { await refreshDecks(nextWeekId); }
+    catch (cause) { Alert.alert(t('Không tải được tài liệu'), messageOf(cause)); }
+  }
+
+  async function pickFile(): Promise<void> {
+    if (!courseId || !weekId) return;
+    setBusy(true);
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: [...DECK_MIME_TYPES],
+        copyToCacheDirectory: true,
+        multiple: false
+      });
+      if (result.canceled) return;
+      const asset = result.assets[0];
+      if (!asset) return;
+      const mimeType = asset.mimeType ?? mimeTypeFromName(asset.name);
+      await enqueueDeckUpload({
+        courseId,
+        weekId,
+        title: stripExtension(asset.name),
+        uri: asset.uri,
+        filename: asset.name,
+        mimeType,
+        fileSize: asset.size
+      });
+      await processDeckUploadQueue();
+      await refreshDecks(weekId, false);
+    } catch (cause) {
+      Alert.alert(t('Không thêm được tài liệu'), messageOf(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loadDeckSlides(deck: DeckSummary): Promise<void> {
+    try {
+      const nextSlides = await listSlides(weekId as string);
+      setSlides((current) => ({ ...current, [deck.id]: nextSlides }));
+    } catch (cause) {
+      Alert.alert(t('Không tải được slide'), messageOf(cause));
+    }
+  }
+
+  if (loading && !course) return <DataState loading message="" onRetry={() => void load()} />;
+  if (error || !course) return <DataState loading={false} message={t('Không tải được chi tiết môn học.')} onRetry={() => void load()} />;
+  const selectedWeek = course.weeks.find((week) => week.id === weekId);
+
+  return <>
+    <Stack.Screen options={{ headerShown: true, title: course.title }} />
+    <ScrollView
+      contentContainerStyle={styles.container}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />}
+    >
+      <View style={styles.hero}>
+        <Text style={styles.title}>{course.title}</Text>
+        {course.code ? <Text style={styles.code}>{course.code}</Text> : null}
+      </View>
+      <Text style={styles.sectionTitle}>{t('Chọn tuần')}</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.weekRow}>
+        {course.weeks.map((week) => <Pressable
+          key={week.id}
+          accessibilityRole="button"
+          accessibilityState={{ selected: week.id === weekId }}
+          onPress={() => void selectWeek(week.id)}
+          style={[styles.weekChip, week.id === weekId && styles.weekChipSelected]}
+        >
+          <Text style={[styles.weekText, week.id === weekId && styles.weekTextSelected]}>{week.title}</Text>
+        </Pressable>)}
+      </ScrollView>
+      {course.weeks.length === 0 ? <Text style={styles.empty}>{t('Môn học chưa có tuần nào.')}</Text> : null}
+      {selectedWeek ? <>
+        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void pickFile()} style={[styles.primaryButton, busy && styles.disabled]}>
+          {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>{t('Thêm PDF hoặc PowerPoint')}</Text>}
+        </Pressable>
+        <Text style={styles.hint}>{t('Tệp được lưu trong hàng đợi trên máy và tự gửi lại khi kết nối khả dụng.')}</Text>
+      </> : null}
+      {jobs.map((job) => <View key={job.id} style={styles.jobCard}>
+        <View style={styles.flex}>
+          <Text style={styles.deckTitle}>{job.title}</Text>
+          <Text style={styles.caption}>{uploadStatusLabel(job)}{job.lastError ? ` · ${job.lastError}` : ''}</Text>
+        </View>
+        {(job.status === 'failed' || job.status === 'blocked') ? <Pressable onPress={() => void retryDeckUpload(job.id).then(() => { if (weekId) return refreshDecks(weekId, false); })} style={styles.retryButton}>
+          <Text style={styles.retryText}>{t('Thử lại')}</Text>
+        </Pressable> : null}
+      </View>)}
+      {selectedWeek ? <Text style={styles.sectionTitle}>{t('Tài liệu trong tuần')}</Text> : null}
+      {selectedWeek && decks.length === 0 && jobs.length === 0 ? <Text style={styles.empty}>{t('Chưa có tài liệu trong tuần này.')}</Text> : null}
+      {decks.map((deck) => <View key={deck.id} style={styles.deckCard}>
+        <View style={styles.deckHeader}>
+          <View style={styles.flex}>
+            <Text style={styles.deckTitle}>{deck.fileName}</Text>
+            <Text style={styles.caption}>{deckStatusLabel(deck)} · {deck.slideCount ?? deck.pageCount ?? 0} {t('slide')}</Text>
+          </View>
+          {deck.status === 'READY' ? <Pressable onPress={() => void loadDeckSlides(deck)} style={styles.retryButton}>
+            <Text style={styles.retryText}>{slides[deck.id] ? t('Làm mới') : t('Xem slide')}</Text>
+          </Pressable> : <ActivityIndicator />}
+        </View>
+        {slides[deck.id] ? <View style={styles.slideGrid}>{slides[deck.id]!.map((slide) => <View key={slide.id} style={styles.slideCell}>
+          <Image source={{ uri: slide.thumbnailUrl }} style={styles.thumbnail} resizeMode="cover" />
+          <Text style={styles.slideNumber}>{slide.index}</Text>
+        </View>)}</View> : null}
+      </View>)}
+    </ScrollView>
+  </>;
+}
+
+function stripExtension(filename: string): string { return filename.replace(/\.(pdf|pptx)$/i, ''); }
+function mimeTypeFromName(filename: string): string {
+  if (/\.pdf$/i.test(filename)) return 'application/pdf';
+  return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+}
+function messageOf(cause: unknown): string { return cause instanceof Error ? t(cause.message) : t('Vui lòng thử lại.'); }
+function uploadStatusLabel(job: DeckUploadJob): string {
+  if (job.status === 'uploading') return t('Đang tải lên…');
+  if (job.status === 'failed') return t('Chờ thử lại');
+  if (job.status === 'blocked') return t('Cần xử lý thủ công');
+  return t('Đang chờ tải lên');
+}
+function deckStatusLabel(deck: DeckSummary): string {
+  if (deck.status === 'READY') return t('Sẵn sàng');
+  if (deck.status === 'FAILED') return t('Xử lý thất bại');
+  if (deck.status === 'PROCESSING') return t('Đang tạo slide…');
+  return t('Đang tải lên…');
+}
+
+const createStyles = (colors: ThemeColors) => StyleSheet.create({
+  container: { padding: 16, paddingBottom: 48, gap: 14, backgroundColor: colors.background },
+  hero: { gap: 4 },
+  title: { color: colors.text, fontSize: 27, fontWeight: '900' },
+  code: { color: colors.muted, fontWeight: '700' },
+  sectionTitle: { color: colors.text, fontSize: 18, fontWeight: '800', marginTop: 2 },
+  weekRow: { gap: 8, paddingRight: 16 },
+  weekChip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 15, borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  weekChipSelected: { borderColor: colors.primary, backgroundColor: colors.primary },
+  weekText: { color: colors.text, fontWeight: '700' },
+  weekTextSelected: { color: colors.onPrimary },
+  primaryButton: { minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.primary },
+  primaryText: { color: colors.onPrimary, fontWeight: '800' },
+  disabled: { opacity: 0.5 },
+  hint: { color: colors.muted, lineHeight: 19 },
+  empty: { padding: 20, color: colors.muted, textAlign: 'center' },
+  jobCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 13, borderRadius: 14, borderWidth: 1, borderColor: colors.accent, backgroundColor: colors.surface },
+  deckCard: { padding: 14, gap: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  deckHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  flex: { flex: 1 },
+  deckTitle: { color: colors.text, fontSize: 16, fontWeight: '800' },
+  caption: { color: colors.muted, fontSize: 13, marginTop: 3 },
+  retryButton: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.primary },
+  retryText: { color: colors.primary, fontWeight: '800' },
+  slideGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  slideCell: { width: '48%', aspectRatio: 16 / 10, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.background },
+  thumbnail: { width: '100%', height: '100%' },
+  slideNumber: { position: 'absolute', bottom: 5, right: 6, color: '#fff', fontWeight: '900', backgroundColor: colors.overlay, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 }
+});
