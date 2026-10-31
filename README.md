@@ -17,7 +17,7 @@ Course/Week, OCR, khớp slide, thẻ AI có nguồn dẫn và Course Pack.
 - [Ghi chú lịch sử baseline v1](docs/legacy-v1-notes.md)
 - [Widget iPhone và hướng dẫn kiểm thử](docs/widget-iphone.md)
 - [Hướng dẫn Developer: chạy Server, Client và iPhone Simulator](docs/developer-local-setup.md)
-- [OpenAPI contract mẫu](contracts/openapi.yaml)
+- [OpenAPI contract v0.2.0](contracts/openapi.yaml)
 - [Biến môi trường client](client/.env.example)
 - [Biến môi trường server](server/.env.example)
 
