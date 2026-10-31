@@ -28,11 +28,11 @@ Course/Week/Deck/Slide và Capture/OCR/xác nhận slide (Đợt 2) đã có cod
 ## Bằng chứng tự động hiện tại
 
 - Client: 63 test và TypeScript typecheck.
-- Server: 63 test và TypeScript typecheck.
-- Expo autolinking nhận local module `vision-ocr` (`VisionOcrModule`); Swift chưa build vì chưa chạy `expo run:ios`.
+- Server: 75 test và TypeScript typecheck.
+- Module `vision-ocr` (Swift) đã build trong bản Release iOS (Xcode 26.3) và cài chạy được trên iPhone 15 Pro; chức năng OCR chưa UAT.
 - Expo web export và public config đã chạy.
-- API local `/v1/health/live` và `/v1/health/ready` đã từng trả thành công; ready nay kiểm PostgreSQL, Redis và MinIO (chưa chạy lại trên stack local sau khi sửa).
-- PostgreSQL, Redis và MinIO local healthy.
+- Stack Docker local (`studysnap-local`, profile `app`) chạy API + deck-worker: `/v1/health/ready` báo database/redis/storage `up`; `/status` báo `overall: ok`, worker thấy LibreOffice 7.4.7.2 và Poppler 22.12.0; 4 migration đã áp.
+- Đăng ký (201), email trùng (409 `AUTH_EMAIL_EXISTS`), đăng nhập seed (200) và xoá tài khoản đã gọi thử trên API local.
 - PDF một trang đã từng ingest qua Docker worker thành Deck `READY` và tạo Slide/object.
 - OpenAPI v0.2.0 mô tả Course/Deck/Slide/Job/Capture (đã có code) và Card/Review/AI provider (chưa có code).
 
@@ -81,6 +81,37 @@ Còn mở (chưa sửa, cần quyết định):
 | AI provider (BYOK) | Chưa có | 4 adapter, AES-GCM, SSRF guard, màn Settings |
 | Card AI nháp | Chưa có | Processor `CARD_GENERATION`, sourceQuote, `SUSPECT` |
 | Review Card | Chưa có | Scheduler cho Card `ACCEPTED`, sync CardReview |
+
+## Nhật ký tiến độ
+
+### 31/10/2026
+
+Branch `v2-capture-ocr` (chưa push lên remote, người dùng tự push).
+
+| Commit | Nội dung |
+|---|---|
+| `34f03dc`, `6829981`, `6ece669`, `b0a80ee` | Đợt 2: Captures API, Vision OCR + màn xác nhận slide, cập nhật docs, track nguồn native `vision-ocr` |
+| `7da83c1` | `docker-compose.yml` thêm service `api` và `deck-worker` (profile `app`) để thử trên iPhone qua LAN |
+| `14154ea` | Màn đăng nhập có tab Tạo tài khoản, hiển thị máy chủ đang dùng, nút Cài đặt trước đăng nhập (`client/app/auth-settings.tsx`: ngôn ngữ, giao diện, Dev mode đổi URL API) |
+| `58f416c` | Trang `/status` và `/status.json` (ngoài prefix `/v1`, bảo vệ bằng `STATUS_PAGE_TOKEN`); worker probe LibreOffice/Poppler và gửi heartbeat Redis; Docker build fail nếu thiếu tool |
+| `45fd779` | `scripts/setup-server.sh local\|production\|native`, `scripts/install-deck-tools.sh`, `deploy/.env.production.example` (trước bị `.gitignore` chặn dù README có nhắc), `docs/deployment.md` |
+
+Bản cài trên thiết bị:
+- iPhone 15 Pro dùng bundle `app.studysnap.mobile.widgets` (Personal Team, không widget, không Push), API `http://192.168.1.3:3000/v1`.
+- IPA để ngoài repo tại `../studysnap-ipa/`: `StudySnap-unsigned.ipa` có widget, dành cho người tự ký; `StudySnap-personal-team-signed.ipa`.
+
+Câu hỏi đã trả lời: có nên tách repo client/server sau khi hoàn thiện không. Kết luận là giữ monorepo tới khi bảo vệ xong. Nếu tách thì làm theo thứ tự:
+1. Chốt OpenAPI làm nguồn sự thật, client sinh type từ đó.
+2. Viết lại `server/Dockerfile` (đang copy lockfile, `patches/`, `tsconfig.base.json` của monorepo), sửa compose/`deploy/`/`scripts/`.
+3. Tách CI, dùng `git filter-repo` để giữ lịch sử.
+
+### Bắt đầu phiên tiếp theo
+
+1. Push branch: `git push -u origin v2-capture-ocr` (HTTPS trong phiên agent không có credential).
+2. Khởi động server local: `scripts/setup-server.sh local`, rồi mở `http://<IP-LAN>:3000/status` để xác nhận `overall: ok`.
+3. UAT nhanh trên iPhone 15 Pro: đăng ký tài khoản mới, logout rồi login seed, đổi máy chủ ở Cài đặt khi chưa đăng nhập, upload PDF/PPTX, chụp slide (OCR) và xác nhận.
+4. Bắt đầu **Đợt 3 — Card AI + BYOK**: `LlmPort` + 4 adapter (Anthropic, OpenAI, OpenAI-compatible, Gemini), lưu key AES-256-GCM, SSRF guard cho base URL, endpoint test, processor `CARD_GENERATION` (1–3 card, `sourceQuote`, `SUSPECT`), Draft inbox trên client.
+5. Cân nhắc sửa trong Đợt 3 hai lỗi còn mở: 401 làm job `blocked` vĩnh viễn (dùng chung cho Deck và Capture queue), và chưa có retry Deck `FAILED`. Ghi chú thêm: confirm Capture vẫn cần online.
 
 ## Gate tiếp theo
 
