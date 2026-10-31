@@ -94,6 +94,7 @@ function RootContent() {
           </Stack.Protected>
           <Stack.Protected guard={state === 'unauthenticated'}>
             <Stack.Screen name="login" />
+            <Stack.Screen name="auth-settings" />
           </Stack.Protected>
         </Stack>
       </ThemeProvider>

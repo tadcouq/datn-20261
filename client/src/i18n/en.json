@@ -349,5 +349,15 @@
   "Ảnh chưa có chữ": "Photo without text",
   "Ảnh chỉ lưu trên máy; StudySnap chỉ gửi phần chữ nhận dạng được để tìm slide.": "The photo stays on this device; StudySnap only sends the recognized text to find the slide.",
   "Ảnh chụp trong tuần": "Captures this week",
-  "Ảnh chụp đã có thẻ được duyệt nên không đổi slide được.": "This capture already has accepted cards, so its slide cannot be changed."
+  "Ảnh chụp đã có thẻ được duyệt nên không đổi slide được.": "This capture already has accepted cards, so its slide cannot be changed.",
+  "Chạm để đổi máy chủ, ngôn ngữ hoặc giao diện": "Tap to change the server, language or appearance",
+  "Email không hợp lệ.": "Invalid email address.",
+  "Không kết nối được máy chủ {url}. Kiểm tra mạng hoặc đổi máy chủ trong Cài đặt.": "Could not reach the server {url}. Check your network or change the server in Settings.",
+  "Máy chủ": "Server",
+  "Mật khẩu cần từ 8 đến 128 ký tự.": "Password must be 8 to 128 characters.",
+  "Mật khẩu nhập lại không khớp.": "Passwords do not match.",
+  "Nhập lại mật khẩu": "Confirm password",
+  "Nhập tên hiển thị.": "Enter a display name.",
+  "Tạo tài khoản StudySnap": "Create your StudySnap account",
+  "Tối thiểu 8 ký tự": "At least 8 characters"
 }
