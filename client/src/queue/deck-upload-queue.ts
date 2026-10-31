@@ -2,6 +2,8 @@ import * as Crypto from 'expo-crypto';
 import { getDatabase } from '../db/database';
 import { uploadDeck, type DeckSummary } from '../api/decks';
 import { withServerOperation } from '../settings/server-runtime';
+import { persistDeckUpload, removeDeckUpload } from '../platform/deck-upload-storage';
+import { singleFlight } from './single-flight';
 import { classifyDeckUploadError, deckUploadRetryAt } from './deck-upload-policy';
 
 export const DECK_MIME_TYPES = [
@@ -75,15 +77,19 @@ export async function enqueueDeckUpload(input: DeckUploadInput): Promise<string>
   const database = await getDatabase();
   const id = Crypto.randomUUID();
   const now = new Date().toISOString();
+  const localUri = await persistDeckUpload(input.uri, id, input.filename);
   await database.runAsync(
     `INSERT INTO deck_upload_jobs(
       id, course_id, week_id, title, local_uri, filename, mime_type, file_size,
       idempotency_key, status, next_attempt_at, created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
     id, input.courseId, input.weekId, input.title.trim() || input.filename,
-    input.uri, input.filename, input.mimeType, input.fileSize ?? null,
+    localUri, input.filename, input.mimeType, input.fileSize ?? null,
     Crypto.randomUUID(), now, now, now
-  );
+  ).catch(async (error: unknown) => {
+    await removeDeckUpload(localUri).catch(() => undefined);
+    throw error;
+  });
   return id;
 }
 
@@ -109,8 +115,20 @@ export async function retryDeckUpload(jobId: string): Promise<void> {
   );
 }
 
-export async function processDeckUploadQueue(): Promise<{ uploaded: DeckSummary[]; failed: number; blocked: number }> {
-  return withServerOperation(async () => {
+type DeckUploadRunResult = { uploaded: DeckSummary[]; failed: number; blocked: number };
+
+// Startup, the course screen poll and the picker all trigger the queue; one run at a time.
+const deckUploadFlight = singleFlight(() => withServerOperation(uploadReadyDeckJobs));
+
+export function processDeckUploadQueue(): Promise<DeckUploadRunResult> {
+  return deckUploadFlight.run();
+}
+
+export function waitForDeckUploadQueueIdle(): Promise<void> {
+  return deckUploadFlight.idle();
+}
+
+async function uploadReadyDeckJobs(): Promise<DeckUploadRunResult> {
   const database = await getDatabase();
   const rows = await database.getAllAsync<DeckUploadJobRow>(
     `SELECT * FROM deck_upload_jobs
@@ -136,6 +154,7 @@ export async function processDeckUploadQueue(): Promise<{ uploaded: DeckSummary[
       });
       uploaded.push(deck);
       await database.runAsync('DELETE FROM deck_upload_jobs WHERE id = ?', job.id);
+      await removeDeckUpload(job.local_uri).catch(() => undefined);
     } catch (error) {
       const attemptCount = job.attempt_count + 1;
       const disposition = classifyDeckUploadError(error);
@@ -155,5 +174,4 @@ export async function processDeckUploadQueue(): Promise<{ uploaded: DeckSummary[
     }
   }
   return { uploaded, failed, blocked };
-  });
 }

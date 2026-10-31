@@ -22,9 +22,9 @@ Các trạng thái trên là trạng thái triển khai, không phải kết lu�
 
 | FR | Phạm vi | Client hiện tại | Server hiện tại | Việc cần làm chính | Phase | Trạng thái |
 |---|---|---|---|---|---|---|
-| FR-01 | Course/Week | Auth bắt buộc, SQLite cache, Course list/create/detail và Week selector đã có; logout chưa đưa về màn login và chưa xoá cache theo người dùng (K2, K3); tạo Course ghi đè cache (K7) | Prisma, CRUD và sinh Week/current-week đã chạy live; current week tính theo UTC (K8) | Sửa K2/K3/K7/K8, UAT iPhone, ownership integration test | 2 | PARTIAL |
-| FR-02 | Deck ingest | Files picker PDF/PPTX, hàng đợi SQLite và retry/status đã có; file picker chưa được copy sang vùng lưu trữ bền vững (K4), queue chạy chồng (K5), enum `UPLOADED`/`UPLOADING` lệch (K1) | Upload/idempotency/MinIO/BullMQ/LibreOffice/Poppler/Sharp đã chạy E2E với PDF; job treo khi worker chết (K9) | Sửa K1/K4/K5/K9/K10, PPTX/failure fixtures, restart/device UAT; OCR trang scan hoãn | 3/4 | PARTIAL |
-| FR-03 | Slide browser | Grid thumbnail theo Week đã có nhưng gán slide của cả Week cho mọi Deck (K6); chưa viewer toàn màn hình/cache offline | Có Slide, list theo Week và signed private image | Viewer/cache, ownership integration test và device UAT | 4 | PARTIAL |
+| FR-01 | Course/Week | Auth bắt buộc, SQLite cache, Course list/create/detail và Week selector đã có; logout về màn login và xoá cache theo người dùng (K2, K3 đã sửa); tạo Course upsert cache (K7 đã sửa) | Prisma, CRUD và sinh Week/current-week đã chạy live; current week theo `Asia/Ho_Chi_Minh` (K8 đã sửa) | UAT iPhone đổi tài khoản, ownership integration test | 2 | PARTIAL |
+| FR-02 | Deck ingest | Files picker PDF/PPTX, hàng đợi SQLite và retry/status đã có; file được copy vào `documentDirectory` (K4), queue single-flight (K5), enum dùng chung + migration v6 (K1) | Upload/idempotency/MinIO/BullMQ/LibreOffice/Poppler/Sharp đã chạy E2E với PDF; chỉ `FAILED` ở lần thử cuối, reconcile job mồ côi/stalled (K9), profile LibreOffice riêng (K10) | PPTX/failure fixtures, restart/device UAT, retry Deck `FAILED`; OCR trang scan hoãn | 3/4 | PARTIAL |
+| FR-03 | Slide browser | Grid thumbnail theo Deck (lọc theo `deckId`, K6 đã sửa); chưa viewer toàn màn hình/cache offline | Có Slide, list theo Week và signed private image | Viewer/cache, ownership integration test và device UAT | 4 | PARTIAL |
 | FR-04 | Context Capture | Camera + ảnh private v1, chưa gắn Week/outbox v2; chưa có Vision module | Có model Capture nhưng chưa có module/API | Capture API/outbox, Week binding, Apple Vision module; ảnh không lên server nên không cần derivative/retention | 5 | PARTIAL |
 | FR-05 | Marks/note | Có note v1; chưa có vùng `[0,1]` | Chưa có marks API/schema đầy đủ | Hoãn region editor; note tối thiểu đi cùng Capture/Card | Sau MVP | DEFERRED |
 | FR-06 | Slide match | Chưa có OCR/confirmation UI | Có matcher text theo Week, top 4 và signed candidates; unit test | Vision OCR, Capture integration, confirm/`NONE` (không tự gắn), đo top-1/top-3 | 5/6 | PARTIAL |
@@ -43,7 +43,7 @@ Các trạng thái trên là trạng thái triển khai, không phải kết lu�
 | FR-19 | Import Course Pack | Không có | Không có | Social/Course Pack nằm ngoài MVP | Sau MVP | DEFERRED |
 | FR-20 | Report/remove Pack | Có report/remove Share | Group/Admin/RBAC tái sử dụng được | Pack moderation nằm ngoài MVP | Sau MVP | DEFERRED |
 | FR-21 | v1 migration | Có Photo/Review SQLite | Có model Card/Course nhưng chưa migration client | Hoãn theo quyết định 31/10/2026; Photo v1 chạy song song | Sau MVP | DEFERRED |
-| FR-22 | Deletion | Có local/account/share deletion; chưa xoá bảng cache v5 (K3) | FK v2 có một phần; xoá tài khoản chưa xoá object Deck/Slide (K12) | Course/account cascade, MinIO cleanup theo prefix người dùng | 9 | PARTIAL |
+| FR-22 | Deletion | Có local/account/share deletion; logout/xoá tài khoản xoá cache v5, queue và file upload (K3) | FK v2 cascade; xoá tài khoản xoá prefix `users/<id>/` trên MinIO (K12) | Xoá Course cascade object; UAT | 9 | PARTIAL |
 
 ## 3. Truy vết kiến trúc và API
 
@@ -55,8 +55,8 @@ Các trạng thái trên là trạng thái triển khai, không phải kết lu�
 | NestJS modules | `server/src/app.module.ts` | Có Course/Deck/Job/Slide; thiếu Capture/Card/Review | PARTIAL |
 | Prisma | `server/prisma/schema.prisma` | Có Course/Week/Deck/Slide/Capture/Card/CardReview/ProcessingJob; entity sau-MVP chưa có | PARTIAL |
 | Redis | `docker-compose.yml`, `server/src/jobs/processing-queue.service.ts` | BullMQ ingest chạy; thiếu observability và các job Capture/Card | PARTIAL |
-| MinIO | compose, StorageService và DeckIngestProcessor | Deck/page/thumb đã kiểm chứng; thiếu cascade cleanup (K12) | PARTIAL |
-| Production deploy | `deploy/docker-compose.production.yml`, `server/Dockerfile` | API + deck-worker/LibreOffice/Poppler có; thiếu processor Card, readiness Redis/MinIO và `depends_on: redis` (K11) | PARTIAL |
+| MinIO | compose, StorageService và DeckIngestProcessor | Deck/page/thumb đã kiểm chứng; xoá theo prefix người dùng khi xoá tài khoản (K12) | PARTIAL |
+| Production deploy | `deploy/docker-compose.production.yml`, `server/Dockerfile` | API + deck-worker/LibreOffice/Poppler có; readiness kiểm PostgreSQL/Redis/MinIO và `depends_on: redis` (K11); thiếu processor Card | PARTIAL |
 | OpenAPI | `contracts/openapi.yaml` | v0.2.0: Course/Deck/Slide/Job đã có implementation; Capture/Card/Review/AI provider/health đã mô tả, chưa có implementation | PARTIAL |
 | Backup/restore | `deploy/backup.sh`, `deploy/restore.sh` | Deck/Slide objects, queue policy, restore drill | PARTIAL |
 
@@ -112,7 +112,7 @@ Rubric chấm Card (một người chấm, ghi tên và ngày):
 | Worker reliability | Không tạo trùng khi retry/restart | Integration/chaos test result |
 | Privacy | Không có ảnh gốc/key/OCR text trong log; ảnh Capture không có trên server | Inspection + automated assertions |
 
-Mã `K1`–`K13` tham chiếu bảng lỗi đã biết trong [mvp-readiness](mvp-readiness.md).
+Mã `K1`–`K13` tham chiếu bảng lỗi đã biết trong [mvp-readiness](mvp-readiness.md). Đợt 0 (31/10/2026) đã xử lý cả 13 mục trên branch `v2-fix-known-bugs`: client 59 test, server 52 test, typecheck sạch; K2/K3/K4/K13 còn chờ UAT thiết bị.
 
 ## 7. Thứ tự cập nhật trace
 

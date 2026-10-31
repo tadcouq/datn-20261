@@ -93,12 +93,3 @@ export async function clearGroupSyncState(groupId: string): Promise<void> {
     await database.runAsync('DELETE FROM remote_delete_jobs WHERE group_id = ?', groupId);
   });
 }
-
-export async function clearAllServerSyncState(): Promise<void> {
-  const database = await getDatabase();
-  await database.withTransactionAsync(async () => {
-    await database.runAsync('DELETE FROM upload_jobs');
-    await database.runAsync('DELETE FROM shared_copies');
-    await database.runAsync('DELETE FROM remote_delete_jobs');
-  });
-}

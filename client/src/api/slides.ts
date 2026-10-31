@@ -2,6 +2,7 @@ import { apiRequest } from './http';
 
 export interface SlideSummary {
   id: string;
+  deckId: string;
   index: number;
   deckFileName: string;
   excerpt: string;

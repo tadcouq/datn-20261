@@ -48,6 +48,10 @@ export async function replaceCourseCache(courses: readonly CourseSummary[]): Pro
   });
 }
 
+export async function upsertCourseCache(course: CourseSummary): Promise<void> {
+  await cacheCourse(await getDatabase(), course);
+}
+
 export async function cacheCourseDetail(course: CourseDetail): Promise<void> {
   const database = await getDatabase();
   await database.withTransactionAsync(async () => {

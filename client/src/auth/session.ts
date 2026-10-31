@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
+import { publishAuthState } from './auth-state';
 
 const SESSION_KEY = 'studysnap.session.v1';
 
@@ -31,6 +32,9 @@ export async function saveSession(session: Session): Promise<void> {
   });
 }
 
-export function clearSession(): Promise<void> {
-  return SecureStore.deleteItemAsync(SESSION_KEY);
+// Every sign-out path (logout, account deletion, failed refresh, server switch)
+// goes through here, so the root layout always returns to the login gate.
+export async function clearSession(): Promise<void> {
+  await SecureStore.deleteItemAsync(SESSION_KEY);
+  publishAuthState(false);
 }

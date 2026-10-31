@@ -1,3 +1,4 @@
+import { publishAuthState } from './auth-state';
 import type { Session } from './session';
 export type { Session } from './session';
 
@@ -22,4 +23,5 @@ export async function saveSession(session: Session): Promise<void> {
 }
 export async function clearSession(): Promise<void> {
   sessionStorage.removeItem(SESSION_KEY);
+  publishAuthState(false);
 }

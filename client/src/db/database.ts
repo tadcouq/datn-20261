@@ -1,5 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 import { runMigrations, type DatabaseMigration } from './migrations';
+import { DECK_CACHE_V6_SQL } from './user-scoped-data';
 
 let databasePromise: Promise<SQLite.SQLiteDatabase> | undefined;
 
@@ -159,6 +160,12 @@ const migrations: readonly DatabaseMigration[] = [
         CREATE INDEX IF NOT EXISTS deck_upload_jobs_ready_idx
           ON deck_upload_jobs(status, next_attempt_at, created_at);
       `);
+    }
+  },
+  {
+    version: 6,
+    async up(database) {
+      await database.execAsync(DECK_CACHE_V6_SQL);
     }
   }
 ];
