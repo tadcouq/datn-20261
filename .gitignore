@@ -12,9 +12,8 @@ coverage/
 .DS_Store
 *.tsbuildinfo
 
-# Claude Code: worktree và quyền cá nhân
-.claude/worktrees/
-.claude/settings.local.json
+# Claude Code (worktree, settings, quyền cá nhân)
+.claude/
 
 # Dữ liệu chạy local
 *.sqlite
