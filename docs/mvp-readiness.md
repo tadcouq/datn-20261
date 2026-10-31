@@ -69,7 +69,8 @@ Còn mở (chưa sửa, cần quyết định):
 
 | Phạm vi | Trạng thái | Còn thiếu trước nghiệm thu |
 |---|---|---|
-| Auth bắt buộc | Có code | UAT login/logout/đổi tài khoản trên thiết bị |
+| Auth bắt buộc | Màn đăng nhập có tạo tài khoản, hiển thị máy chủ đang dùng; Cài đặt trước đăng nhập (ngôn ngữ, giao diện, Dev mode đổi URL API) | UAT login/đăng ký/logout/đổi tài khoản trên thiết bị |
+| Vận hành server | `scripts/setup-server.sh local\|production\|native`; image fail build nếu thiếu LibreOffice/Poppler; trang `/status` (dịch vụ, worker heartbeat + version tool, queue, migration) — xem `docs/deployment.md` | Chạy thử `production` trên VPS Linux thật với domain |
 | Course/Week | Có client/server/cache | Integration test với API thật |
 | PDF/PPTX Files picker | Có code | App-kill/restart/offline UAT; retry Deck `FAILED` |
 | Deck ingest worker | PDF E2E đã có | PPTX, failure fixtures, đo 30 trang, chạy thử kill worker |

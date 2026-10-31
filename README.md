@@ -89,7 +89,17 @@ Terminal khác chạy mobile development build:
 pnpm dev:client
 ```
 
-Triển khai production sau khi DNS của `API_DOMAIN` và `MEDIA_DOMAIN` cùng trỏ về
+Chạy cả stack bằng Docker (API, deck-worker có sẵn LibreOffice + Poppler) cho
+iPhone cùng mạng LAN, hoặc production trên Linux có domain thật:
+
+```bash
+scripts/setup-server.sh local        # http://<IP-LAN>:3000/v1 + /status
+scripts/setup-server.sh production   # sinh secret, Caddy TLS, https://<API_DOMAIN>/v1
+```
+
+Chi tiết và trang trạng thái `/status`: [docs/deployment.md](docs/deployment.md).
+
+Triển khai production thủ công sau khi DNS của `API_DOMAIN` và `MEDIA_DOMAIN` cùng trỏ về
 máy chủ:
 
 ```bash
