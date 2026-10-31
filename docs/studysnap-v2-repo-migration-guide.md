@@ -8,9 +8,9 @@ Tài liệu này đối chiếu [đặc tả v2](studysnap-v2-solution-spec.md) 
 |---|---|
 | Client | Expo/React Native/Expo Router; SQLite và ảnh app-private; luồng photo-first; review, progress, notifications, Social và widget iOS |
 | Server | NestJS + Prisma/PostgreSQL; Auth, Group, Share, Report, Admin và Health |
-| Storage | MinIO cho ảnh chia sẻ; Redis đã có ở hạ tầng nhưng chưa có BullMQ worker |
+| Storage | MinIO cho ảnh chia sẻ và Deck/Slide; BullMQ deck-ingest worker đã chạy trên Redis |
 | Deploy | Docker Compose production, Caddy HTTPS, backup/restore |
-| Contract | OpenAPI v0.1 chủ yếu auth/group/photo share |
+| Contract | OpenAPI v0.2.0: auth/group/share v1, Course/Deck/Slide/Job (có code), Capture/Card/Review/AI provider (chưa có code) |
 
 V2 là target architecture. Không đổi tên vội các entity v1 rồi coi như hoàn tất: `Photo` khác `Capture/Card`, và `Share` khác snapshot `CoursePack`.
 
@@ -36,7 +36,7 @@ Cần thêm:
 - `processing_jobs_cache`, `sync_cursor`, `sync_outbox`;
 - idempotency/device event ID cho upload và review sync.
 
-Migration v1:
+Migration v1 (**hoãn post-MVP** theo quyết định 31/10/2026; Photo v1 chạy song song):
 
 1. Tạo Course “Chưa phân loại” và một Week migration.
 2. Với mỗi `photos`, tạo `Capture` local và Card `PHOTO`.
@@ -52,17 +52,17 @@ Cần bổ sung hoặc thay đổi:
 
 - Course/Week list, detail và selector;
 - upload PDF/PPTX, Deck status và Slide grid/viewer;
-- Camera gắn Course/Week, marks và note;
-- top-3 match/manual/`NONE`;
-- Highlight/Card draft review, edit/reject/accept;
-- StudyNote theo Week;
-- AI provider settings, probe, capability, quota và usage;
+- Camera gắn Course/Week và Apple Vision OCR (marks hoãn);
+- tối đa 4 ứng viên, chọn tay hoặc `NONE`, không tự gắn;
+- Card draft review, edit/reject/accept (Highlight hoãn);
+- StudyNote theo Week (hoãn);
+- AI provider settings: chọn một trong Anthropic/OpenAI/OpenAI-compatible/Gemini, key, model, base URL, nút kiểm tra (capability/quota dashboard hoãn);
 - processing job status/cancel/retry;
 - Card-based review queue tối đa 10 và nguồn slide/highlight;
 - heatmap “còn việc/hoàn tất”;
-- Course Pack publish/preview/import thay photo feed/share.
+- Course Pack publish/preview/import thay photo feed/share (hoãn post-MVP).
 
-Giữ ảnh gốc trên thiết bị. Chỉ upload bản dẫn xuất nén sau consent và quản lý retention rõ ràng.
+Giữ ảnh gốc và ảnh Capture trên thiết bị. MVP chỉ gửi OCR text từ Apple Vision; không upload ảnh dẫn xuất.
 
 ### 3.3 Sync/offline
 
@@ -84,8 +84,8 @@ Thêm theo thứ tự phụ thuộc:
 2. `Deck`, `Slide`.
 3. `Capture`, `Highlight`.
 4. `Card`, `CardReview`, `StudyNote`.
-5. `AiProvider`, `ProcessingJob`, `AiUsage`.
-6. `CoursePack`, `CoursePackGroup`.
+5. `AiProviderConfig` (một bản ghi/người), `ProcessingJob`; `AiUsage` hoãn.
+6. `CoursePack`, `CoursePackGroup` (hoãn).
 7. Sync/idempotency fields và indexes.
 
 Yêu cầu index tối thiểu: ownership, `updatedAt`, Week/Card state/due date, job status, provider priority, pack/group, unique device event/idempotency keys.
@@ -103,8 +103,8 @@ Thêm module:
 - `captures` / `matching`;
 - `cards` / `reviews`;
 - `processing-jobs`;
-- `ai-providers` / `ai-usage`;
-- `course-packs`;
+- `ai-provider` (`ai-usage` hoãn);
+- `course-packs` (hoãn);
 - `sync` nếu dùng cursor API;
 - shared object storage, crypto, SSRF-safe HTTP và ownership guards.
 
@@ -112,12 +112,11 @@ Mọi endpoint con phải xác minh ownership từ tài nguyên gốc, không ti
 
 ### 4.3 Queue và workers
 
-Redis hiện mới là service hạ tầng. Thêm BullMQ và process độc lập:
+BullMQ và process `deck-worker` đã có. Cần thêm:
 
-- API producer;
-- Deck ingest worker;
-- OCR/match worker;
-- AI worker.
+- processor `CARD_GENERATION` (có thể chạy chung process worker);
+- reconcile job `RUNNING` bị treo khi worker khởi động;
+- không cần OCR worker trong MVP vì OCR chạy trên iPhone.
 
 Mỗi process có health/metrics, graceful shutdown, concurrency cấu hình và retry/backoff. Không chạy LibreOffice, Poppler hoặc OCR trong request lifecycle của API.
 
@@ -125,20 +124,20 @@ Mỗi process có health/metrics, graceful shutdown, concurrency cấu hình và
 
 - Kiểm tra MIME/magic bytes, 50 MB/200 trang và file có password.
 - LibreOffice headless đổi PPTX; Poppler tách trang/text/image.
-- OCR trang scan và Capture derivative bằng engine được chọn sau spike.
+- OCR trang scan: hoãn post-MVP. Capture OCR chạy on-device (Apple Vision).
 - Chuẩn hoá tiếng Việt, TF-IDF/token cosine và fuzzy coverage.
-- Trả top-3 với score; thresholds tập trung trong config.
-- Object tạm có retention/cleanup job; object page/thumbnail là private.
+- Trả tối đa 4 ứng viên với score; thresholds tập trung trong config.
+- Object page/thumbnail là private; không có object Capture tạm trong MVP.
 
 ### 4.5 AI gateway
 
-- `LlmPort` với OpenAI-compatible và Anthropic native adapter.
-- Probe text/vision/structured JSON.
+- `LlmPort` với bốn adapter: Anthropic, OpenAI, OpenAI-compatible, Google Gemini.
+- Kiểm tra kết nối + structured JSON (probe vision/capability hoãn).
 - Prompt/schema versioning và Zod validation.
 - Quote verification, dedupe và `SUSPECT` flag.
-- Fallback đúng nhóm lỗi; 401/403 dừng và yêu cầu sửa key.
+- 401/403 dừng và yêu cầu sửa key; fallback chain hoãn.
 - Token usage, nullable cost estimate và pricing version.
-- Daily/monthly quota, per-user concurrency và `BLOCKED_QUOTA`.
+- Per-user concurrency; hết quota là job `FAILED` với `AI_QUOTA_EXCEEDED`.
 
 ### 4.6 Security/privacy
 
@@ -147,14 +146,15 @@ Mỗi process có health/metrics, graceful shutdown, concurrency cấu hình và
 Bổ sung cấu hình:
 
 - `AI_MASTER_KEY`;
-- `AI_ALLOW_CUSTOM_ENDPOINTS`;
+- `AI_ALLOW_CUSTOM_ENDPOINTS` (cho `OPENAI_COMPATIBLE`);
+- provider hệ thống mặc định (`AI_DEFAULT_PROVIDER`, `AI_DEFAULT_MODEL`, `AI_DEFAULT_API_KEY`);
 - admin internal endpoint allowlist;
 - request timeout/max response/max image bytes;
 - queue concurrency/retry/backoff;
 - deck limits;
 - OCR/matching thresholds;
 - prompt/schema versions;
-- quota defaults và temporary-object retention.
+- quota defaults.
 
 Bắt buộc:
 
@@ -162,7 +162,7 @@ Bắt buộc:
 - SSRF defense gồm DNS/IP validation, rebinding defense và redirect policy;
 - không log key, OCR text, ảnh hoặc raw provider response ở production;
 - cascade cleanup PostgreSQL + MinIO + encrypted key;
-- idempotency cho Capture, generation, pack publish/import và Review sync.
+- idempotency cho Capture, generation và Review sync.
 
 ## 5. Hạ tầng self-host
 
@@ -171,9 +171,9 @@ Bắt buộc:
 Cần:
 
 - image/command riêng cho API và từng worker, có thể dùng chung build artifact;
-- package hệ điều hành LibreOffice, Poppler và OCR trong worker phù hợp;
+- package hệ điều hành LibreOffice và Poppler trong worker (đã có);
 - Redis persistence/limits phù hợp queue;
-- MinIO bucket/prefix policy cho deck source, slide page, thumbnail và temporary capture derivative;
+- MinIO prefix theo người dùng cho deck source, slide page, thumbnail; xoá theo prefix khi xoá tài khoản;
 - health/readiness cho PostgreSQL, Redis, MinIO và worker heartbeat;
 - resource limits để OCR/LibreOffice không làm nghẽn API;
 - backup PostgreSQL + MinIO và restore drill có bằng chứng;
@@ -200,17 +200,17 @@ Cần:
 | `docs/studysnap-v2-solution-spec.md` | Đặc tả kiến trúc đích v2 |
 | `docs/studysnap-v2-repo-migration-guide.md` | Gap analysis và kế hoạch sửa repo |
 | `docs/trace.md` | Trace FR-01…FR-22 và trạng thái triển khai/kiểm thử |
-| `docs/mvp-readiness.md` | Readiness v1 lịch sử; không dùng để tuyên bố v2 ready |
-| `docs/mvp-readiness.md` và `docs/trace.md` | Readiness/roadmap active của v2 |
+| `docs/mvp-readiness.md` | Trạng thái nghiệm thu MVP v2, quyết định phạm vi và lỗi đã biết |
+| `docs/iphone-first-mvp-implementation-steps.md` | Checklist triển khai MVP iPhone-first |
 | `docs/widget-iphone.md` | Tài liệu widget v1; widget v2 là hậu kỳ |
 
 ## 8. Kế hoạch thực hiện ưu tiên
 
 ### P0 — Quyết định và contract
 
-- [ ] Chốt Q1–Q4/P-01–P-08.
+- [ ] Chốt Q1–Q3 (Q4, S1–S4 đã chốt 31/10/2026).
 - [x] Chuẩn hoá privacy boundary, source of truth, hash và job taxonomy trong docs.
-- [ ] Cập nhật OpenAPI phase S/1.
+- [x] Cập nhật OpenAPI v0.2.0 cho lát dọc MVP.
 - [ ] Viết test plan và dataset governance.
 
 ### P1 — Spike
@@ -218,32 +218,34 @@ Cần:
 - [ ] Bộ dữ liệu ảnh/slide tiếng Việt có ground truth.
 - [ ] Benchmark PDF text extraction/OCR và Capture OCR.
 - [ ] Benchmark top-1/top-3 matching.
-- [ ] Benchmark structured Highlight/Card và quote verification.
-- [ ] Ghi kết quả gate; chưa sửa UI chính trước kết luận.
+- [ ] Benchmark structured Card và quote verification.
+- [ ] Ghi kết quả đo (mục tiêu, không chặn phát triển).
 
 ### P2 — Server foundation
 
-- [ ] Prisma/domain migrations.
+- [x] Prisma/domain migrations.
 - [ ] MinIO layout và cleanup.
-- [ ] BullMQ và workers.
-- [ ] Course/Week/Deck/Slide/Capture API.
+- [x] BullMQ và deck-ingest worker.
+- [x] Course/Week/Deck/Slide API.
+- [ ] Capture API.
 - [ ] Ownership/idempotency/integration tests.
 
 ### P3 — Client Course/Capture
 
-- [ ] SQLite v2 và PHOTO migration.
-- [ ] Course/Week/Deck/Slide UI.
-- [ ] Context capture/marks/manual match.
+- [x] SQLite v2 (cache Course/Week/Deck, upload queue).
+- PHOTO migration: hoãn post-MVP.
+- [x] Course/Week/Deck/Slide UI (còn lỗi K1–K7, xem mvp-readiness).
+- [ ] Context capture/Vision OCR/manual match (marks hoãn).
 - [ ] Sync/outbox/offline tests.
 
 ### P4 — AI và review
 
-- [ ] Provider encryption/probe/SSRF.
-- [ ] Analyze/Card/StudyNote pipeline.
+- [ ] Provider BYOK (4 loại), encryption, kiểm tra kết nối, SSRF.
+- [ ] Card pipeline (StudyNote hoãn).
 - [ ] Draft review UI.
 - [ ] Card scheduler, queue 10 và heatmap v2.
 
-### P5 — Social migration
+### P5 — Social migration (post-MVP)
 
 - [ ] Course Pack snapshot/version.
 - [ ] Publish/preview/import/fork.

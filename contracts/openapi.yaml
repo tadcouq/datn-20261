@@ -1,8 +1,12 @@
 openapi: 3.1.0
 info:
   title: StudySnap API
-  version: 0.1.0
-  description: Contract mẫu cho đăng nhập và chia sẻ ảnh nén vào nhóm.
+  version: 0.2.0
+  description: >-
+    Contract StudySnap v2 cho MVP iPhone-first: Auth, Course/Week, Deck/Slide, Capture,
+    Card, Review, AI provider và Job; Group/Share v1 giữ để tương thích.
+    Course/Deck/Slide/Job đã có implementation. Capture, Card, Review, AI provider được
+    mô tả trước khi triển khai (x-implementation-status: planned).
   license:
     name: Proprietary - academic project
     identifier: LicenseRef-Proprietary
@@ -24,6 +28,16 @@ tags:
     description: Slide đã xử lý, ảnh slide và đối sánh văn bản OCR.
   - name: Jobs
     description: Trạng thái và thao tác huỷ tác vụ xử lý bất đồng bộ.
+  - name: Captures
+    description: Ảnh chụp theo Tuần; chỉ metadata và OCR text từ Apple Vision được gửi lên server.
+  - name: Cards
+    description: Thẻ ôn AI nháp, duyệt và lịch ôn.
+  - name: Reviews
+    description: Sự kiện ôn append-only đồng bộ từ thiết bị.
+  - name: AiProvider
+    description: Cấu hình AI provider của người dùng (BYOK, một cấu hình mỗi người).
+  - name: Health
+    description: Liveness và readiness.
   - name: Admin
     description: Hàng đợi kiểm duyệt dành cho System Admin được cấu hình bằng allowlist email.
 paths:
@@ -1106,6 +1120,514 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /weeks/{weekId}/captures:
+    get:
+      tags: [Captures]
+      operationId: listWeekCaptures
+      summary: Liệt kê Capture của tuần học, mới nhất trước
+      x-implementation-status: planned
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WeekId"
+      responses:
+        "200":
+          description: Danh sách Capture
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Capture"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      tags: [Captures]
+      operationId: createCapture
+      summary: Tạo Capture từ OCR text on-device và trả ứng viên slide
+      description: >-
+        Ảnh không được gửi lên server. Server chạy matcher trên các slide READY của tuần.
+        Nếu tuần chưa có Deck READY, matchStatus là PENDING và server match lại khi ingest xong.
+        Nếu có ứng viên, matchStatus là SUGGESTED; server không bao giờ tự CONFIRMED.
+        Gửi lại cùng Idempotency-Key trả về Capture đã tạo.
+      x-implementation-status: planned
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WeekId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCaptureRequest"
+      responses:
+        "201":
+          description: Capture đã tạo kèm ứng viên slide
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/CaptureDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
+        "409":
+          description: Idempotency-Key đã dùng cho request khác
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /captures/{captureId}:
+    get:
+      tags: [Captures]
+      operationId: getCapture
+      summary: Lấy Capture kèm ứng viên slide hiện tại
+      x-implementation-status: planned
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+      responses:
+        "200":
+          description: Chi tiết Capture
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/CaptureDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/CaptureNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /captures/{captureId}/confirm:
+    post:
+      tags: [Captures]
+      operationId: confirmCapture
+      summary: Người dùng xác nhận slide hoặc NONE
+      description: >-
+        slideId phải thuộc cùng tuần với Capture. slideId null nghĩa là "Không thuộc slide"
+        (matchStatus NONE). Gọi lại với cùng giá trị là idempotent; đổi lựa chọn được phép
+        khi Capture chưa có Card ACCEPTED.
+      x-implementation-status: planned
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmCaptureRequest"
+      responses:
+        "201":
+          description: Capture đã xác nhận
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/Capture"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/CaptureNotFound"
+        "409":
+          description: Capture đã có Card ACCEPTED nên không đổi slide được
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /captures/{captureId}/cards/generate:
+    post:
+      tags: [Cards]
+      operationId: generateCaptureCards
+      summary: Yêu cầu sinh 1–3 Card nháp cho Capture đã xác nhận
+      description: >-
+        Chỉ chấp nhận Capture CONFIRMED hoặc NONE. Tạo ProcessingJob CARD_GENERATION dùng
+        provider của người dùng hoặc provider hệ thống. Chỉ OCR text và slide text được gửi
+        tới provider. Gửi lại cùng Idempotency-Key trả về job đã tạo.
+      x-implementation-status: planned
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: Job sinh Card đã được xếp hàng
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ProcessingJob"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/CaptureNotFound"
+        "409":
+          description: Capture chưa được xác nhận (CAPTURE_NOT_CONFIRMED) hoặc đang có job sinh Card chạy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          description: Hàng đợi không khả dụng (QUEUE_UNAVAILABLE)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /weeks/{weekId}/cards:
+    get:
+      tags: [Cards]
+      operationId: listWeekCards
+      summary: Liệt kê Card của tuần theo trạng thái
+      x-implementation-status: planned
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WeekId"
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [DRAFT, ACCEPTED, REJECTED]
+      responses:
+        "200":
+          description: Danh sách Card
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Card"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /cards/{cardId}:
+    patch:
+      tags: [Cards]
+      operationId: updateCard
+      summary: Sửa nội dung, chấp nhận hoặc loại Card
+      description: >-
+        Chuyển DRAFT sang ACCEPTED đặt reviewStep 0 và nextReviewAt = now + 1 ngày.
+        Sửa front/back của Card ACCEPTED không đổi lịch ôn. Không cho chuyển ACCEPTED về DRAFT.
+      x-implementation-status: planned
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CardId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCardRequest"
+      responses:
+        "200":
+          description: Card sau khi cập nhật
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/Card"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/CardNotFound"
+        "409":
+          description: Chuyển trạng thái không hợp lệ (CARD_INVALID_TRANSITION)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /cards/due:
+    get:
+      tags: [Cards]
+      operationId: listDueCards
+      summary: Card ACCEPTED đến hạn ôn
+      x-implementation-status: planned
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10
+            default: 10
+      responses:
+        "200":
+          description: Tối đa 10 Card có nextReviewAt sớm nhất và không muộn hơn hiện tại
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        maxItems: 10
+                        items:
+                          $ref: "#/components/schemas/Card"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /reviews/sync:
+    post:
+      tags: [Reviews]
+      operationId: syncReviews
+      summary: Đồng bộ sự kiện ôn append-only từ thiết bị
+      description: >-
+        Mỗi sự kiện có deviceEventId duy nhất theo Card; gửi lại sự kiện đã có được bỏ qua
+        và tính vào duplicates. Server cập nhật reviewStep/nextReviewAt theo sự kiện có
+        reviewedAt mới nhất của mỗi Card.
+      x-implementation-status: planned
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncReviewsRequest"
+      responses:
+        "201":
+          description: Kết quả đồng bộ
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SyncReviewsResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/CardNotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /me/ai-provider:
+    get:
+      tags: [AiProvider]
+      operationId: getAiProvider
+      summary: Lấy cấu hình AI provider của người dùng (không trả key)
+      x-implementation-status: planned
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Cấu hình hiện tại; null nếu đang dùng provider hệ thống
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        oneOf:
+                          - $ref: "#/components/schemas/AiProviderConfig"
+                          - type: "null"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    put:
+      tags: [AiProvider]
+      operationId: putAiProvider
+      summary: Tạo hoặc thay cấu hình AI provider
+      description: >-
+        apiKey là write-only, được mã hoá AES-256-GCM và chỉ trả lại last4. Bỏ trống apiKey khi
+        cập nhật để giữ key cũ (cùng type). baseUrl chỉ hợp lệ với OPENAI_COMPATIBLE và phải
+        là HTTPS tới host công khai; host phân giải ra IP private/loopback/link-local/metadata
+        bị từ chối với AI_PROVIDER_URL_FORBIDDEN.
+      x-implementation-status: planned
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutAiProviderRequest"
+      responses:
+        "200":
+          description: Cấu hình đã lưu
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AiProviderConfig"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    delete:
+      tags: [AiProvider]
+      operationId: deleteAiProvider
+      summary: Xoá cấu hình và key; quay về provider hệ thống
+      x-implementation-status: planned
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Đã xoá
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletedResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /me/ai-provider/test:
+    post:
+      tags: [AiProvider]
+      operationId: testAiProvider
+      summary: Kiểm tra kết nối và structured JSON với cấu hình đã lưu
+      x-implementation-status: planned
+      security:
+        - bearerAuth: []
+      responses:
+        "201":
+          description: Kết quả kiểm tra; ok=false kèm errorCode khi provider từ chối hoặc JSON sai
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AiProviderTestResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Chưa có cấu hình AI provider
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /health/live:
+    get:
+      tags: [Health]
+      operationId: healthLive
+      summary: Process API còn sống
+      security: []
+      responses:
+        "200":
+          description: API đang chạy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessEnvelope"
+
+  /health/ready:
+    get:
+      tags: [Health]
+      operationId: healthReady
+      summary: API sẵn sàng phục vụ
+      description: Hiện chỉ kiểm tra PostgreSQL; mục tiêu MVP là kiểm tra cả Redis và MinIO (K11).
+      security: []
+      responses:
+        "200":
+          description: Các phụ thuộc sẵn sàng
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessEnvelope"
+        "503":
+          description: Một phụ thuộc không sẵn sàng
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
   /admin/reports:
     get:
       tags: [Admin]
@@ -1272,6 +1794,20 @@ components:
         format: uuid
     JobId:
       name: jobId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CaptureId:
+      name: captureId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CardId:
+      name: cardId
       in: path
       required: true
       schema:
@@ -1514,6 +2050,252 @@ components:
         finishedAt:
           type: [string, "null"]
           format: date-time
+    CreateCaptureRequest:
+      type: object
+      additionalProperties: false
+      required: [takenAt, ocrText, ocrSource]
+      properties:
+        takenAt:
+          type: string
+          format: date-time
+        ocrText:
+          type: string
+          maxLength: 20000
+          description: Có thể rỗng khi Vision không đọc được chữ; khi đó không có ứng viên.
+        ocrSource:
+          type: string
+          enum: [APPLE_VISION, NONE]
+        ocrConfidence:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 1
+        note:
+          type: [string, "null"]
+          maxLength: 500
+          description: Chỉ lưu; không gửi tới AI provider trong MVP.
+    Capture:
+      type: object
+      required: [id, weekId, slideId, takenAt, ocrText, ocrSource, matchScore, matchStatus, note, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        weekId:
+          type: string
+          format: uuid
+        slideId:
+          type: [string, "null"]
+          format: uuid
+        takenAt:
+          type: string
+          format: date-time
+        ocrText:
+          type: string
+        ocrSource:
+          type: [string, "null"]
+        matchScore:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 1
+        matchStatus:
+          type: string
+          enum: [PENDING, SUGGESTED, CONFIRMED, NONE]
+        note:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CaptureDetail:
+      allOf:
+        - $ref: "#/components/schemas/Capture"
+        - type: object
+          required: [match]
+          properties:
+            match:
+              $ref: "#/components/schemas/SlideMatchResult"
+    ConfirmCaptureRequest:
+      type: object
+      additionalProperties: false
+      required: [slideId]
+      properties:
+        slideId:
+          type: [string, "null"]
+          format: uuid
+          description: null nghĩa là "Không thuộc slide" (NONE).
+    Card:
+      type: object
+      required: [id, weekId, captureId, slideId, front, back, sourceQuote, state, flag, reviewStep, nextReviewAt, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        weekId:
+          type: string
+          format: uuid
+        captureId:
+          type: [string, "null"]
+          format: uuid
+        slideId:
+          type: [string, "null"]
+          format: uuid
+        front:
+          type: string
+          maxLength: 1000
+        back:
+          type: string
+          maxLength: 2000
+        sourceQuote:
+          type: string
+          maxLength: 1000
+        state:
+          type: string
+          enum: [DRAFT, ACCEPTED, REJECTED]
+        flag:
+          type: string
+          enum: [OK, SUSPECT]
+          description: SUSPECT khi sourceQuote không tìm thấy trong OCR text hoặc slide text.
+        reviewStep:
+          type: integer
+          minimum: 0
+          maximum: 3
+          description: Chỉ số trong lịch 1/3/7/14 ngày.
+        nextReviewAt:
+          type: [string, "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    UpdateCardRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        front:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        back:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        state:
+          type: string
+          enum: [ACCEPTED, REJECTED]
+    ReviewEvent:
+      type: object
+      additionalProperties: false
+      required: [cardId, deviceEventId, reviewedAt, confidence, grade, stepBefore, stepAfter]
+      properties:
+        cardId:
+          type: string
+          format: uuid
+        deviceEventId:
+          type: string
+          format: uuid
+        reviewedAt:
+          type: string
+          format: date-time
+        confidence:
+          type: integer
+          minimum: 1
+          maximum: 5
+        grade:
+          type: string
+          enum: [remembered, blurred, forgot]
+          description: Cùng giá trị với ReviewRating của scheduler client.
+        stepBefore:
+          type: integer
+          minimum: 0
+          maximum: 3
+        stepAfter:
+          type: integer
+          minimum: 0
+          maximum: 3
+    SyncReviewsRequest:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/ReviewEvent"
+    SyncReviewsResult:
+      type: object
+      required: [accepted, duplicates]
+      properties:
+        accepted:
+          type: integer
+          minimum: 0
+        duplicates:
+          type: integer
+          minimum: 0
+    AiProviderType:
+      type: string
+      enum: [ANTHROPIC, OPENAI, OPENAI_COMPATIBLE, GEMINI]
+    PutAiProviderRequest:
+      type: object
+      additionalProperties: false
+      required: [type, model]
+      properties:
+        type:
+          $ref: "#/components/schemas/AiProviderType"
+        model:
+          type: string
+          minLength: 1
+          maxLength: 120
+        baseUrl:
+          type: [string, "null"]
+          format: uri
+          maxLength: 500
+          description: Bắt buộc với OPENAI_COMPATIBLE, phải null với các type khác.
+        apiKey:
+          type: string
+          minLength: 8
+          maxLength: 500
+          writeOnly: true
+          description: Bắt buộc khi tạo mới hoặc đổi type.
+    AiProviderConfig:
+      type: object
+      required: [type, model, baseUrl, keyLast4, verifiedAt, updatedAt]
+      properties:
+        type:
+          $ref: "#/components/schemas/AiProviderType"
+        model:
+          type: string
+        baseUrl:
+          type: [string, "null"]
+          format: uri
+        keyLast4:
+          type: string
+          minLength: 4
+          maxLength: 4
+        verifiedAt:
+          type: [string, "null"]
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    AiProviderTestResult:
+      type: object
+      required: [ok, latencyMs, errorCode]
+      properties:
+        ok:
+          type: boolean
+        latencyMs:
+          type: [integer, "null"]
+          minimum: 0
+        errorCode:
+          type: [string, "null"]
+          description: Ví dụ AI_PROVIDER_AUTH_FAILED, AI_PROVIDER_TIMEOUT, AI_PROVIDER_INVALID_JSON, AI_QUOTA_EXCEEDED.
     CancelledResult:
       type: object
       required: [cancelled]
@@ -1775,6 +2557,18 @@ components:
         traceId:
           type: string
   responses:
+    CaptureNotFound:
+      description: Không tìm thấy Capture thuộc người dùng
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    CardNotFound:
+      description: Không tìm thấy Card thuộc người dùng
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
     WeekNotFound:
       description: Không tìm thấy tuần học thuộc môn học chưa lưu trữ của người dùng
       content:
