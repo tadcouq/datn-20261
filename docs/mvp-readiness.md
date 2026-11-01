@@ -11,9 +11,9 @@ StudySnap **chưa sẵn sàng nghiệm thu là MVP iPhone-first hoàn chỉnh** 
 Hai lớp hiện cùng tồn tại:
 
 1. **Baseline v1 photo-first:** camera, thư viện ảnh local, lịch ôn Photo, progress, reminder và Social/Group. Lớp này giữ nguyên, chạy song song.
-2. **Lát cắt v2 đang triển khai:** auth bắt buộc, Course/Week, Deck ingest server, Slide, text matcher, Capture + Vision OCR + xác nhận slide.
+2. **Lát cắt v2 đang triển khai:** auth bắt buộc, Course/Week, Deck ingest server, Slide, text matcher, Capture + Vision OCR + xác nhận slide, Card AI nháp + BYOK.
 
-Course/Week/Deck/Slide và Capture/OCR/xác nhận slide (Đợt 2) đã có code và test tự động; các lỗi đã biết K1–K13 đã xử lý ở Đợt 0, còn chờ UAT thiết bị. Card AI và ôn Card mới có bảng Prisma, chưa có API và UI.
+Course/Week/Deck/Slide và Capture/OCR/xác nhận slide (Đợt 2) đã có code và test tự động; các lỗi đã biết K1–K13 đã xử lý ở Đợt 0, còn chờ UAT thiết bị. Card AI nháp + BYOK (Đợt 3) đã có API, worker, màn Cài đặt AI provider và Draft inbox; còn chờ thử key thật và UAT. Ôn Card (Đợt 4) mới có bảng Prisma.
 
 ## Quyết định phạm vi (31/10/2026)
 
@@ -27,14 +27,15 @@ Course/Week/Deck/Slide và Capture/OCR/xác nhận slide (Đợt 2) đã có cod
 
 ## Bằng chứng tự động hiện tại
 
-- Client: 63 test và TypeScript typecheck.
-- Server: 75 test và TypeScript typecheck.
+- Client: 75 test và TypeScript typecheck.
+- Server: 125 test và TypeScript typecheck.
 - Module `vision-ocr` (Swift) đã build trong bản Release iOS (Xcode 26.3) và cài chạy được trên iPhone 15 Pro; chức năng OCR chưa UAT.
 - Expo web export và public config đã chạy.
 - Stack Docker local (`studysnap-local`, profile `app`) chạy API + deck-worker: `/v1/health/ready` báo database/redis/storage `up`; `/status` báo `overall: ok`, worker thấy LibreOffice 7.4.7.2 và Poppler 22.12.0; 4 migration đã áp.
 - Đăng ký (201), email trùng (409 `AUTH_EMAIL_EXISTS`), đăng nhập seed (200) và xoá tài khoản đã gọi thử trên API local.
 - PDF một trang đã từng ingest qua Docker worker thành Deck `READY` và tạo Slide/object.
-- OpenAPI v0.2.0 mô tả Course/Deck/Slide/Job/Capture (đã có code) và Card/Review/AI provider (chưa có code).
+- OpenAPI v0.2.0 mô tả Course/Deck/Slide/Job/Capture/Card/AI provider (đã có code) và Review (chưa có code).
+- Smoke Docker Đợt 3 (provider hệ thống `FAKE`): `/me/ai-provider` GET, test, PUT base URL nội bộ → 422 `AI_BASE_URL_UNSAFE`, PUT key → chỉ trả `last4`, test key giả → `AI_PROVIDER_AUTH_FAILED`, DELETE 204; tạo thẻ trước khi xác nhận → 409, sau xác nhận → 2 thẻ nháp, Accept kèm sửa đặt lịch +1 ngày, Reject thẻ đã Accept → 409 `CARD_INVALID_TRANSITION`, tạo lại → 202; log không chứa key.
 
 Các bằng chứng trên không thay thế UAT iPhone hoặc kiểm thử integration contract đầy đủ.
 
@@ -81,8 +82,8 @@ Ba lỗi còn mở sau Đợt 0 đã sửa ngày 01/11/2026:
 | Capture gắn Week | Có API (`CapturesModule`, idempotency) và outbox SQLite v7 | UAT kill app/offline ≥5 lần |
 | OCR Apple Vision | Có Expo module `client/modules/vision-ocr` (Swift, `VNRecognizeTextRequest`, vi/en) | Build dev client `expo run:ios`; đo trên ảnh rõ/mờ/loá |
 | Xác nhận match/`NONE` | Có API confirm và màn `captures/[captureId]` (1 gợi ý + 3 lựa chọn + “Không thuộc slide”); match lại khi Deck READY; xác nhận offline qua outbox (K16) | UAT (cả offline); đo top-1/top-3 trên dataset ~20 ảnh |
-| AI provider (BYOK) | Chưa có | 4 adapter, AES-GCM, SSRF guard, màn Settings |
-| Card AI nháp | Chưa có | Processor `CARD_GENERATION`, sourceQuote, `SUSPECT` |
+| AI provider (BYOK) | `LlmPort` + 4 adapter, key AES-256-GCM write-only, SSRF guard, endpoint test; màn Cài đặt → AI tạo thẻ (`app/ai-provider.tsx`) | Thử key thật cho Anthropic/OpenAI/OpenAI-compatible/Gemini |
+| Card AI nháp | Processor `CARD_GENERATION` (1–3 thẻ, `sourceQuote`, `SUSPECT`, khử trùng trong Week); Draft inbox ở tab Card (Accept, Sửa + Accept, Bỏ, Thử lại) | UAT trên Simulator/thiết bị; đo tỉ lệ thẻ được Accept; hiện ảnh Slide/Capture trong inbox |
 | Review Card | Chưa có | Scheduler cho Card `ACCEPTED`, sync CardReview |
 
 ## Nhật ký tiến độ
@@ -137,12 +138,22 @@ Kiểm chứng: client 67 test, server 80 test, typecheck sạch, redocly lint h
   - Các màn cũ còn style viết thẳng trong màn hình.
   - Thư viện cũ chưa căn safe area dưới.
 
+**Đợt 3 — Card AI + BYOK (01/11/2026).**
+
+| Commit | Nội dung |
+|---|---|
+| `0d432e6` | Server: `LlmPort` + 4 adapter, `/me/ai-provider`, key AES-256-GCM, SSRF guard, processor `CARD_GENERATION`, `/cards` API, migration `card_generation_byok`, OpenAPI |
+| `97bd7c4` | `CardGeneration` kèm Week để inbox nhóm được job đang chạy/lỗi |
+| `2046081` | Màn Cài đặt AI provider, Draft inbox ở tab Card, i18n tiếng Anh |
+
+Kiểm chứng: client 75 test, server 125 test, typecheck sạch, redocly lint hợp lệ, smoke Docker (xem Bằng chứng tự động). Từ Đợt 3, thử app trên iOS Simulator (bản Release, iPhone 16 Pro) thay vì cài iPhone; IPA signed/unsigned vẫn đóng gói vào `../studysnap-ipa/`.
+
 ## Gate tiếp theo
 
 - UAT các lỗi K2/K3/K4/K13 trên thiết bị.
 - Chạy luồng Course → Week → upload PDF/PPTX → READY → thumbnail trên API local thật.
 - UAT Capture/Vision OCR/xác nhận trên dev build iPhone.
-- Hoàn thiện AI provider/Card/ôn Card trước khi dùng nhãn “MVP hoàn chỉnh”.
+- Thử key thật cho 4 provider; hoàn thiện ôn Card (Đợt 4) trước khi dùng nhãn “MVP hoàn chỉnh”.
 - UAT ít nhất một iPhone cũ và một iPhone mới; kiểm tra dark mode, VoiceOver và màn hình nhỏ.
 - Đo ingest 30 trang, matching top-1/top-3 và chất lượng Card theo rubric trong `trace.md`.
 

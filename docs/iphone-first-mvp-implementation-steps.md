@@ -268,26 +268,26 @@ Người dùng có thể sửa mọi gợi ý sai trước khi AI tạo Card; k�
 
 ### Server/worker
 
-- [ ] Tạo `LlmPort` và bốn adapter mỏng: Anthropic, OpenAI, OpenAI-compatible, Google Gemini; dùng chung prompt và JSON schema.
-- [ ] Một cấu hình provider mỗi người dùng; provider hệ thống (secret/env) là mặc định khi chưa cấu hình.
-- [ ] API key mã hoá AES-256-GCM (master key qua env), write-only, chỉ trả `last4`; không log key.
-- [ ] SSRF guard cho base URL `OPENAI_COMPATIBLE`: chỉ HTTPS, chặn IP private/loopback/link-local/metadata sau khi resolve DNS, không theo redirect, giới hạn timeout/kích thước response.
-- [ ] Endpoint kiểm tra kết nối: gọi được và trả JSON đúng schema.
-- [ ] Input gồm Slide text và OCR text; không gửi ghi chú và ảnh.
-- [ ] Sinh tối đa 1–3 Card mỗi Capture.
-- [ ] Structured output bắt buộc `front`, `back`, `sourceQuote`.
-- [ ] Validate schema và kiểm tra quote nằm trong nguồn.
-- [ ] Quote không kiểm chứng được → `SUSPECT`.
-- [ ] Loại Card trùng trong cùng Week.
-- [ ] Lưu prompt/schema version và usage cơ bản.
+- [x] Tạo `LlmPort` và bốn adapter mỏng: Anthropic, OpenAI, OpenAI-compatible, Google Gemini; dùng chung prompt và JSON schema.
+- [x] Một cấu hình provider mỗi người dùng; provider hệ thống (secret/env) là mặc định khi chưa cấu hình.
+- [x] API key mã hoá AES-256-GCM (master key qua env), write-only, chỉ trả `last4`; không log key.
+- [x] SSRF guard cho base URL `OPENAI_COMPATIBLE`: chỉ HTTPS, chặn IP private/loopback/link-local/metadata sau khi resolve DNS, không theo redirect, giới hạn timeout/kích thước response.
+- [x] Endpoint kiểm tra kết nối: gọi được và trả JSON đúng schema.
+- [x] Input gồm Slide text và OCR text; không gửi ghi chú và ảnh.
+- [x] Sinh tối đa 1–3 Card mỗi Capture.
+- [x] Structured output bắt buộc `front`, `back`, `sourceQuote`.
+- [x] Validate schema và kiểm tra quote nằm trong nguồn.
+- [x] Quote không kiểm chứng được → `SUSPECT`.
+- [x] Loại Card trùng trong cùng Week.
+- [x] Lưu prompt/schema version và usage cơ bản.
 
 ### Client
 
-- [ ] Màn Settings chọn provider, nhập key/model/base URL và nút “Kiểm tra”.
-- [ ] Draft inbox theo Week.
-- [ ] Xem câu hỏi, đáp án, nguồn và Slide/Capture liên quan.
-- [ ] Accept, Edit rồi Accept, hoặc Reject.
-- [ ] Chỉ Accept mới tạo lịch ôn đầu tiên.
+- [x] Màn Settings chọn provider, nhập key/model/base URL và nút “Kiểm tra”.
+- [x] Draft inbox theo Week.
+- [ ] Xem câu hỏi, đáp án, nguồn và Slide/Capture liên quan. (Đã hiện câu hỏi, đáp án, `sourceQuote`, Course/Week; chưa hiện ảnh Slide/Capture — làm ở đợt đánh bóng UI.)
+- [x] Accept, Edit rồi Accept, hoặc Reject.
+- [x] Chỉ Accept mới tạo lịch ôn đầu tiên (`reviewStep 0`, `nextReviewAt` +1 ngày; màn ôn Card ở Bước 8).
 
 ### Hoàn thành khi
 
