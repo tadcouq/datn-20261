@@ -5,6 +5,7 @@ import { useLanguage } from '@/i18n/language';
 import { SettingsBackButton } from '@/components/SettingsBackButton';
 import { TimeSettings } from '@/components/TimeSettings';
 import { AppearanceSettings } from '@/components/AppearanceSettings';
+import { Card, ListRow } from '@/components/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -179,13 +180,10 @@ export default function SettingsScreen() {
             </Pressable>
           </View>
         </View>
-        <Pressable accessibilityRole="button" style={[styles.card, styles.row]} onPress={() => router.push('/developer-settings')}>
-          <View style={styles.flex}>
-            <Text style={styles.label}>Dev mode</Text>
-            <Text style={styles.description}>{t("Máy chủ và kiểm tra kết nối")}</Text>
-          </View>
-          <Text style={styles.outlineText}>›</Text>
-        </Pressable>
+        <Card style={styles.linkCard}>
+          <ListRow icon="photo.on.rectangle" title={t("Thư viện ảnh cũ")} subtitle={t("Ảnh chụp tự do, chưa gắn môn học và slide")} onPress={() => router.push('/library')} />
+          <ListRow icon="wrench.and.screwdriver" title="Dev mode" subtitle={t("Máy chủ và kiểm tra kết nối")} onPress={() => router.push('/developer-settings')} />
+        </Card>
       </ScrollView>}
     </SafeAreaView>
   );
@@ -196,6 +194,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { width: '100%', maxWidth: 860, alignSelf: 'center', flexGrow: 1, gap: 14, padding: 16, backgroundColor: colors.background },
   card: { gap: 14, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  linkCard: { gap: 0, paddingVertical: 8 },
   flex: { flex: 1 },
   title: { color: colors.text, fontSize: 18, fontWeight: '900' },
   description: { color: colors.muted, lineHeight: 21, marginTop: 4 },

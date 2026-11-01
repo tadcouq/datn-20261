@@ -364,5 +364,11 @@
   "Không xử lý lại được tài liệu": "Could not reprocess the document",
   "Lựa chọn sẽ được gửi lên máy chủ khi có kết nối.": "Your choice will be sent to the server when you are back online.",
   "Lựa chọn đang chờ đồng bộ lên máy chủ.": "Choice waiting to sync to the server.",
-  "Đã lưu lựa chọn": "Choice saved"
+  "Đã lưu lựa chọn": "Choice saved",
+  "Card": "Cards",
+  "Card do AI tạo từ ảnh chụp slide sẽ nằm ở đây để bạn duyệt, sửa hoặc bỏ.": "Cards that AI creates from your slide photos will appear here for you to review, edit or discard.",
+  "Chưa có Card nào": "No cards yet",
+  "Mở Môn học": "Open Courses",
+  "Thư viện ảnh cũ": "Old photo library",
+  "Ảnh chụp tự do, chưa gắn môn học và slide": "Free-form photos not linked to a course or slide"
 }

@@ -91,6 +91,7 @@ function RootContent() {
           <Stack.Protected guard={state === 'authenticated'}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="settings" />
+            <Stack.Screen name="library" />
             <Stack.Screen name="developer-settings" />
             <Stack.Screen name="courses/[courseId]" />
             <Stack.Screen name="captures/new" />
