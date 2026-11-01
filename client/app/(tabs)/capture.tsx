@@ -97,7 +97,7 @@ export default function CaptureScreen() {
       void refreshReviewReminder().catch(() => undefined);
       setPreview(null);
       setNote('');
-      router.push('/(tabs)/library');
+      router.push('/library');
     } catch {
       Alert.alert(t("Chưa lưu được ảnh"), t("Ảnh chưa được ghi. Vui lòng kiểm tra bộ nhớ và thử lại."));
     } finally {

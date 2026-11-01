@@ -6,6 +6,8 @@ import { Alert } from '@/platform/alert';
 import { t, getLocale } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
 import { useMemo, useState } from 'react';
+import { Stack } from 'expo-router';
+import { SettingsBackButton } from '@/components/SettingsBackButton';
 import {
   ActivityIndicator,
   Image,
@@ -148,10 +150,13 @@ export default function LibraryScreen() {
     }
   }
 
-  if (loading || error) return <DataState loading={loading} message={t("Không đọc được thư viện cục bộ.")} onRetry={() => void load()} />;
+  const header = <Stack.Screen options={{ headerShown: true, title: t("Thư viện ảnh cũ"), headerBackVisible: false, headerLeft: () => <SettingsBackButton fallback="/settings" /> }} />;
+
+  if (loading || error) return <>{header}<DataState loading={loading} message={t("Không đọc được thư viện cục bộ.")} onRetry={() => void load()} /></>;
 
   return (
     <>
+      {header}
       <SectionList
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"

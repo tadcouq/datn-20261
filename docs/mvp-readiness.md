@@ -126,6 +126,17 @@ Câu hỏi đã trả lời: có nên tách repo client/server sau khi hoàn thi
 
 Kiểm chứng: client 67 test, server 80 test, typecheck sạch, redocly lint hợp lệ (2 warning cũ ở health), smoke test retry trên stack Docker local.
 
+**Hướng UX/UI (hội ý 01/11/2026).** Làm logic trước, đánh bóng giao diện sau Đợt 4. Khung điều hướng và bộ component phải chốt trước Đợt 3, để các màn mới không phải làm lại.
+- Tab bar có 5 tab, mỗi tab có icon SF Symbols (`expo-symbols`): Chụp · Môn học · Card · Ôn tập · Tiến độ.
+- Nút Cài đặt đổi thành icon bánh răng.
+- Thư viện ảnh v1 chuyển vào Cài đặt > "Thư viện ảnh cũ" (`app/library.tsx`).
+- Tab Card tạm hiện trạng thái trống. Draft inbox của Đợt 3 sẽ đặt ở tab này.
+- Bộ component dùng chung nằm trong `client/src/components/ui/`: `Button`, `Card`, `ListRow`, `StatusBadge`, `EmptyState`, `Icon`. Màn mới của Đợt 3–4 dùng bộ này.
+- Việc để lại cho đợt đánh bóng:
+  - Tab Chụp vẫn mặc định chụp ảnh v1, chế độ chụp slide chỉ là nút phụ.
+  - Các màn cũ còn style viết thẳng trong màn hình.
+  - Thư viện cũ chưa căn safe area dưới.
+
 ## Gate tiếp theo
 
 - UAT các lỗi K2/K3/K4/K13 trên thiết bị.
