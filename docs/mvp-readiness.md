@@ -13,7 +13,7 @@ Hai lớp hiện cùng tồn tại:
 1. **Baseline v1 photo-first:** camera, thư viện ảnh local, lịch ôn Photo, progress, reminder và Social/Group. Lớp này giữ nguyên, chạy song song.
 2. **Lát cắt v2 đang triển khai:** auth bắt buộc, Course/Week, Deck ingest server, Slide, text matcher, Capture + Vision OCR + xác nhận slide, Card AI nháp + BYOK.
 
-Course/Week/Deck/Slide và Capture/OCR/xác nhận slide (Đợt 2) đã có code và test tự động; các lỗi đã biết K1–K13 đã xử lý ở Đợt 0, còn chờ UAT thiết bị. Card AI nháp + BYOK (Đợt 3) đã có API, worker, màn Cài đặt AI provider và Draft inbox; còn chờ thử key thật và UAT. Ôn Card (Đợt 4) mới có bảng Prisma.
+Course/Week/Deck/Slide và Capture/OCR/xác nhận slide (Đợt 2) đã có code và test tự động; các lỗi đã biết K1–K13 đã xử lý ở Đợt 0, còn chờ UAT thiết bị. Card AI nháp + BYOK (Đợt 3) đã có API, worker, màn Cài đặt AI provider và Draft inbox; còn chờ thử key thật và UAT. Ôn Card (Đợt 4) đã có `GET /cards/due`, `POST /reviews/sync`, cache + outbox SQLite v9 và màn ôn thẻ ở tab Ôn tập; còn chờ UAT offline.
 
 ## Quyết định phạm vi (31/10/2026)
 
@@ -28,15 +28,17 @@ Course/Week/Deck/Slide và Capture/OCR/xác nhận slide (Đợt 2) đã có cod
 
 ## Bằng chứng tự động hiện tại
 
-- Client: 75 test và TypeScript typecheck.
-- Server: 125 test và TypeScript typecheck.
+- Client: 81 test và TypeScript typecheck.
+- Server: 130 test và TypeScript typecheck.
 - Module `vision-ocr` (Swift) đã build trong bản Release iOS (Xcode 26.3) và cài chạy được trên iPhone 15 Pro; chức năng OCR chưa UAT.
 - Expo web export và public config đã chạy.
 - Stack Docker local (`studysnap-local`, profile `app`) chạy API + deck-worker: `/v1/health/ready` báo database/redis/storage `up`; `/status` báo `overall: ok`, worker thấy LibreOffice 7.4.7.2 và Poppler 22.12.0; 4 migration đã áp.
 - Đăng ký (201), email trùng (409 `AUTH_EMAIL_EXISTS`), đăng nhập seed (200) và xoá tài khoản đã gọi thử trên API local.
 - PDF một trang đã từng ingest qua Docker worker thành Deck `READY` và tạo Slide/object.
-- OpenAPI v0.2.0 mô tả Course/Deck/Slide/Job/Capture/Card/AI provider (đã có code) và Review (chưa có code).
+- OpenAPI v0.2.0 mô tả Course/Deck/Slide/Job/Capture/Card/AI provider/Review; mọi endpoint v2 đã có code.
 - Smoke Docker Đợt 3 (provider hệ thống `FAKE`): `/me/ai-provider` GET, test, PUT base URL nội bộ → 422 `AI_BASE_URL_UNSAFE`, PUT key → chỉ trả `last4`, test key giả → `AI_PROVIDER_AUTH_FAILED`, DELETE 204; tạo thẻ trước khi xác nhận → 409, sau xác nhận → 2 thẻ nháp, Accept kèm sửa đặt lịch +1 ngày, Reject thẻ đã Accept → 409 `CARD_INVALID_TRANSITION`, tạo lại → 202; log không chứa key.
+- Smoke Docker Đợt 4: `/reviews/sync` lần đầu `accepted=1` kèm lịch mới, gửi lại `duplicates=1`, thẻ lạ `skipped=1`, `reviewedAt` ở tương lai → 422, thiếu `nextReviewAt` → 422, `/cards/due?limit=11` → 422, không token → 401; thẻ đến hạn có trong `/cards/due`.
+- Simulator (Release, iPhone 16 Pro, 01/11/2026): mở app thì sync nạp thẻ `ACCEPTED` vào `card_cache`; ôn một thẻ (“Nhớ”, độ tự tin 4) thì event lên server sau ~14 ms, cache đổi sang bước 1, hạn +3 ngày, outbox trống.
 
 Các bằng chứng trên không thay thế UAT iPhone hoặc kiểm thử integration contract đầy đủ.
 
@@ -85,7 +87,7 @@ Ba lỗi còn mở sau Đợt 0 đã sửa ngày 01/11/2026:
 | Xác nhận match/`NONE` | Có API confirm và màn `captures/[captureId]` (1 gợi ý + 3 lựa chọn + “Không thuộc slide”); match lại khi Deck READY; xác nhận offline qua outbox (K16) | UAT (cả offline); đo top-1/top-3 trên dataset ~20 ảnh |
 | AI provider (BYOK) | `LlmPort` + 4 adapter, key AES-256-GCM write-only, SSRF guard, endpoint test; màn Cài đặt → AI tạo thẻ (`app/ai-provider.tsx`) | Thử key thật cho Anthropic/OpenAI/OpenAI-compatible/Gemini |
 | Card AI nháp | Processor `CARD_GENERATION` (1–3 thẻ, `sourceQuote`, `SUSPECT`, khử trùng trong Week); Draft inbox ở tab Card (Accept, Sửa + Accept, Bỏ, Thử lại) | UAT trên Simulator/thiết bị; đo tỉ lệ thẻ được Accept; hiện ảnh Slide/Capture trong inbox |
-| Review Card | Chưa có | Scheduler cho Card `ACCEPTED`, sync CardReview |
+| Review Card | `GET /cards/due`, `POST /reviews/sync` (idempotent theo `deviceEventId`, lịch theo event mới nhất); client cache thẻ `ACCEPTED` + outbox (SQLite v9), tính lịch 1/3/7/14 ngày trên máy nên ôn được offline; tab Ôn tập: thẻ trước, ảnh v1 sau; nhắc ôn đếm cả thẻ | UAT offline → online trên thiết bị; ôn trên 2 máy cùng tài khoản |
 
 ## Nhật ký tiến độ
 
@@ -151,12 +153,26 @@ Kiểm chứng: client 67 test, server 80 test, typecheck sạch, redocly lint h
 
 Kiểm chứng: client 76 test, server 125 test, typecheck sạch, redocly lint hợp lệ, smoke Docker (xem Bằng chứng tự động). Từ Đợt 3, thử app trên iOS Simulator (bản Release, iPhone 16 Pro) thay vì cài iPhone; IPA signed/unsigned vẫn đóng gói vào `../studysnap-ipa/`.
 
+**Đợt 4 — Ôn Card (01/11/2026).** Commit: xem `git log` nhánh `v2-ai-test` (server reviews + OpenAPI, client ôn thẻ, docs).
+
+- Server: `ReviewsService.sync` kiểm `reviewedAt` (không quá 5 phút ở tương lai), `nextReviewAt` (sau `reviewedAt`, tối đa 366 ngày), `forgot` thì `stepAfter = 0`; bỏ qua (`skipped`) event của thẻ không thuộc user, không `ACCEPTED` hoặc Course đã lưu trữ.
+- Client gửi kèm `nextReviewAt` vì khoảng ôn có thể tuỳ chỉnh trên máy; server lưu lịch đó thay vì tự tính lại.
+- Giới hạn đã biết:
+  - Event ôn chưa sync sẽ mất khi logout. Logout chờ lượt sync đang chạy xong rồi mới xoá dữ liệu.
+  - Cache lấy tối đa 500 thẻ `ACCEPTED` (giới hạn của `GET /cards`).
+  - Mỗi phiên ở tab Ôn tập tối đa 10 mục (thẻ trước, ảnh v1 sau), đọc từ cache trên máy. `GET /cards/due` (tối đa 10) chưa dùng trong app, để dành cho widget/nhắc ôn.
+  - `details` của lỗi 422 rỗng khi lỗi nằm trong mảng lồng nhau (giới hạn cũ của `exceptionFactory`).
+- Dev mode có nút “Đưa thẻ về đến hạn” (Cài đặt nhà phát triển) để thử luồng ôn mà không phải chờ.
+
+Kiểm chứng: client 81 test, server 130 test, typecheck sạch, redocly lint hợp lệ (2 warning cũ), smoke Docker và Simulator (xem Bằng chứng tự động).
+
 ## Gate tiếp theo
 
 - UAT các lỗi K2/K3/K4/K13 trên thiết bị.
 - Chạy luồng Course → Week → upload PDF/PPTX → READY → thumbnail trên API local thật.
 - UAT Capture/Vision OCR/xác nhận trên dev build iPhone.
-- Thử key thật cho 4 provider; hoàn thiện ôn Card (Đợt 4) trước khi dùng nhãn “MVP hoàn chỉnh”.
+- Thử key thật cho 4 provider và UAT ôn Card offline → online trước khi dùng nhãn “MVP hoàn chỉnh”.
+- Đợt 5: Apple Intelligence on-device (FoundationModels), chỉ bật khi máy hỗ trợ.
 - UAT ít nhất một iPhone cũ và một iPhone mới; kiểm tra dark mode, VoiceOver và màn hình nhỏ.
 - Đo ingest 30 trang, matching top-1/top-3 và chất lượng Card theo rubric trong `trace.md`.
 
