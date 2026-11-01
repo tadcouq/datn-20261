@@ -29,9 +29,9 @@ Các trạng thái trên là trạng thái triển khai, không phải kết lu�
 | FR-05 | Marks/note | Có note v1; chưa có vùng `[0,1]` | Chưa có marks API/schema đầy đủ | Hoãn region editor; note tối thiểu đi cùng Capture/Card | Sau MVP | DEFERRED |
 | FR-06 | Slide match | Màn xác nhận: 1 gợi ý + tối đa 3 lựa chọn + “Không thuộc slide”, bắt buộc chọn; xác nhận offline qua outbox SQLite v8, gợi ý được cache (K16) | `rankSlides`/`matchConfidence`; Capture `SUGGESTED`/`PENDING`, không tự gắn; confirm idempotent, chặn slide khác tuần (`CAPTURE_SLIDE_NOT_IN_WEEK`) và khi có Card ACCEPTED; match lại capture `PENDING` khi Deck READY | Đo top-1/top-3 trên dataset thật | 5/6 | IMPLEMENTED, chờ đo |
 | FR-07 | Highlight | Không có | Không có | Ngoài lát dọc iPhone-first hiện tại | Sau MVP | DEFERRED |
-| FR-08 | Card/StudyNote | Photo vẫn là đơn vị ôn | Có model Card; chưa có generation API/worker; StudyNote hoãn | Card draft 1–3 qua `LlmPort`, sourceQuote verification, SUSPECT, khử trùng trong Week | 7 | PARTIAL |
-| FR-09 | Card moderation | Chưa có draft inbox | Chưa có Cards module/API | Accept/Edit+Accept/Reject; chỉ accepted vào schedule | 7 | MISSING |
-| FR-10 | AI providers | Không có UI | Chưa có | Một cấu hình/người: Anthropic, OpenAI, OpenAI-compatible, Gemini; key AES-GCM write-only; SSRF guard; provider hệ thống mặc định | 7 | MISSING |
+| FR-08 | Card/StudyNote | Draft inbox ở tab Card | Processor `CARD_GENERATION` qua `LlmPort`: 1–3 Card, kiểm `sourceQuote` trong slide text + OCR text (không khớp → `SUSPECT`), khử trùng trong Week, lưu prompt version + usage; StudyNote hoãn | Đo tỉ lệ Card được Accept trên dataset thật | 7 | IMPLEMENTED, chờ đo |
+| FR-09 | Card moderation | Draft inbox theo Week (`app/(tabs)/cards.tsx`): Accept, Sửa + Accept, Bỏ; trạng thái đang tạo/lỗi + Thử lại, poll 3 giây | `PATCH /cards/{id}` ACCEPT/REJECT (front ≤300, back ≤1000), chuyển trạng thái sai → `CARD_INVALID_TRANSITION`; chỉ ACCEPT đặt lịch ôn đầu tiên | UAT trên Simulator/thiết bị | 7 | IMPLEMENTED, chờ UAT |
+| FR-10 | AI providers | Màn `app/ai-provider.tsx` (Cài đặt → AI tạo thẻ): chọn 4 provider, model, key, base URL, Kiểm tra/Lưu/Xoá | `/me/ai-provider` GET/PUT/DELETE + test; key AES-256-GCM write-only (`last4`); SSRF guard (HTTPS, chặn IP nội bộ sau DNS, không redirect, timeout + giới hạn kích thước); provider hệ thống mặc định | Thử key thật cho từng provider | 7 | IMPLEMENTED, chờ thử key thật |
 | FR-11 | Provider probe | Không có | Không có | MVP: nút kiểm tra kết nối + JSON hợp lệ; capability matrix hoãn | 7 | MISSING |
 | FR-12 | Fallback | Không có | Chưa có LlmPort/provider adapter | Fallback chain giữa nhiều provider hoãn; MVP chỉ retry có giới hạn trên provider đã chọn | Sau MVP | DEFERRED |
 | FR-13 | Quota/usage | Không có | Có global rate limit và job retry; chưa có AI usage | Basic usage/limit cùng card worker; dashboard nâng cao hoãn | 7 | PARTIAL |
@@ -112,7 +112,7 @@ Rubric chấm Card (một người chấm, ghi tên và ngày):
 | Worker reliability | Không tạo trùng khi retry/restart | Integration/chaos test result |
 | Privacy | Không có ảnh gốc/key/OCR text trong log; ảnh Capture không có trên server | Inspection + automated assertions |
 
-Mã `K1`–`K13` tham chiếu bảng lỗi đã biết trong [mvp-readiness](mvp-readiness.md). Đợt 0 (31/10/2026) đã xử lý cả 13 mục trên branch `v2-fix-known-bugs`: client 59 test, server 52 test, typecheck sạch; K2/K3/K4/K13 còn chờ UAT thiết bị. K14–K16 (401 tạm dừng queue, retry Deck `FAILED`, xác nhận Capture offline) sửa ngày 01/11/2026 trên `v2-capture-ocr`: client 67 test, server 80 test; K16 chờ UAT offline.
+Mã `K1`–`K13` tham chiếu bảng lỗi đã biết trong [mvp-readiness](mvp-readiness.md). Đợt 0 (31/10/2026) đã xử lý cả 13 mục trên branch `v2-fix-known-bugs`: client 59 test, server 52 test, typecheck sạch; K2/K3/K4/K13 còn chờ UAT thiết bị. K14–K16 (401 tạm dừng queue, retry Deck `FAILED`, xác nhận Capture offline) sửa ngày 01/11/2026 trên `v2-capture-ocr`: client 67 test, server 80 test; K16 chờ UAT offline. Đợt 3 (Card AI + BYOK, 01/11/2026): client 75 test, server 125 test, smoke Docker với provider FAKE đạt.
 
 ## 7. Thứ tự cập nhật trace
 
