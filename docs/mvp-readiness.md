@@ -21,6 +21,7 @@ Course/Week/Deck/Slide và Capture/OCR/xác nhận slide (Đợt 2) đã có cod
 |---|---|
 | OCR Capture | Chỉ Apple Vision on-device. Server chỉ nhận OCR text; không server OCR fallback, không upload ảnh Capture. |
 | AI provider | Người dùng chọn Anthropic (Claude), OpenAI, OpenAI-compatible hoặc Google Gemini bằng key riêng; có provider hệ thống mặc định. Bắt buộc mã hoá key và SSRF guard. |
+| Đăng nhập provider (01/11/2026) | Claude và Gemini giữ API key: Anthropic cấm app bên thứ ba dùng OAuth/hạn mức gói Claude (02/2026); Google không có OAuth tính vào gói AI Pro/Ultra. Màn cài đặt có link “Lấy API key”. OpenAI “Sign in with ChatGPT” khả thi nhưng app có server gọi LLM phải xin client ID (`oaiapp_…`); chưa code tới khi có client ID. |
 | Xác nhận slide | Không tự gắn; luôn chọn slide hoặc `NONE`; tối đa 4 ứng viên. |
 | Hoãn post-MVP | iOS Share Extension, migration Photo v1 sang Card, OCR trang PDF scan, Highlight/StudyNote, Course Pack, Android, fallback chain provider. |
 | Quality gate | Là mục tiêu để đo và báo cáo trên dataset nhỏ, không chặn phát triển. |
@@ -145,8 +146,10 @@ Kiểm chứng: client 67 test, server 80 test, typecheck sạch, redocly lint h
 | `0d432e6` | Server: `LlmPort` + 4 adapter, `/me/ai-provider`, key AES-256-GCM, SSRF guard, processor `CARD_GENERATION`, `/cards` API, migration `card_generation_byok`, OpenAPI |
 | `97bd7c4` | `CardGeneration` kèm Week để inbox nhóm được job đang chạy/lỗi |
 | `2046081` | Màn Cài đặt AI provider, Draft inbox ở tab Card, i18n tiếng Anh |
+| `c12437c` | Login không báo nhầm lỗi lưu phiên (Keychain) thành “không kết nối máy chủ” |
+| `a380f06` | Tab Card hiện provider + model đang dùng ở chân màn hình; link “Lấy API key” cho Anthropic/OpenAI/Gemini |
 
-Kiểm chứng: client 75 test, server 125 test, typecheck sạch, redocly lint hợp lệ, smoke Docker (xem Bằng chứng tự động). Từ Đợt 3, thử app trên iOS Simulator (bản Release, iPhone 16 Pro) thay vì cài iPhone; IPA signed/unsigned vẫn đóng gói vào `../studysnap-ipa/`.
+Kiểm chứng: client 76 test, server 125 test, typecheck sạch, redocly lint hợp lệ, smoke Docker (xem Bằng chứng tự động). Từ Đợt 3, thử app trên iOS Simulator (bản Release, iPhone 16 Pro) thay vì cài iPhone; IPA signed/unsigned vẫn đóng gói vào `../studysnap-ipa/`.
 
 ## Gate tiếp theo
 
