@@ -142,37 +142,7 @@ export class DecksService {
         });
         return { deck, job };
       });
-      try {
-        await this.queue.enqueueDeckIngest({
-          processingJobId: result.job.id,
-          deckId: result.deck.id
-        });
-      } catch {
-        await this.prisma.$transaction([
-          this.prisma.deck.update({
-            where: { id: result.deck.id },
-            data: {
-              status: 'FAILED',
-              errorCode: 'QUEUE_UNAVAILABLE',
-              errorMessage: 'Không thể xếp tài liệu vào hàng đợi xử lý.'
-            }
-          }),
-          this.prisma.processingJob.update({
-            where: { id: result.job.id },
-            data: {
-              status: 'FAILED',
-              errorCode: 'QUEUE_UNAVAILABLE',
-              errorMessage: 'Không thể kết nối hàng đợi xử lý.',
-              finishedAt: new Date()
-            }
-          })
-        ]);
-        throw new DomainException(
-          HttpStatus.SERVICE_UNAVAILABLE,
-          'PROCESSING_QUEUE_UNAVAILABLE',
-          'Hàng đợi xử lý tạm thời không khả dụng.'
-        );
-      }
+      await this.enqueueOrFail(result.deck.id, result.job.id);
       return this.toResponse(result.deck, result.job.id);
     } catch (error) {
       const persisted = await this.prisma.deck.findUnique({ where: { id: deckId } }).catch(() => null);
@@ -245,6 +215,76 @@ export class DecksService {
       select: { id: true }
     });
     return { ...this.toResponse(deck, job?.id ?? null), slideCount: deck._count.slides };
+  }
+
+  /**
+   * Re-runs ingest for a FAILED deck. The (weekId, fileHash) unique key means the
+   * same file cannot be uploaded again, so this is the only way out of FAILED.
+   * The source object is kept, and the processor replaces any partial slides.
+   */
+  async retry(ownerId: string, deckId: string) {
+    const deck = await this.prisma.deck.findFirst({
+      where: { id: deckId, week: { course: { ownerId, archivedAt: null } } }
+    });
+    if (!deck) {
+      throw new DomainException(HttpStatus.NOT_FOUND, 'DECK_NOT_FOUND', 'Không tìm thấy tài liệu.');
+    }
+    const notRetryable = () => new DomainException(
+      HttpStatus.CONFLICT,
+      'DECK_NOT_RETRYABLE',
+      'Chỉ có thể xử lý lại tài liệu đang ở trạng thái lỗi.'
+    );
+    if (deck.status !== 'FAILED') throw notRetryable();
+
+    const result = await this.prisma.$transaction(async (database) => {
+      // Conditional update: two concurrent retries create only one job.
+      const reset = await database.deck.updateMany({
+        where: { id: deck.id, status: 'FAILED' },
+        data: { status: 'UPLOADED', errorCode: null, errorMessage: null }
+      });
+      if (reset.count !== 1) throw notRetryable();
+      const job = await database.processingJob.create({
+        data: { ownerId, kind: 'DECK_INGEST', refId: deck.id, idempotencyKey: randomUUID() }
+      });
+      const updated = await database.deck.findUniqueOrThrow({
+        where: { id: deck.id },
+        include: { _count: { select: { slides: true } } }
+      });
+      return { deck: updated, job };
+    });
+    await this.enqueueOrFail(deck.id, result.job.id);
+    return { ...this.toResponse(result.deck, result.job.id), slideCount: result.deck._count.slides };
+  }
+
+  private async enqueueOrFail(deckId: string, processingJobId: string): Promise<void> {
+    try {
+      await this.queue.enqueueDeckIngest({ processingJobId, deckId });
+    } catch {
+      await this.prisma.$transaction([
+        this.prisma.deck.update({
+          where: { id: deckId },
+          data: {
+            status: 'FAILED',
+            errorCode: 'QUEUE_UNAVAILABLE',
+            errorMessage: 'Không thể xếp tài liệu vào hàng đợi xử lý.'
+          }
+        }),
+        this.prisma.processingJob.update({
+          where: { id: processingJobId },
+          data: {
+            status: 'FAILED',
+            errorCode: 'QUEUE_UNAVAILABLE',
+            errorMessage: 'Không thể kết nối hàng đợi xử lý.',
+            finishedAt: new Date()
+          }
+        })
+      ]);
+      throw new DomainException(
+        HttpStatus.SERVICE_UNAVAILABLE,
+        'PROCESSING_QUEUE_UNAVAILABLE',
+        'Hàng đợi xử lý tạm thời không khả dụng.'
+      );
+    }
   }
 
   private async replayIdempotentRequest(

@@ -2,6 +2,8 @@ import {
   Controller,
   Get,
   Headers,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
@@ -48,5 +50,14 @@ export class DecksController {
     @Param('deckId', new ParseUUIDPipe()) deckId: string
   ) {
     return this.decks.get(user.id, deckId);
+  }
+
+  @Post('decks/:deckId/retry')
+  @HttpCode(HttpStatus.ACCEPTED)
+  retry(
+    @CurrentUser() user: Express.Request['user'],
+    @Param('deckId', new ParseUUIDPipe()) deckId: string
+  ) {
+    return this.decks.retry(user.id, deckId);
   }
 }

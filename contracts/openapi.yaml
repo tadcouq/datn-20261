@@ -948,6 +948,56 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /decks/{deckId}/retry:
+    post:
+      tags: [Decks]
+      operationId: retryDeck
+      summary: Xử lý lại tài liệu đang ở trạng thái FAILED
+      description: >
+        Vì ràng buộc duy nhất (weekId, fileHash), cùng một file không thể upload lại;
+        endpoint này đưa Deck về UPLOADED, tạo ProcessingJob DECK_INGEST mới và xếp hàng.
+        File gốc trên kho được giữ nguyên; slide dở dang của lần trước bị thay thế.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/DeckId"
+      responses:
+        "202":
+          description: Đã xếp tài liệu vào hàng đợi xử lý lại
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/DeckDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Không tìm thấy tài liệu thuộc môn học chưa lưu trữ của người dùng
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: "`DECK_NOT_RETRYABLE`: tài liệu không ở trạng thái FAILED (hoặc đã được xử lý lại đồng thời)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          description: "`PROCESSING_QUEUE_UNAVAILABLE`: hàng đợi không khả dụng, tài liệu trở lại FAILED"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
   /weeks/{weekId}/slides:
     get:
       tags: [Slides]

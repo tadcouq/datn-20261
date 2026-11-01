@@ -496,3 +496,95 @@ describe('DecksService.list', () => {
     ]);
   });
 });
+
+describe('DecksService.retry', () => {
+  const newJobId = '9d7f1f0e-5a4b-4c3d-8e2f-1a2b3c4d5e6f';
+
+  function retryPrisma(state: { status: string; resetCount?: number }) {
+    const calls: string[] = [];
+    const prisma: any = {
+      calls,
+      deck: {
+        findFirst: async ({ where }: any) => {
+          assert.equal(where.week.course.ownerId, ownerId);
+          return { ...deck(), status: state.status, errorCode: 'X', errorMessage: 'x' };
+        },
+        updateMany: async ({ where, data }: any) => {
+          calls.push(`reset:${where.status}->${data.status}`);
+          return { count: state.resetCount ?? 1 };
+        },
+        findUniqueOrThrow: async () => ({ ...deck(), status: 'UPLOADED', _count: { slides: 0 } }),
+        update: async ({ data }: any) => { calls.push(`deck:${data.status}`); }
+      },
+      processingJob: {
+        create: async ({ data }: any) => {
+          calls.push(`job:${data.kind}:${data.refId}`);
+          assert.notEqual(data.idempotencyKey, key);
+          return { ...job(), id: newJobId, status: 'QUEUED' };
+        },
+        update: async ({ data }: any) => { calls.push(`processingJob:${data.status}`); }
+      },
+      $transaction: async (work: any) => (typeof work === 'function' ? work(prisma) : Promise.all(work))
+    };
+    return prisma;
+  }
+
+  function retryService(prisma: any, enqueue: (data: any) => Promise<void>) {
+    return new DecksService(
+      prisma,
+      {} as any,
+      {} as any,
+      { enqueueDeckIngest: enqueue } as any,
+      { get: () => 50 * 1024 * 1024 } as any
+    );
+  }
+
+  it('resets a FAILED deck, creates a fresh ingest job and enqueues it', async () => {
+    const prisma = retryPrisma({ status: 'FAILED' });
+    const enqueued: any[] = [];
+    const result = await retryService(prisma, async (data) => { enqueued.push(data); })
+      .retry(ownerId, existingDeckId);
+
+    assert.deepEqual(prisma.calls, ['reset:FAILED->UPLOADED', `job:DECK_INGEST:${existingDeckId}`]);
+    assert.deepEqual(enqueued, [{ processingJobId: newJobId, deckId: existingDeckId }]);
+    assert.equal(result.status, 'UPLOADED');
+    assert.equal(result.jobId, newJobId);
+    assert.equal(result.error, null);
+  });
+
+  it('refuses decks that are not FAILED', async () => {
+    for (const status of ['UPLOADED', 'PROCESSING', 'READY']) {
+      await assert.rejects(
+        retryService(retryPrisma({ status }), async () => undefined).retry(ownerId, existingDeckId),
+        (error: unknown) => error instanceof DomainException && error.getStatus() === 409
+      );
+    }
+  });
+
+  it('creates only one job when a concurrent retry already reset the deck', async () => {
+    const prisma = retryPrisma({ status: 'FAILED', resetCount: 0 });
+    await assert.rejects(
+      retryService(prisma, async () => undefined).retry(ownerId, existingDeckId),
+      (error: unknown) => error instanceof DomainException && error.getStatus() === 409
+    );
+    assert.deepEqual(prisma.calls, ['reset:FAILED->UPLOADED']);
+  });
+
+  it('puts the deck back to FAILED when the queue is unavailable', async () => {
+    const prisma = retryPrisma({ status: 'FAILED' });
+    await assert.rejects(
+      retryService(prisma, async () => { throw new Error('redis down'); }).retry(ownerId, existingDeckId),
+      (error: unknown) => error instanceof DomainException && error.getStatus() === 503
+    );
+    assert.deepEqual(prisma.calls.slice(-2), ['deck:FAILED', 'processingJob:FAILED']);
+  });
+
+  it('returns 404 for a deck the user does not own', async () => {
+    const prisma = retryPrisma({ status: 'FAILED' });
+    prisma.deck.findFirst = async () => null;
+    await assert.rejects(
+      retryService(prisma, async () => undefined).retry(ownerId, existingDeckId),
+      (error: unknown) => error instanceof DomainException && error.getStatus() === 404
+    );
+  });
+});
