@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { getAiProvider, type AiProviderConfig } from '@/api/ai-provider';
 import { generateCards, listCardGenerations, listCards, updateCard, type CardGeneration, type StudyCard } from '@/api/cards';
 import { ApiError } from '@/api/http';
 import { DataState } from '@/components/DataState';
-import { Button, Card, EmptyState, StatusBadge } from '@/components/ui';
+import { Button, Card, EmptyState, Icon, StatusBadge } from '@/components/ui';
 import { useLocalResource } from '@/components/useLocalResource';
-import { aiErrorMessage, isProviderSetupError } from '@/domain/ai-provider';
+import { aiErrorMessage, describeActiveProvider, isProviderSetupError } from '@/domain/ai-provider';
 import { CARD_BACK_MAX, CARD_FRONT_MAX, cardEdits, groupInboxByWeek, isGenerationActive, shouldPoll } from '@/domain/card-inbox';
 import { t } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
@@ -14,7 +15,7 @@ import { Alert } from '@/platform/alert';
 import { useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 
-interface Inbox { cards: StudyCard[]; generations: CardGeneration[] }
+interface Inbox { cards: StudyCard[]; generations: CardGeneration[]; provider: AiProviderConfig | null }
 
 const POLL_MS = 3000;
 
@@ -25,8 +26,11 @@ export default function CardsScreen() {
   const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const read = useCallback(async (): Promise<Inbox> => {
-    const [cards, generations] = await Promise.all([listCards({ state: 'DRAFT' }), listCardGenerations()]);
-    return { cards, generations };
+    // The provider line is informational; failing to load it must not hide the drafts.
+    const [cards, generations, provider] = await Promise.all([
+      listCards({ state: 'DRAFT' }), listCardGenerations(), getAiProvider().catch(() => null)
+    ]);
+    return { cards, generations, provider };
   }, []);
   const { data, setData, loading, error, reload } = useLocalResource<Inbox | null>(read, null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -49,13 +53,35 @@ export default function CardsScreen() {
   const sections = groupInboxByWeek(inbox.cards, inbox.generations)
     .map((section) => ({ ...section, data: section.cards }));
 
+  const active = describeActiveProvider(inbox.provider);
+  const footer = <Pressable
+    accessibilityRole="button"
+    accessibilityHint={t('Mở cài đặt AI provider')}
+    onPress={() => router.push('/ai-provider')}
+    style={styles.footer}
+  >
+    <Icon name="sparkles" size={16} color={active ? colors.primary : colors.danger} />
+    <Text numberOfLines={1} style={[styles.footerText, !active && { color: colors.danger }]}>
+      {active
+        ? t('Tạo thẻ bằng {name} · {model} ({source})', {
+          name: t(active.name), model: active.model,
+          source: active.source === 'USER' ? t('key của bạn') : t('mặc định của máy chủ')
+        })
+        : t('Chưa có AI provider — chạm để cài đặt')}
+    </Text>
+    <Icon name="chevron.right" size={14} color={colors.muted} />
+  </Pressable>;
+
   if (!sections.length) {
-    return <EmptyState
+    return <View style={styles.screen}>
+      <View style={styles.flex}><EmptyState
       icon="rectangle.stack"
       title={t('Chưa có thẻ nháp nào')}
       message={t('Sau khi bạn xác nhận ảnh chụp thuộc slide nào, AI sẽ tạo thẻ nháp ở đây để bạn duyệt, sửa hoặc bỏ.')}
       action={{ label: t('Mở Môn học'), icon: 'books.vertical', onPress: () => router.push('/(tabs)/courses') }}
-    />;
+    /></View>
+      {footer}
+    </View>;
   }
 
   function showError(cause: unknown): void {
@@ -163,8 +189,8 @@ export default function CardsScreen() {
     </Card>;
   }
 
-  return <SectionList
-    style={styles.screen}
+  return <View style={styles.screen}><SectionList
+    style={styles.flex}
     contentContainerStyle={styles.content}
     sections={sections}
     keyExtractor={(card) => card.id}
@@ -178,7 +204,7 @@ export default function CardsScreen() {
       {section.generations.map(renderGeneration)}
     </View>}
     renderItem={({ item }) => renderCard(item)}
-  />;
+  />{footer}</View>;
 }
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
@@ -196,5 +222,10 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   input: { minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, color: colors.text, fontSize: 16 },
   inputTall: { minHeight: 96, textAlignVertical: 'top' },
   actions: { flexDirection: 'row', gap: 8 },
-  flex: { flex: 1 }
+  flex: { flex: 1 },
+  footer: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 16, paddingVertical: 10,
+    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.surface
+  },
+  footerText: { flex: 1, color: colors.muted, fontSize: 13, fontWeight: '600' }
 });

@@ -445,5 +445,11 @@
   "Máy chủ chưa xếp hàng được yêu cầu. Thử lại.": "The server could not queue the request. Try again.",
   "Tác vụ tạo thẻ bị gián đoạn. Thử lại.": "Card creation was interrupted. Try again.",
   "Không tạo được thẻ. Thử lại sau.": "Could not create cards. Try again later.",
-  "Không lưu được phiên đăng nhập trên máy: {reason}": "Could not save the sign-in session on this device: {reason}"
+  "Không lưu được phiên đăng nhập trên máy: {reason}": "Could not save the sign-in session on this device: {reason}",
+  "Lấy API key ↗": "Get an API key ↗",
+  "Mở cài đặt AI provider": "Opens the AI provider settings",
+  "Tạo thẻ bằng {name} · {model} ({source})": "Cards by {name} · {model} ({source})",
+  "key của bạn": "your key",
+  "mặc định của máy chủ": "server default",
+  "Chưa có AI provider — chạm để cài đặt": "No AI provider — tap to set one up"
 }
