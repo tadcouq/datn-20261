@@ -33,6 +33,11 @@ function RootContent() {
   useEffect(() => {
     const unsubscribeAuth = subscribeAuthState((authenticated) => {
       setState(authenticated ? 'authenticated' : 'unauthenticated');
+      if (authenticated) {
+        // Sign-in made paused (401) jobs due again; flush them without waiting for a screen poll.
+        void processDeckUploadQueue().catch(() => undefined);
+        void processCaptureQueue().catch(() => undefined);
+      }
     });
     const appStateSubscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') {

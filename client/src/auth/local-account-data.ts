@@ -5,6 +5,7 @@ import { removeAllDeckUploads } from '../platform/deck-upload-storage';
 import { removeAllSlideCaptures } from '../platform/slide-capture-storage';
 import { waitForCaptureQueueIdle } from '../queue/capture-queue';
 import { waitForDeckUploadQueueIdle } from '../queue/deck-upload-queue';
+import { resumeFailedQueueJobs } from '../queue/deck-upload-policy';
 
 const SESSION_OWNER_KEY = 'sessionOwnerUserId';
 
@@ -24,4 +25,6 @@ export async function claimLocalDataFor(userId: string): Promise<void> {
     await clearLocalAccountData();
   }
   await setSetting(SESSION_OWNER_KEY, userId);
+  // Same account signing back in: work that hit 401 while signed out runs now.
+  await resumeFailedQueueJobs(await getDatabase());
 }
