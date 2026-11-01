@@ -4,6 +4,7 @@ import { AiConfigService, type ResolvedLlm } from '../ai/ai-config.service';
 import { buildCardRequest, finalizeCards, hasSourceText, parseCardReply, PROMPT_VERSION } from '../ai/card-prompt';
 import { LlmError } from '../ai/llm.types';
 import { UnsafeUrlError } from '../ai/url-guard';
+import { existingFronts, writeDrafts } from '../cards/draft-writer';
 import { PrismaService } from '../prisma/prisma.service';
 import type { CardGenerationJobData } from './queue.constants';
 
@@ -55,55 +56,23 @@ export class CardGenerationProcessor {
       const result = await this.ai.create(resolved.config).complete(buildCardRequest(source));
       const parsed = parseCardReply(result.text);
 
-      // Only cards from other captures (or already accepted ones) count as duplicates; this capture's drafts are replaced.
-      const others = await this.prisma.card.findMany({
-        where: { ownerId: capture.ownerId, weekId: capture.weekId, state: { in: ['DRAFT', 'ACCEPTED'] } },
-        select: { front: true, captureId: true, state: true }
-      });
-      const existingFronts = others
-        .filter((card) => card.captureId !== capture.id || card.state === 'ACCEPTED')
-        .map((card) => card.front);
-      const cards = finalizeCards(parsed, source, existingFronts);
-      const generator = `${resolved.config.provider}:${resolved.config.model}`.slice(0, 140);
-
-      await this.prisma.$transaction(async (database) => {
-        const claimed = await database.processingJob.updateMany({
-          where: { id: processingJob.id, status: 'RUNNING' },
-          data: {
-            status: 'SUCCEEDED',
-            finishedAt: new Date(),
-            errorCode: null,
-            errorMessage: null,
-            usage: {
-              source: resolved.source,
-              provider: resolved.config.provider,
-              model: resolved.config.model,
-              promptVersion: PROMPT_VERSION,
-              inputTokens: result.usage.inputTokens,
-              outputTokens: result.usage.outputTokens,
-              cards: cards.length
-            }
-          }
-        });
-        // A newer confirm/regenerate cancelled this job meanwhile: its result is stale.
-        if (claimed.count === 0) return;
-        await database.card.deleteMany({ where: { captureId: capture.id, state: 'DRAFT' } });
-        if (cards.length === 0) return;
-        await database.card.createMany({
-          data: cards.map((card) => ({
-            ownerId: capture.ownerId,
-            weekId: capture.weekId,
-            captureId: capture.id,
-            slideId: capture.slideId,
-            front: card.front,
-            back: card.back,
-            sourceQuote: card.sourceQuote,
-            flag: card.flag,
-            state: 'DRAFT' as const,
-            promptVersion: PROMPT_VERSION,
-            generator
-          }))
-        });
+      const cards = finalizeCards(parsed, source, await existingFronts(this.prisma, capture));
+      await writeDrafts(this.prisma, {
+        jobId: processingJob.id,
+        claim: { status: 'RUNNING' },
+        capture,
+        cards,
+        promptVersion: PROMPT_VERSION,
+        generator: `${resolved.config.provider}:${resolved.config.model}`,
+        usage: {
+          source: resolved.source,
+          provider: resolved.config.provider,
+          model: resolved.config.model,
+          promptVersion: PROMPT_VERSION,
+          inputTokens: result.usage.inputTokens,
+          outputTokens: result.usage.outputTokens,
+          cards: cards.length
+        }
       });
     } catch (error) {
       const { code, message, deterministic } = this.classify(error);
@@ -131,6 +100,8 @@ export class CardGenerationProcessor {
     const candidates = await this.prisma.processingJob.findMany({
       where: {
         kind: 'CARD_GENERATION',
+        // On-device jobs live on the iPhone, never in BullMQ.
+        runsOnDevice: false,
         status: { in: ['QUEUED', 'RUNNING'] },
         createdAt: { lt: new Date(Date.now() - ORPHAN_GRACE_MS) }
       },

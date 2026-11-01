@@ -2,15 +2,19 @@ import { IsIn, IsOptional, IsString, MaxLength, MinLength, ValidateIf } from 'cl
 
 export const AI_PROVIDERS = ['ANTHROPIC', 'OPENAI', 'OPENAI_COMPATIBLE', 'GEMINI'] as const;
 export type AiProviderName = typeof AI_PROVIDERS[number];
+/** Providers a user can store; APPLE_ON_DEVICE needs no key or model and cannot be tested from the server. */
+export const STORABLE_PROVIDERS = [...AI_PROVIDERS, 'APPLE_ON_DEVICE'] as const;
+export type StorableProviderName = typeof STORABLE_PROVIDERS[number];
 
 export class SaveAiProviderDto {
-  @IsIn(AI_PROVIDERS)
-  provider!: AiProviderName;
+  @IsIn(STORABLE_PROVIDERS)
+  provider!: StorableProviderName;
 
+  @ValidateIf((dto: SaveAiProviderDto) => dto.provider !== 'APPLE_ON_DEVICE')
   @IsString()
   @MinLength(1)
   @MaxLength(100)
-  model!: string;
+  model?: string;
 
   // Write-only. Omitted means "keep the stored key" (same provider only).
   @IsOptional()

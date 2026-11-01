@@ -1341,7 +1341,9 @@ paths:
         ProcessingJob CARD_GENERATION dùng provider của người dùng hoặc provider hệ thống. Chỉ
         OCR text và slide text được gửi tới provider (không gửi ghi chú, không gửi ảnh). Đang có
         job QUEUED/RUNNING thì trả 409 nên không cần Idempotency-Key. Nếu không xếp hàng được,
-        job trả về có status FAILED và errorCode CARD_ENQUEUE_FAILED.
+        job trả về có status FAILED và errorCode CARD_ENQUEUE_FAILED. Với APPLE_ON_DEVICE, job có
+        runsOnDevice=true, không vào hàng đợi; iPhone sinh Card rồi gọi
+        POST /captures/{captureId}/cards/drafts.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -1379,6 +1381,85 @@ paths:
                 $ref: "#/components/schemas/ErrorEnvelope"
         "429":
           $ref: "#/components/responses/RateLimited"
+
+  /captures/{captureId}/card-source:
+    get:
+      tags: [Cards]
+      operationId: getCaptureCardSource
+      summary: Nguồn để iPhone tự sinh Card bằng Apple Intelligence
+      description: >-
+        Dùng khi người dùng chọn APPLE_ON_DEVICE: job CARD_GENERATION có runsOnDevice=true và không
+        vào hàng đợi máy chủ. Trả slide text, OCR text, các mặt trước đã có trong Week (để model
+        tránh lặp) và job đang mở (jobId null nếu không còn job nào chờ).
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+      responses:
+        "200":
+          description: Nguồn sinh Card
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/CardSource"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/CaptureNotFound"
+
+  /captures/{captureId}/cards/drafts:
+    post:
+      tags: [Cards]
+      operationId: submitDeviceCardDrafts
+      summary: Gửi Card nháp do Apple Intelligence trên iPhone sinh ra
+      description: >-
+        Gửi cards (có thể rỗng) hoặc errorCode cho job runsOnDevice đang QUEUED/RUNNING. Máy chủ
+        vẫn kiểm sourceQuote có trong nguồn (không có thì flag SUSPECT), bỏ mặt trước trùng trong
+        Week, giữ tối đa 3 Card và thay Card DRAFT cũ của Capture. generator là
+        APPLE_ON_DEVICE:apple-on-device, promptVersion là cards-v1-device.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitDeviceDraftsRequest"
+      responses:
+        "200":
+          description: Kết quả đã được ghi nhận
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/DeviceDraftsResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/CaptureNotFound"
+        "409":
+          description: >-
+            CARD_GENERATION_STALE — job không tồn tại, không chạy trên máy, đã xong hoặc đã bị huỷ
+            bởi lần xác nhận/sinh lại mới hơn. Client tải lại danh sách và bỏ kết quả.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
 
   /cards:
     get:
@@ -2335,7 +2416,7 @@ components:
               type: [string, "null"]
     CardGeneration:
       type: object
-      required: [jobId, captureId, weekId, takenAt, status, attempts, errorCode, errorMessage, createdAt, week]
+      required: [jobId, captureId, weekId, takenAt, status, attempts, errorCode, errorMessage, runsOnDevice, createdAt, week]
       properties:
         jobId:
           type: string
@@ -2359,15 +2440,98 @@ components:
           type: [string, "null"]
           description: >-
             Ví dụ AI_PROVIDER_NOT_CONFIGURED, AI_PROVIDER_AUTH_FAILED, AI_PROVIDER_RATE_LIMITED,
-            AI_OUTPUT_INVALID, AI_KEY_UNREADABLE, CARD_SOURCE_EMPTY, CARD_ENQUEUE_FAILED.
+            AI_OUTPUT_INVALID, AI_KEY_UNREADABLE, CARD_SOURCE_EMPTY, CARD_ENQUEUE_FAILED, hoặc mã
+            do iPhone báo (APPLE_AI_*).
         errorMessage:
           type: [string, "null"]
           description: Thông báo tiếng Việt, không bao giờ chứa API key.
+        runsOnDevice:
+          type: boolean
+          description: true khi iPhone tự sinh Card bằng Apple Intelligence (không vào hàng đợi máy chủ).
         createdAt:
           type: string
           format: date-time
         week:
           $ref: "#/components/schemas/CardWeek"
+    CardSource:
+      type: object
+      required: [captureId, jobId, slideText, ocrText, existingFronts, maxCards, promptVersion]
+      properties:
+        captureId:
+          type: string
+          format: uuid
+        jobId:
+          type: [string, "null"]
+          format: uuid
+          description: Job runsOnDevice đang QUEUED/RUNNING mới nhất của Capture.
+        slideText:
+          type: string
+        ocrText:
+          type: string
+        existingFronts:
+          type: array
+          items:
+            type: string
+          description: Mặt trước của Card DRAFT ở Capture khác và Card ACCEPTED trong cùng Week.
+        maxCards:
+          type: integer
+          const: 3
+        promptVersion:
+          type: string
+          const: cards-v1-device
+    DeviceCard:
+      type: object
+      additionalProperties: false
+      required: [front, back, sourceQuote]
+      properties:
+        front:
+          type: string
+          minLength: 1
+          maxLength: 300
+        back:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        sourceQuote:
+          type: string
+          maxLength: 500
+    SubmitDeviceDraftsRequest:
+      type: object
+      additionalProperties: false
+      required: [jobId]
+      description: Có cards (thành công, có thể rỗng) hoặc errorCode (thất bại).
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        cards:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/DeviceCard"
+        errorCode:
+          type: string
+          enum:
+            - APPLE_AI_UNAVAILABLE
+            - APPLE_AI_UNSUPPORTED_LANGUAGE
+            - APPLE_AI_CONTEXT_EXCEEDED
+            - APPLE_AI_GUARDRAIL
+            - APPLE_AI_FAILED
+        message:
+          type: string
+          maxLength: 500
+    DeviceDraftsResult:
+      type: object
+      required: [status, cards]
+      properties:
+        status:
+          type: string
+          enum: [SUCCEEDED, FAILED]
+        cards:
+          type: array
+          description: Card DRAFT hiện có của Capture sau khi ghi.
+          items:
+            $ref: "#/components/schemas/Card"
     UpdateCardRequest:
       type: object
       additionalProperties: false
@@ -2468,17 +2632,25 @@ components:
     AiProviderType:
       type: string
       enum: [ANTHROPIC, OPENAI, OPENAI_COMPATIBLE, GEMINI]
+    StoredAiProviderType:
+      type: string
+      enum: [ANTHROPIC, OPENAI, OPENAI_COMPATIBLE, GEMINI, APPLE_ON_DEVICE]
+      description: >-
+        APPLE_ON_DEVICE là Apple Intelligence trên iPhone (FoundationModels, iOS 26+): không có key,
+        model cố định apple-on-device, máy chủ không kiểm tra được (POST /me/ai-provider/test trả
+        409 AI_PROVIDER_ON_DEVICE). Client chỉ cho chọn khi máy hỗ trợ.
     PutAiProviderRequest:
       type: object
       additionalProperties: false
-      required: [provider, model]
+      required: [provider]
       properties:
         provider:
-          $ref: "#/components/schemas/AiProviderType"
+          $ref: "#/components/schemas/StoredAiProviderType"
         model:
           type: string
           minLength: 1
           maxLength: 100
+          description: Bắt buộc trừ APPLE_ON_DEVICE.
         baseUrl:
           type: [string, "null"]
           format: uri
@@ -2519,7 +2691,7 @@ components:
           enum: [USER, SYSTEM, NONE]
         provider:
           oneOf:
-            - $ref: "#/components/schemas/AiProviderType"
+            - $ref: "#/components/schemas/StoredAiProviderType"
             - type: string
               const: FAKE
               description: Provider giả của môi trường dev/test.
@@ -2533,7 +2705,7 @@ components:
           type: [string, "null"]
           minLength: 4
           maxLength: 4
-          description: Chỉ có khi source USER.
+          description: Chỉ có khi source USER và provider dùng key (null với APPLE_ON_DEVICE).
         updatedAt:
           type: [string, "null"]
           format: date-time

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AccessTokenGuard } from '../auth/access-token.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
-import { ListCardsQueryDto, UpdateCardDto } from './cards.dto';
+import { ListCardsQueryDto, SubmitDeviceDraftsDto, UpdateCardDto } from './cards.dto';
 import { CardsService } from './cards.service';
 import { DueCardsQueryDto, SyncReviewsDto } from './reviews.dto';
 import { ReviewsService } from './reviews.service';
@@ -51,5 +51,23 @@ export class CardsController {
     @Param('captureId', new ParseUUIDPipe()) captureId: string
   ) {
     return this.cards.generate(user.id, captureId);
+  }
+
+  @Get('captures/:captureId/card-source')
+  cardSource(
+    @CurrentUser() user: Express.Request['user'],
+    @Param('captureId', new ParseUUIDPipe()) captureId: string
+  ) {
+    return this.cards.cardSource(user.id, captureId);
+  }
+
+  @Post('captures/:captureId/cards/drafts')
+  @HttpCode(HttpStatus.OK)
+  submitDeviceDrafts(
+    @CurrentUser() user: Express.Request['user'],
+    @Param('captureId', new ParseUUIDPipe()) captureId: string,
+    @Body() input: SubmitDeviceDraftsDto
+  ) {
+    return this.cards.submitDeviceDrafts(user.id, captureId, input);
   }
 }
