@@ -297,11 +297,11 @@ Người dùng luôn kiểm soát Card trước khi học; Card không có ngu�
 
 ## 11. Bước 8 — Ôn tập Card
 
-- [ ] Chuyển review queue sang Card `ACCEPTED`.
-- [ ] Tái sử dụng scheduler 1/3/7/14, confidence, chờ 3 giây và queue tối đa 10.
-- [ ] Card cache cho phép mở phiên ôn offline dưới 1 giây.
-- [ ] CardReview là event append-only, có device event ID.
-- [ ] Photo v1 và lịch sử ôn giữ nguyên, chạy song song; không xoá bảng/luồng v1.
+- [x] Chuyển review queue sang Card `ACCEPTED` (thẻ trước, ảnh v1 sau).
+- [x] Tái sử dụng scheduler 1/3/7/14, confidence, chờ 3 giây và queue tối đa 10.
+- [x] Card cache (`card_cache`, SQLite v9) cho phép mở phiên ôn offline; thời gian mở phiên < 1 giây chưa đo trên thiết bị.
+- [x] CardReview là event append-only, có device event ID (`POST /reviews/sync` idempotent; outbox `card_review_outbox`).
+- [x] Photo v1 và lịch sử ôn giữ nguyên, chạy song song; không xoá bảng/luồng v1.
 - Migration Photo v1 thành Card `PHOTO`: hoãn post-MVP.
 
 ### Hoàn thành khi

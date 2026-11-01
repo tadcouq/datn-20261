@@ -35,9 +35,9 @@ Các trạng thái trên là trạng thái triển khai, không phải kết lu�
 | FR-11 | Provider probe | Không có | Không có | MVP: nút kiểm tra kết nối + JSON hợp lệ; capability matrix hoãn | 7 | MISSING |
 | FR-12 | Fallback | Không có | Chưa có LlmPort/provider adapter | Fallback chain giữa nhiều provider hoãn; MVP chỉ retry có giới hạn trên provider đã chọn | Sau MVP | DEFERRED |
 | FR-13 | Quota/usage | Không có | Có global rate limit và job retry; chưa có AI usage | Basic usage/limit cùng card worker; dashboard nâng cao hoãn | 7 | PARTIAL |
-| FR-14 | Card scheduling | Scheduler Photo 1/3/7/14 có thể tái dùng | Có model CardReview append-only; chưa có sync API | Card cache, deviceEventId sync và accepted-card schedule | 8 | PARTIAL |
-| FR-15 | Flip review | Confidence/3 giây/grade/queue 10 trên Photo | Chưa có due/review sync API | Đổi nguồn sang accepted Card và hỗ trợ offline | 8 | PARTIAL |
-| FR-16 | Local reminder | Scheduling cục bộ đã có trên Photo | Không cần server lõi | Đổi nguồn Photo→Card và device regression UAT | 8 | PARTIAL |
+| FR-14 | Card scheduling | `card_cache` + `card_review_outbox` (SQLite v9); `reviewCard` tính lịch 1/3/7/14 trên máy; `syncCardReviews` (single-flight) đẩy outbox theo batch 100 rồi làm mới cache, giữ lịch local của thẻ còn event chưa sync | `GET /cards/due`, `POST /reviews/sync`: append-only, idempotent theo `deviceEventId`, lịch theo event mới nhất, bỏ qua thẻ không thuộc user/không `ACCEPTED` | UAT offline → online, 2 thiết bị | 8 | IMPLEMENTED, chờ UAT |
+| FR-15 | Flip review | Tab Ôn tập: thẻ `ACCEPTED` trước, ảnh v1 sau, tối đa 10 mục; confidence/3 giây/lật thẻ/3 mức; ôn được offline | Như FR-14 | UAT trên thiết bị | 8 | IMPLEMENTED, chờ UAT |
+| FR-16 | Local reminder | `refreshReviewReminder` lấy hạn sớm nhất của ảnh và thẻ; sync khi mở app/đăng nhập rồi đặt lại nhắc | Không cần server lõi | Device regression UAT | 8 | IMPLEMENTED, chờ UAT |
 | FR-17 | Heatmap v2 | Có heatmap v1 + labels | Chưa có aggregate CardReview | Chuyển nguồn sang CardReview; chốt quy tắc màu sau MVP nếu cần | 8 | PARTIAL |
 | FR-18 | Publish Course Pack | Chia sẻ ảnh v1 | `Share` photo-first | Social/Course Pack nằm ngoài MVP | Sau MVP | DEFERRED |
 | FR-19 | Import Course Pack | Không có | Không có | Social/Course Pack nằm ngoài MVP | Sau MVP | DEFERRED |
@@ -52,12 +52,12 @@ Các trạng thái trên là trạng thái triển khai, không phải kết lu�
 | Expo + SQLite + private files | `client/package.json`, `client/src/db/database.ts`, `client/src/db/migrations.ts` | Course/Week/Deck cache, upload queue và outbox Capture (v7) đã có; thiếu Card | PARTIAL |
 | Navigation/auth | `client/app/_layout.tsx`, `client/app/login.tsx`, `client/app/auth-settings.tsx`, `client/app/(tabs)/courses.tsx`, `client/app/courses/[courseId].tsx`, `client/app/captures/*` | Auth gate, đăng nhập/đăng ký, Cài đặt trước đăng nhập (đổi URL API), Course/Week/Deck và Capture/xác nhận có; thiếu Card routes | PARTIAL |
 | Review domain | `client/src/domain/review.ts` | Card-based scheduler và sync | REUSE |
-| NestJS modules | `server/src/app.module.ts` | Có Course/Deck/Job/Slide/Capture; thiếu Card/Review | PARTIAL |
+| NestJS modules | `server/src/app.module.ts` | Có Course/Deck/Job/Slide/Capture/AI provider/Card/Review | IMPLEMENTED |
 | Prisma | `server/prisma/schema.prisma` | Có Course/Week/Deck/Slide/Capture/Card/CardReview/ProcessingJob; entity sau-MVP chưa có | PARTIAL |
 | Redis | `docker-compose.yml`, `server/src/jobs/processing-queue.service.ts` | BullMQ ingest chạy; thiếu observability và các job Capture/Card | PARTIAL |
 | MinIO | compose, StorageService và DeckIngestProcessor | Deck/page/thumb đã kiểm chứng; xoá theo prefix người dùng khi xoá tài khoản (K12) | PARTIAL |
 | Production deploy | `deploy/docker-compose.production.yml`, `server/Dockerfile`, `scripts/setup-server.sh`, `docs/deployment.md` | API + deck-worker/LibreOffice/Poppler có (build fail nếu thiếu tool); readiness kiểm PostgreSQL/Redis/MinIO và `depends_on: redis` (K11); script setup local/production/native; trang `/status` + worker heartbeat; chưa chạy thử trên VPS thật; thiếu processor Card | PARTIAL |
-| OpenAPI | `contracts/openapi.yaml` | v0.2.0: Course/Deck/Slide/Job/Capture đã có implementation; Card/Review/AI provider đã mô tả, chưa có implementation | PARTIAL |
+| OpenAPI | `contracts/openapi.yaml` | v0.2.0: Course/Deck/Slide/Job/Capture/Card/Review/AI provider đều đã có implementation | IMPLEMENTED |
 | Backup/restore | `deploy/backup.sh`, `deploy/restore.sh` | Deck/Slide objects, queue policy, restore drill | PARTIAL |
 
 ## 4. Truy vết NFR
@@ -112,7 +112,7 @@ Rubric chấm Card (một người chấm, ghi tên và ngày):
 | Worker reliability | Không tạo trùng khi retry/restart | Integration/chaos test result |
 | Privacy | Không có ảnh gốc/key/OCR text trong log; ảnh Capture không có trên server | Inspection + automated assertions |
 
-Mã `K1`–`K13` tham chiếu bảng lỗi đã biết trong [mvp-readiness](mvp-readiness.md). Đợt 0 (31/10/2026) đã xử lý cả 13 mục trên branch `v2-fix-known-bugs`: client 59 test, server 52 test, typecheck sạch; K2/K3/K4/K13 còn chờ UAT thiết bị. K14–K16 (401 tạm dừng queue, retry Deck `FAILED`, xác nhận Capture offline) sửa ngày 01/11/2026 trên `v2-capture-ocr`: client 67 test, server 80 test; K16 chờ UAT offline. Đợt 3 (Card AI + BYOK, 01/11/2026): client 75 test, server 125 test, smoke Docker với provider FAKE đạt.
+Mã `K1`–`K13` tham chiếu bảng lỗi đã biết trong [mvp-readiness](mvp-readiness.md). Đợt 0 (31/10/2026) đã xử lý cả 13 mục trên branch `v2-fix-known-bugs`: client 59 test, server 52 test, typecheck sạch; K2/K3/K4/K13 còn chờ UAT thiết bị. K14–K16 (401 tạm dừng queue, retry Deck `FAILED`, xác nhận Capture offline) sửa ngày 01/11/2026 trên `v2-capture-ocr`: client 67 test, server 80 test; K16 chờ UAT offline. Đợt 3 (Card AI + BYOK, 01/11/2026): client 75 test, server 125 test, smoke Docker với provider FAKE đạt. Đợt 4 (ôn Card, 01/11/2026): client 81 test, server 130 test, smoke Docker `/reviews/sync` + `/cards/due` đạt, ôn một thẻ trên Simulator đã sync lên server.
 
 ## 7. Thứ tự cập nhật trace
 
