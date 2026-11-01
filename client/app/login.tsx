@@ -75,7 +75,9 @@ export default function LoginScreen() {
       router.replace('/(tabs)/capture');
     } catch (reason) {
       if (reason instanceof ApiError) setError(reason.message);
-      else setError(t('Không kết nối được máy chủ {url}. Kiểm tra mạng hoặc đổi máy chủ trong Cài đặt.', { url: serverUrl }));
+      // fetch rejects with TypeError only when the request never got a response.
+      else if (reason instanceof TypeError) setError(t('Không kết nối được máy chủ {url}. Kiểm tra mạng hoặc đổi máy chủ trong Cài đặt.', { url: serverUrl }));
+      else setError(t('Không lưu được phiên đăng nhập trên máy: {reason}', { reason: reason instanceof Error ? reason.message : String(reason) }));
     } finally {
       setSubmitting(false);
     }
