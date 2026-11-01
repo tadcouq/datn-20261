@@ -15,6 +15,7 @@ import { processUploadQueue } from '@/queue/upload-queue';
 import { processRemoteDeleteQueue } from '@/queue/delete-queue';
 import { processDeckUploadQueue } from '@/queue/deck-upload-queue';
 import { processCaptureQueue } from '@/queue/capture-queue';
+import { syncCardReviews } from '@/queue/card-review-sync';
 import { AppThemeProvider, useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 import { refreshReviewReminder, supportsReviewNotifications } from '@/reminders/review-reminder';
@@ -37,10 +38,12 @@ function RootContent() {
         // Sign-in made paused (401) jobs due again; flush them without waiting for a screen poll.
         void processDeckUploadQueue().catch(() => undefined);
         void processCaptureQueue().catch(() => undefined);
+        void syncCardReviews().catch(() => undefined);
       }
     });
     const appStateSubscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
+        void syncCardReviews().then(() => refreshReviewReminder()).catch(() => undefined);
         void refreshReviewReminder().catch(() => undefined);
         void refreshReviewWidget().catch(() => undefined);
       }
@@ -60,6 +63,7 @@ function RootContent() {
             void processRemoteDeleteQueue().catch(() => undefined);
             void processDeckUploadQueue().catch(() => undefined);
             void processCaptureQueue().catch(() => undefined);
+            void syncCardReviews().then(() => refreshReviewReminder()).catch(() => undefined);
           }
         } catch {
           setState('unauthenticated');
