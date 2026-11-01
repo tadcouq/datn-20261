@@ -45,3 +45,8 @@ export function uploadDeck(input: {
 export function getDeck(deckId: string): Promise<DeckSummary> {
   return apiRequest(`/decks/${encodeURIComponent(deckId)}`);
 }
+
+/** Re-runs ingest for a FAILED deck; the same file cannot be uploaded twice to a week. */
+export function retryDeck(deckId: string): Promise<DeckSummary> {
+  return apiRequest(`/decks/${encodeURIComponent(deckId)}/retry`, { method: 'POST' });
+}

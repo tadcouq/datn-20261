@@ -1,6 +1,26 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { isCaptureResolved, normalizeOcrResult, splitCaptureChoices, type MatchCandidate } from './capture-match';
+import {
+  isCaptureResolved,
+  normalizeOcrResult,
+  optimisticConfirmation,
+  parseCachedCandidates,
+  splitCaptureChoices,
+  type MatchCandidate
+} from './capture-match';
+
+it('shows a confirmation locally before the server answers', () => {
+  assert.deepEqual(optimisticConfirmation('slide-1'), { matchStatus: 'CONFIRMED', slideId: 'slide-1' });
+  assert.deepEqual(optimisticConfirmation(null), { matchStatus: 'NONE', slideId: null });
+});
+
+it('reads cached candidates and ignores malformed cache rows', () => {
+  const candidate = { id: 's1', deckId: 'd1', index: 2, deckFileName: 'a.pdf', excerpt: '', score: 0.8, thumbnailUrl: 'u' };
+  assert.deepEqual(parseCachedCandidates(JSON.stringify([candidate, { id: 7 }])), [candidate]);
+  assert.deepEqual(parseCachedCandidates('{not json'), []);
+  assert.deepEqual(parseCachedCandidates('{"id":"x"}'), []);
+  assert.deepEqual(parseCachedCandidates(null), []);
+});
 
 const candidate = (index: number): MatchCandidate => ({
   id: `slide-${index}`, deckId: 'deck', index, deckFileName: 'a.pdf', excerpt: '', score: 1 / index, thumbnailUrl: ''

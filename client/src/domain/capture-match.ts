@@ -39,6 +39,30 @@ export function normalizeOcrResult(raw: { text?: unknown; confidence?: unknown }
   return { text, confidence, source: 'APPLE_VISION' };
 }
 
+/** Local state shown right away when the user confirms, before the server answers. */
+export function optimisticConfirmation(slideId: string | null): { matchStatus: CaptureMatchStatus; slideId: string | null } {
+  return { matchStatus: slideId ? 'CONFIRMED' : 'NONE', slideId };
+}
+
+/**
+ * Parses cached candidates; anything malformed counts as "no cache" so a bad
+ * row never breaks the confirm screen.
+ */
+export function parseCachedCandidates(json: string | null): MatchCandidate[] {
+  if (!json) return [];
+  try {
+    const value: unknown = JSON.parse(json);
+    return Array.isArray(value)
+      ? value.filter((item): item is MatchCandidate =>
+        typeof item === 'object' && item !== null &&
+        typeof (item as MatchCandidate).id === 'string' &&
+        typeof (item as MatchCandidate).index === 'number')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 /** A capture has a decision once the user confirmed a slide or said it belongs to none. */
 export function isCaptureResolved(status: CaptureMatchStatus | null): boolean {
   return status === 'CONFIRMED' || status === 'NONE';

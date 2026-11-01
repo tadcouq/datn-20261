@@ -359,5 +359,10 @@
   "Nhập lại mật khẩu": "Confirm password",
   "Nhập tên hiển thị.": "Enter a display name.",
   "Tạo tài khoản StudySnap": "Create your StudySnap account",
-  "Tối thiểu 8 ký tự": "At least 8 characters"
+  "Tối thiểu 8 ký tự": "At least 8 characters",
+  "Gợi ý slide sẽ có sau khi ảnh được đồng bộ. Bạn vẫn có thể đánh dấu ảnh không thuộc slide.": "Slide suggestions appear once the photo is synced. You can still mark it as not belonging to a slide.",
+  "Không xử lý lại được tài liệu": "Could not reprocess the document",
+  "Lựa chọn sẽ được gửi lên máy chủ khi có kết nối.": "Your choice will be sent to the server when you are back online.",
+  "Lựa chọn đang chờ đồng bộ lên máy chủ.": "Choice waiting to sync to the server.",
+  "Đã lưu lựa chọn": "Choice saved"
 }
