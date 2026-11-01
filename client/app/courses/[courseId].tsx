@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { getCourse, type CourseDetail } from '@/api/courses';
-import { getDeck, listDecks, type DeckSummary } from '@/api/decks';
+import { getDeck, listDecks, retryDeck, type DeckSummary } from '@/api/decks';
 import { getJob } from '@/api/jobs';
 import { listSlides, type SlideSummary } from '@/api/slides';
 import { slidesOfDeck } from '@/domain/deck-slides';
@@ -38,6 +38,7 @@ export default function CourseDetailScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [retryingDeckId, setRetryingDeckId] = useState<string | null>(null);
 
   const refreshDecks = useCallback(async (targetWeekId: string, allowCache = true) => {
     if (!courseId) return;
@@ -147,6 +148,19 @@ export default function CourseDetailScreen() {
     }
   }
 
+  async function retryFailedDeck(deck: DeckSummary): Promise<void> {
+    setRetryingDeckId(deck.id);
+    try {
+      // The returned deck is UPLOADED, so the status poll above picks it up.
+      const latest = await retryDeck(deck.id);
+      setDecks((current) => current.map((item) => item.id === latest.id ? latest : item));
+    } catch (cause) {
+      Alert.alert(t('Không xử lý lại được tài liệu'), messageOf(cause));
+    } finally {
+      setRetryingDeckId(null);
+    }
+  }
+
   async function loadDeckSlides(deck: DeckSummary): Promise<void> {
     try {
       const nextSlides = slidesOfDeck(await listSlides(weekId as string), deck.id);
@@ -221,9 +235,17 @@ export default function CourseDetailScreen() {
           <View style={styles.flex}>
             <Text style={styles.deckTitle}>{deck.fileName}</Text>
             <Text style={styles.caption}>{deckStatusLabel(deck)} · {deck.slideCount ?? deck.pageCount ?? 0} {t('slide')}</Text>
+            {deck.status === 'FAILED' && deck.error?.message ? <Text style={styles.caption}>{deck.error.message}</Text> : null}
           </View>
           {deck.status === 'READY' ? <Pressable onPress={() => void loadDeckSlides(deck)} style={styles.retryButton}>
             <Text style={styles.retryText}>{slides[deck.id] ? t('Làm mới') : t('Xem slide')}</Text>
+          </Pressable> : deck.status === 'FAILED' ? <Pressable
+            accessibilityRole="button"
+            disabled={retryingDeckId === deck.id}
+            onPress={() => void retryFailedDeck(deck)}
+            style={[styles.retryButton, retryingDeckId === deck.id && styles.disabled]}
+          >
+            <Text style={styles.retryText}>{t('Thử lại')}</Text>
           </Pressable> : <ActivityIndicator />}
         </View>
         {slides[deck.id] ? <View style={styles.slideGrid}>{slides[deck.id]!.map((slide) => <View key={slide.id} style={styles.slideCell}>
@@ -249,6 +271,7 @@ function uploadStatusLabel(job: DeckUploadJob): string {
 }
 function captureStatusLabel(capture: LocalCapture): string {
   if (capture.syncStatus !== 'synced') return capture.syncStatus === 'blocked' ? t('Cần xử lý thủ công') : t('Đang chờ đồng bộ');
+  if (capture.confirmPending) return t('Lựa chọn đang chờ đồng bộ lên máy chủ.');
   if (capture.matchStatus === 'CONFIRMED') return t('Đã gắn slide');
   if (capture.matchStatus === 'NONE') return t('Không thuộc slide');
   if (capture.matchStatus === 'SUGGESTED') return t('Có gợi ý — cần xác nhận');

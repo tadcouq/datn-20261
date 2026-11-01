@@ -32,7 +32,7 @@ it('makes failed deck uploads and capture syncs due immediately after sign-in', 
   const [deckCall, captureCall] = calls;
   assert.equal(calls.length, 2);
   assert.match(deckCall?.sql ?? '', /deck_upload_jobs[\s\S]*status = 'failed'/);
-  assert.match(captureCall?.sql ?? '', /capture_jobs[\s\S]*sync_status = 'failed'/);
+  assert.match(captureCall?.sql ?? '', /capture_jobs[\s\S]*sync_status = 'failed' OR confirm_pending = 1/);
   assert.ok(calls.every((call) => !/blocked/.test(call.sql)));
   assert.deepEqual(deckCall?.params, ['2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z']);
 });

@@ -43,7 +43,7 @@ export async function resumeFailedQueueJobs(database: SqlRunner, nowIso = new Da
     nowIso, nowIso
   );
   await database.runAsync(
-    "UPDATE capture_jobs SET next_attempt_at = ?, updated_at = ? WHERE sync_status = 'failed'",
+    "UPDATE capture_jobs SET next_attempt_at = ?, updated_at = ? WHERE sync_status = 'failed' OR confirm_pending = 1",
     nowIso, nowIso
   );
 }

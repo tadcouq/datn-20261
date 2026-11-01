@@ -61,6 +61,19 @@ export const CAPTURE_JOBS_V7_SQL = `
     ON capture_jobs(course_id, week_id, taken_at DESC);
 `;
 
+/**
+ * Migration v8: confirming a slide works offline. The decision is stored as an
+ * outbox entry (confirm_pending + confirm_slide_id; NULL slide = "Không thuộc
+ * slide") and the last server candidates are cached so the choice can be made
+ * without a connection.
+ */
+export const CAPTURE_CONFIRM_V8_SQL = `
+  ALTER TABLE capture_jobs ADD COLUMN confirm_pending INTEGER NOT NULL DEFAULT 0
+    CHECK(confirm_pending IN (0, 1));
+  ALTER TABLE capture_jobs ADD COLUMN confirm_slide_id TEXT;
+  ALTER TABLE capture_jobs ADD COLUMN candidates_json TEXT;
+`;
+
 export interface UserScopedDatabase {
   getAllAsync<T>(source: string, ...params: unknown[]): Promise<T[]>;
   runAsync(source: string, ...params: unknown[]): Promise<unknown>;

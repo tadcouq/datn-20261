@@ -14,7 +14,7 @@ import {
   confirmLocalCapture,
   getLocalCapture,
   processCaptureQueue,
-  recordCaptureMatch,
+  recordServerCapture,
   retryCaptureSync,
   type LocalCapture
 } from '@/queue/capture-queue';
@@ -42,8 +42,8 @@ export default function ConfirmCaptureScreen() {
     if (!capture?.serverCaptureId) return { capture, detail: null, offline: false };
     try {
       const detail = await getCapture(capture.serverCaptureId);
-      await recordCaptureMatch(capture.id, detail.matchStatus, detail.slideId);
-      return { capture: { ...capture, matchStatus: detail.matchStatus, slideId: detail.slideId }, detail, offline: false };
+      await recordServerCapture(capture.id, detail);
+      return { capture: await getLocalCapture(capture.id), detail, offline: false };
     } catch {
       return { capture, detail: null, offline: true };
     }
@@ -53,7 +53,8 @@ export default function ConfirmCaptureScreen() {
   if (loading && !data.capture) return <DataState loading message="" onRetry={() => void reload()} />;
   if (error || !data.capture) return <DataState loading={false} message={t('Không tìm thấy ảnh chụp.')} onRetry={() => void reload()} />;
   const capture = data.capture;
-  const choices = splitCaptureChoices(data.detail?.match.candidates ?? []);
+  // Offline or before the first refresh, fall back to the suggestions cached at sync time.
+  const choices = splitCaptureChoices(data.detail?.match.candidates ?? capture.candidates);
 
   async function syncNow(): Promise<void> {
     await retryCaptureSync(capture.id);
@@ -65,7 +66,10 @@ export default function ConfirmCaptureScreen() {
     if (selected === undefined || saving) return;
     setSaving(true);
     try {
-      await confirmLocalCapture(capture, selected);
+      const outcome = await confirmLocalCapture(capture, selected);
+      if (outcome === 'queued') {
+        Alert.alert(t('Đã lưu lựa chọn'), t('Lựa chọn sẽ được gửi lên máy chủ khi có kết nối.'));
+      }
       router.back();
     } catch (cause) {
       const message = cause instanceof ApiError && cause.code === 'CAPTURE_HAS_ACCEPTED_CARDS'
@@ -114,14 +118,18 @@ export default function ConfirmCaptureScreen() {
           </Pressable>
         </View> : null}
 
-        {data.detail ? <>
+        {capture.confirmPending ? <Text style={styles.hint}>{t('Lựa chọn đang chờ đồng bộ lên máy chủ.')}</Text> : null}
+
+        {!loading ? <>
           {capture.matchStatus === 'CONFIRMED' || capture.matchStatus === 'NONE'
             ? <Text style={styles.hint}>{capture.matchStatus === 'NONE' ? t('Đã đánh dấu: không thuộc slide nào.') : t('Đã xác nhận slide. Bạn vẫn có thể đổi lựa chọn.')}</Text>
             : null}
           {choices.primary ? <>
             <Text style={styles.sectionTitle}>{t('Gợi ý phù hợp nhất')}</Text>
             {renderCandidate(choices.primary, true)}
-          </> : <Text style={styles.hint}>{t('Chưa có slide nào trong tuần để so khớp. Khi tài liệu xử lý xong, gợi ý sẽ xuất hiện ở đây.')}</Text>}
+          </> : <Text style={styles.hint}>{capture.serverCaptureId
+            ? t('Chưa có slide nào trong tuần để so khớp. Khi tài liệu xử lý xong, gợi ý sẽ xuất hiện ở đây.')
+            : t('Gợi ý slide sẽ có sau khi ảnh được đồng bộ. Bạn vẫn có thể đánh dấu ảnh không thuộc slide.')}</Text>}
           {choices.alternatives.length ? <Text style={styles.sectionTitle}>{t('Lựa chọn khác')}</Text> : null}
           {choices.alternatives.map((candidate) => renderCandidate(candidate, false))}
           <Pressable

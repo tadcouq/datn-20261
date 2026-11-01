@@ -1,7 +1,13 @@
 import * as Crypto from 'expo-crypto';
 import { getDatabase } from '../db/database';
 import { confirmCapture, createCapture, type CaptureDetail } from '../api/captures';
-import type { CaptureMatchStatus, OcrSource } from '../domain/capture-match';
+import {
+  optimisticConfirmation,
+  parseCachedCandidates,
+  type CaptureMatchStatus,
+  type MatchCandidate,
+  type OcrSource
+} from '../domain/capture-match';
 import { withServerOperation } from '../settings/server-runtime';
 import { persistSlideCapture, removeSlideCapture } from '../platform/slide-capture-storage';
 import { singleFlight } from './single-flight';
@@ -36,6 +42,10 @@ export interface LocalCapture {
   matchStatus: CaptureMatchStatus | null;
   slideId: string | null;
   lastError: string | null;
+  /** The user's slide decision is stored locally and not yet accepted by the server. */
+  confirmPending: boolean;
+  /** Last server suggestions, so a slide can be picked offline. */
+  candidates: MatchCandidate[];
 }
 
 interface CaptureJobRow {
@@ -55,6 +65,9 @@ interface CaptureJobRow {
   slide_id: string | null;
   attempt_count: number;
   last_error: string | null;
+  confirm_pending: number;
+  confirm_slide_id: string | null;
+  candidates_json: string | null;
 }
 
 const mapCapture = (row: CaptureJobRow): LocalCapture => ({
@@ -70,7 +83,9 @@ const mapCapture = (row: CaptureJobRow): LocalCapture => ({
   syncStatus: row.sync_status,
   matchStatus: row.match_status,
   slideId: row.slide_id,
-  lastError: row.last_error
+  lastError: row.last_error,
+  confirmPending: row.confirm_pending === 1,
+  candidates: parseCachedCandidates(row.candidates_json)
 });
 
 /** Keeps the photo on the device and queues the OCR text for the server. */
@@ -119,20 +134,93 @@ export async function retryCaptureSync(id: string): Promise<void> {
   );
 }
 
-/** Stores the server's latest match status (detail screen refresh, rematch after deck READY). */
-export async function recordCaptureMatch(id: string, matchStatus: CaptureMatchStatus, slideId: string | null): Promise<void> {
+/**
+ * Stores the server's latest match status and suggestions (detail screen refresh,
+ * rematch after deck READY). A pending local decision wins over server state.
+ */
+export async function recordServerCapture(
+  id: string,
+  detail: { matchStatus: CaptureMatchStatus; slideId: string | null; match?: { candidates: MatchCandidate[] } }
+): Promise<void> {
   const database = await getDatabase();
   await database.runAsync(
-    'UPDATE capture_jobs SET match_status = ?, slide_id = ?, updated_at = ? WHERE id = ?',
-    matchStatus, slideId, new Date().toISOString(), id
+    `UPDATE capture_jobs SET
+       match_status = CASE WHEN confirm_pending = 1 THEN match_status ELSE ? END,
+       slide_id = CASE WHEN confirm_pending = 1 THEN slide_id ELSE ? END,
+       candidates_json = COALESCE(?, candidates_json),
+       updated_at = ?
+     WHERE id = ?`,
+    detail.matchStatus, detail.slideId,
+    detail.match ? JSON.stringify(detail.match.candidates) : null,
+    new Date().toISOString(), id
   );
 }
 
-/** slideId null records "Không thuộc slide". Needs the capture to be synced first. */
-export async function confirmLocalCapture(capture: LocalCapture, slideId: string | null): Promise<void> {
-  if (!capture.serverCaptureId) throw new Error('Ảnh chụp chưa được đồng bộ.');
-  const confirmed = await confirmCapture(capture.serverCaptureId, slideId);
-  await recordCaptureMatch(capture.id, confirmed.matchStatus, confirmed.slideId);
+/**
+ * slideId null records "Không thuộc slide". The decision is saved locally first
+ * and sent right away when the capture is synced; offline (or before sync) it
+ * stays queued and the capture queue sends it later. Only a request the server
+ * rejects (e.g. the capture already has accepted cards) is undone and rethrown.
+ */
+export async function confirmLocalCapture(capture: LocalCapture, slideId: string | null): Promise<'confirmed' | 'queued'> {
+  const database = await getDatabase();
+  const local = optimisticConfirmation(slideId);
+  await database.runAsync(
+    `UPDATE capture_jobs SET
+       confirm_pending = 1, confirm_slide_id = ?, match_status = ?, slide_id = ?, updated_at = ?
+     WHERE id = ?`,
+    slideId, local.matchStatus, local.slideId, new Date().toISOString(), capture.id
+  );
+  if (!capture.serverCaptureId) return 'queued';
+  try {
+    await sendConfirmation(capture.id, capture.serverCaptureId, slideId);
+    return 'confirmed';
+  } catch (error) {
+    if (classifyDeckUploadError(error) !== 'blocked') return 'queued';
+    await database.runAsync(
+      `UPDATE capture_jobs SET
+         confirm_pending = 0, confirm_slide_id = NULL, match_status = ?, slide_id = ?, updated_at = ?
+       WHERE id = ?`,
+      capture.matchStatus, capture.slideId, new Date().toISOString(), capture.id
+    );
+    throw error;
+  }
+}
+
+async function sendConfirmation(id: string, serverCaptureId: string, slideId: string | null): Promise<void> {
+  const confirmed = await confirmCapture(serverCaptureId, slideId);
+  const database = await getDatabase();
+  // Only clear the outbox if the user did not pick something else meanwhile.
+  await database.runAsync(
+    `UPDATE capture_jobs SET
+       confirm_pending = 0, confirm_slide_id = NULL, match_status = ?, slide_id = ?,
+       last_error = NULL, updated_at = ?
+     WHERE id = ? AND confirm_pending = 1 AND confirm_slide_id IS ?`,
+    confirmed.matchStatus, confirmed.slideId, new Date().toISOString(), id, slideId
+  );
+}
+
+/** Deferred confirm from the queue; transient failures back off, a rejection drops the decision. */
+async function flushConfirmation(job: CaptureJobRow, serverCaptureId: string): Promise<void> {
+  try {
+    await sendConfirmation(job.id, serverCaptureId, job.confirm_slide_id);
+  } catch (error) {
+    const blockedJob = classifyDeckUploadError(error) === 'blocked';
+    const attemptCount = job.attempt_count + 1;
+    const now = new Date().toISOString();
+    const database = await getDatabase();
+    await database.runAsync(
+      `UPDATE capture_jobs SET
+         confirm_pending = ?, attempt_count = ?, next_attempt_at = ?, last_error = ?, updated_at = ?
+       WHERE id = ?`,
+      blockedJob ? 0 : 1,
+      attemptCount,
+      blockedJob ? now : deckUploadRetryAt(attemptCount),
+      error instanceof Error ? error.message.slice(0, 500) : 'Unknown confirm error',
+      now,
+      job.id
+    );
+  }
 }
 
 type CaptureRunResult = { synced: CaptureDetail[]; failed: number; blocked: number };
@@ -151,7 +239,9 @@ async function syncReadyCaptures(): Promise<CaptureRunResult> {
   const database = await getDatabase();
   const rows = await database.getAllAsync<CaptureJobRow>(
     `SELECT * FROM capture_jobs
-     WHERE sync_status IN ('pending', 'failed', 'uploading') AND next_attempt_at <= ?
+     WHERE (sync_status IN ('pending', 'failed', 'uploading')
+            OR (sync_status = 'synced' AND confirm_pending = 1))
+       AND next_attempt_at <= ?
      ORDER BY created_at ASC LIMIT 10`,
     new Date().toISOString()
   );
@@ -159,6 +249,10 @@ async function syncReadyCaptures(): Promise<CaptureRunResult> {
   let failed = 0;
   let blocked = 0;
   for (const job of rows) {
+    if (job.sync_status === 'synced') {
+      if (job.server_capture_id) await flushConfirmation(job, job.server_capture_id);
+      continue;
+    }
     await database.runAsync(
       "UPDATE capture_jobs SET sync_status = 'uploading', updated_at = ? WHERE id = ?",
       new Date().toISOString(), job.id
@@ -175,13 +269,20 @@ async function syncReadyCaptures(): Promise<CaptureRunResult> {
         idempotencyKey: job.idempotency_key
       });
       synced.push(capture);
+      // A decision made before sync keeps its optimistic status until it is sent below.
       await database.runAsync(
         `UPDATE capture_jobs SET
-           sync_status = 'synced', server_capture_id = ?, match_status = ?, slide_id = ?,
-           last_error = NULL, updated_at = ?
+           sync_status = 'synced', server_capture_id = ?,
+           match_status = CASE WHEN confirm_pending = 1 THEN match_status ELSE ? END,
+           slide_id = CASE WHEN confirm_pending = 1 THEN slide_id ELSE ? END,
+           candidates_json = ?, attempt_count = 0, last_error = NULL, updated_at = ?
          WHERE id = ?`,
-        capture.id, capture.matchStatus, capture.slideId, new Date().toISOString(), job.id
+        capture.id, capture.matchStatus, capture.slideId, JSON.stringify(capture.match?.candidates ?? []),
+        new Date().toISOString(), job.id
       );
+      // Re-read: the user may have confirmed while the create request was in flight.
+      const latest = await database.getFirstAsync<CaptureJobRow>('SELECT * FROM capture_jobs WHERE id = ?', job.id);
+      if (latest?.confirm_pending === 1) await flushConfirmation(latest, capture.id);
     } catch (error) {
       const attemptCount = job.attempt_count + 1;
       const blockedJob = classifyDeckUploadError(error) === 'blocked';
