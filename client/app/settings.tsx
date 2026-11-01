@@ -181,6 +181,7 @@ export default function SettingsScreen() {
           </View>
         </View>
         <Card style={styles.linkCard}>
+          <ListRow icon="sparkles" title={t("AI tạo thẻ")} subtitle={t("Chọn provider và API key")} onPress={() => router.push('/ai-provider')} />
           <ListRow icon="photo.on.rectangle" title={t("Thư viện ảnh cũ")} subtitle={t("Ảnh chụp tự do, chưa gắn môn học và slide")} onPress={() => router.push('/library')} />
           <ListRow icon="wrench.and.screwdriver" title="Dev mode" subtitle={t("Máy chủ và kiểm tra kết nối")} onPress={() => router.push('/developer-settings')} />
         </Card>
