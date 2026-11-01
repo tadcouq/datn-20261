@@ -1,0 +1,104 @@
+export type AiProviderKind = 'ANTHROPIC' | 'OPENAI' | 'OPENAI_COMPATIBLE' | 'GEMINI';
+
+export interface AiProviderOption {
+  kind: AiProviderKind;
+  label: string;
+  /** Prefilled when the user switches to this provider; empty means "type it yourself". */
+  defaultModel: string;
+  needsBaseUrl: boolean;
+}
+
+export const AI_PROVIDER_OPTIONS: readonly AiProviderOption[] = [
+  { kind: 'ANTHROPIC', label: 'Claude (Anthropic)', defaultModel: 'claude-opus-5-5', needsBaseUrl: false },
+  { kind: 'OPENAI', label: 'OpenAI', defaultModel: '', needsBaseUrl: false },
+  { kind: 'GEMINI', label: 'Google Gemini', defaultModel: '', needsBaseUrl: false },
+  { kind: 'OPENAI_COMPATIBLE', label: 'OpenAI-compatible', defaultModel: '', needsBaseUrl: true }
+];
+
+export function providerOption(kind: AiProviderKind): AiProviderOption {
+  return AI_PROVIDER_OPTIONS.find((option) => option.kind === kind)!;
+}
+
+export interface AiProviderForm {
+  provider: AiProviderKind;
+  model: string;
+  apiKey: string;
+  baseUrl: string;
+}
+
+/** What the server currently stores for the user, if anything. */
+export interface StoredProvider {
+  provider: string | null;
+  source: 'USER' | 'SYSTEM' | 'NONE';
+}
+
+export type DraftResult =
+  | { ok: true; draft: { provider: AiProviderKind; model: string; apiKey?: string; baseUrl?: string | null } }
+  | { ok: false; field: 'model' | 'apiKey' | 'baseUrl'; message: string };
+
+/** The stored key can be reused only while the provider stays the same. */
+export function canReuseStoredKey(form: Pick<AiProviderForm, 'provider'>, stored: StoredProvider): boolean {
+  return stored.source === 'USER' && stored.provider === form.provider;
+}
+
+/** Client-side checks mirroring the server DTO; the server still validates URLs (SSRF guard). */
+export function buildAiProviderDraft(form: AiProviderForm, stored: StoredProvider): DraftResult {
+  const model = form.model.trim();
+  const apiKey = form.apiKey.trim();
+  const baseUrl = form.baseUrl.trim();
+  if (!model) return { ok: false, field: 'model', message: 'Nhập tên model.' };
+  if (model.length > 100) return { ok: false, field: 'model', message: 'Tên model quá dài.' };
+  if (!apiKey && !canReuseStoredKey(form, stored)) {
+    return { ok: false, field: 'apiKey', message: 'Cần nhập API key cho provider này.' };
+  }
+  if (apiKey && (apiKey.length < 8 || apiKey.length > 400)) {
+    return { ok: false, field: 'apiKey', message: 'API key phải dài từ 8 đến 400 ký tự.' };
+  }
+  if (providerOption(form.provider).needsBaseUrl) {
+    if (!/^https:\/\/[^\s/]+/i.test(baseUrl)) {
+      return { ok: false, field: 'baseUrl', message: 'Base URL phải bắt đầu bằng https://.' };
+    }
+    if (baseUrl.length > 300) return { ok: false, field: 'baseUrl', message: 'Base URL quá dài.' };
+  }
+  return {
+    ok: true,
+    draft: {
+      provider: form.provider,
+      model,
+      ...(apiKey ? { apiKey } : {}),
+      ...(providerOption(form.provider).needsBaseUrl ? { baseUrl } : {})
+    }
+  };
+}
+
+const ERROR_MESSAGES: Record<string, string> = {
+  AI_PROVIDER_NOT_CONFIGURED: 'Chưa cấu hình AI provider. Vào Cài đặt → AI provider để nhập API key.',
+  AI_PROVIDER_AUTH_FAILED: 'API key bị từ chối. Kiểm tra lại key trong Cài đặt → AI provider.',
+  AI_PROVIDER_RATE_LIMITED: 'Provider đang giới hạn tần suất hoặc hết quota. Thử lại sau.',
+  AI_PROVIDER_UNAVAILABLE: 'Không kết nối được tới provider hoặc phản hồi quá chậm. Thử lại sau.',
+  AI_PROVIDER_BAD_REQUEST: 'Provider từ chối yêu cầu. Kiểm tra tên model.',
+  AI_MODEL_NOT_FOUND: 'Không tìm thấy model. Kiểm tra tên model hoặc base URL.',
+  AI_PROVIDER_REFUSED: 'AI từ chối tạo thẻ cho nội dung này.',
+  AI_OUTPUT_TRUNCATED: 'Câu trả lời của AI bị cắt ngang. Thử tạo lại.',
+  AI_OUTPUT_INVALID: 'AI trả về kết quả không đúng định dạng. Thử tạo lại.',
+  AI_BASE_URL_UNSAFE: 'Base URL không được phép (phải là HTTPS tới máy chủ công khai).',
+  AI_KEY_UNREADABLE: 'Không đọc được API key đã lưu. Nhập lại key trong Cài đặt.',
+  AI_KEY_REQUIRED: 'Cần nhập API key cho provider này.',
+  AI_KEYS_DISABLED: 'Máy chủ chưa bật lưu API key.',
+  CARD_SOURCE_EMPTY: 'Ảnh chụp không có nội dung để tạo thẻ.',
+  CARD_CAPTURE_NOT_CONFIRMED: 'Hãy xác nhận slide trước khi tạo thẻ.',
+  CARD_ENQUEUE_FAILED: 'Máy chủ chưa xếp hàng được yêu cầu. Thử lại.',
+  CARD_WORKER_STALLED: 'Tác vụ tạo thẻ bị gián đoạn. Thử lại.'
+};
+
+/** Vietnamese source string (to pass through t()) for a generation or provider error code. */
+export function aiErrorMessage(code: string | null | undefined): string {
+  return (code && ERROR_MESSAGES[code]) || 'Không tạo được thẻ. Thử lại sau.';
+}
+
+/** Errors the user fixes in Settings rather than by retrying. */
+export function isProviderSetupError(code: string | null | undefined): boolean {
+  return code === 'AI_PROVIDER_NOT_CONFIGURED' || code === 'AI_PROVIDER_AUTH_FAILED'
+    || code === 'AI_KEY_UNREADABLE' || code === 'AI_PROVIDER_BAD_REQUEST' || code === 'AI_MODEL_NOT_FOUND'
+    || code === 'AI_BASE_URL_UNSAFE';
+}

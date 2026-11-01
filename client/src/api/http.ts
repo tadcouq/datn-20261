@@ -64,6 +64,7 @@ export async function apiRequest<T>(
     if (session) headers.set('Authorization', `Bearer ${session.accessToken}`);
 
     const response = await fetch(`${baseUrl}${path}`, { ...init, headers });
+    if (response.status === 204) return undefined as T;
     if (response.ok) return (await response.json() as Envelope<T>).data;
 
     const error = await parseError(response);
