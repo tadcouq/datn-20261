@@ -12,6 +12,7 @@ import { CARD_BACK_MAX, CARD_FRONT_MAX, cardEdits, groupInboxByWeek, isGeneratio
 import { t } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
 import { Alert } from '@/platform/alert';
+import { processDeviceCardGenerations } from '@/queue/device-card-generation';
 import { useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 
@@ -30,6 +31,8 @@ export default function CardsScreen() {
     const [cards, generations, provider] = await Promise.all([
       listCards({ state: 'DRAFT' }), listCardGenerations(), getAiProvider().catch(() => null)
     ]);
+    // On-device jobs wait for this iPhone; the next poll picks up the drafts it submits.
+    void processDeviceCardGenerations(generations).catch(() => undefined);
     return { cards, generations, provider };
   }, []);
   const { data, setData, loading, error, reload } = useLocalResource<Inbox | null>(read, null);
@@ -63,10 +66,12 @@ export default function CardsScreen() {
     <Icon name="sparkles" size={16} color={active ? colors.primary : colors.danger} />
     <Text numberOfLines={1} style={[styles.footerText, !active && { color: colors.danger }]}>
       {active
-        ? t('Tạo thẻ bằng {name} · {model} ({source})', {
-          name: t(active.name), model: active.model,
-          source: active.source === 'USER' ? t('key của bạn') : t('mặc định của máy chủ')
-        })
+        ? active.onDevice
+          ? t('Tạo thẻ bằng Apple Intelligence · trên máy')
+          : t('Tạo thẻ bằng {name} · {model} ({source})', {
+            name: t(active.name), model: active.model,
+            source: active.source === 'USER' ? t('key của bạn') : t('mặc định của máy chủ')
+          })
         : t('Chưa có AI provider — chạm để cài đặt')}
     </Text>
     <Icon name="chevron.right" size={14} color={colors.muted} />
@@ -140,7 +145,7 @@ export default function CardsScreen() {
   function renderGeneration(generation: CardGeneration) {
     if (isGenerationActive(generation)) {
       return <Card key={generation.jobId} style={styles.generation}>
-        <StatusBadge tone="neutral" label={t('AI đang tạo thẻ…')} />
+        <StatusBadge tone="neutral" label={generation.runsOnDevice ? t('Đang tạo trên iPhone…') : t('AI đang tạo thẻ…')} />
         <Text style={styles.muted}>{t('Từ ảnh chụp lúc {0}', { 0: new Date(generation.takenAt).toLocaleString() })}</Text>
       </Card>;
     }

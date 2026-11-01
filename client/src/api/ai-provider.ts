@@ -7,6 +7,7 @@ export interface AiProviderConfig {
   provider: AiProviderKind | 'FAKE' | null;
   model: string | null;
   baseUrl: string | null;
+  /** null for APPLE_ON_DEVICE, which stores no key. */
   keyLast4: string | null;
   updatedAt: string | null;
   keysEnabled: boolean;
@@ -14,7 +15,8 @@ export interface AiProviderConfig {
 
 export interface AiProviderDraft {
   provider: AiProviderKind;
-  model: string;
+  /** Omitted for APPLE_ON_DEVICE. */
+  model?: string;
   /** Omitted keeps the stored key (same provider only). */
   apiKey?: string;
   baseUrl?: string | null;

@@ -10,6 +10,7 @@ import { splitCaptureChoices, type MatchCandidate } from '@/domain/capture-match
 import { t } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
 import { Alert } from '@/platform/alert';
+import { processDeviceCardGenerations } from '@/queue/device-card-generation';
 import {
   confirmLocalCapture,
   getLocalCapture,
@@ -69,6 +70,9 @@ export default function ConfirmCaptureScreen() {
       const outcome = await confirmLocalCapture(capture, selected);
       if (outcome === 'queued') {
         Alert.alert(t('Đã lưu lựa chọn'), t('Lựa chọn sẽ được gửi lên máy chủ khi có kết nối.'));
+      } else {
+        // With Apple Intelligence the server waits for this iPhone to write the drafts.
+        void processDeviceCardGenerations().catch(() => undefined);
       }
       router.back();
     } catch (cause) {

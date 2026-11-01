@@ -1,7 +1,11 @@
-export type AiProviderKind = 'ANTHROPIC' | 'OPENAI' | 'OPENAI_COMPATIBLE' | 'GEMINI';
+export type RemoteProviderKind = 'ANTHROPIC' | 'OPENAI' | 'OPENAI_COMPATIBLE' | 'GEMINI';
+/** APPLE_ON_DEVICE runs Apple Intelligence on the iPhone: no key, no model, nothing leaves the device. */
+export type AiProviderKind = RemoteProviderKind | 'APPLE_ON_DEVICE';
+export const APPLE_ON_DEVICE = 'APPLE_ON_DEVICE' as const;
+export const APPLE_ON_DEVICE_LABEL = 'Apple Intelligence (trên máy)';
 
 export interface AiProviderOption {
-  kind: AiProviderKind;
+  kind: RemoteProviderKind;
   label: string;
   /** Prefilled when the user switches to this provider; empty means "type it yourself". */
   defaultModel: string;
@@ -17,21 +21,24 @@ export const AI_PROVIDER_OPTIONS: readonly AiProviderOption[] = [
   { kind: 'OPENAI_COMPATIBLE', label: 'OpenAI-compatible', defaultModel: '', needsBaseUrl: true, keyUrl: null }
 ];
 
-export function providerOption(kind: AiProviderKind): AiProviderOption {
-  return AI_PROVIDER_OPTIONS.find((option) => option.kind === kind)!;
+/** null for APPLE_ON_DEVICE, which has no model, key or base URL. */
+export function providerOption(kind: AiProviderKind): AiProviderOption | null {
+  return AI_PROVIDER_OPTIONS.find((option) => option.kind === kind) ?? null;
 }
 
 export function providerLabel(provider: string | null): string {
   if (provider === 'FAKE') return 'Giả lập (dev)';
+  if (provider === APPLE_ON_DEVICE) return APPLE_ON_DEVICE_LABEL;
   return AI_PROVIDER_OPTIONS.find((option) => option.kind === provider)?.label ?? provider ?? '';
 }
 
 export interface ActiveProviderInfo { source: 'USER' | 'SYSTEM' | 'NONE'; provider: string | null; model: string | null }
 
 /** One-line label of who will generate the next cards; null when nothing is configured. */
-export function describeActiveProvider(config: ActiveProviderInfo | null): { name: string; model: string; source: 'USER' | 'SYSTEM' } | null {
+export function describeActiveProvider(config: ActiveProviderInfo | null): { name: string; model: string; source: 'USER' | 'SYSTEM'; onDevice: boolean } | null {
   if (!config || config.source === 'NONE' || !config.provider) return null;
-  return { name: providerLabel(config.provider), model: config.model ?? '', source: config.source };
+  if (config.provider === APPLE_ON_DEVICE) return { name: 'Apple Intelligence', model: 'trên máy', source: config.source, onDevice: true };
+  return { name: providerLabel(config.provider), model: config.model ?? '', source: config.source, onDevice: false };
 }
 
 export interface AiProviderForm {
@@ -48,7 +55,7 @@ export interface StoredProvider {
 }
 
 export type DraftResult =
-  | { ok: true; draft: { provider: AiProviderKind; model: string; apiKey?: string; baseUrl?: string | null } }
+  | { ok: true; draft: { provider: AiProviderKind; model?: string; apiKey?: string; baseUrl?: string | null } }
   | { ok: false; field: 'model' | 'apiKey' | 'baseUrl'; message: string };
 
 /** The stored key can be reused only while the provider stays the same. */
@@ -58,6 +65,8 @@ export function canReuseStoredKey(form: Pick<AiProviderForm, 'provider'>, stored
 
 /** Client-side checks mirroring the server DTO; the server still validates URLs (SSRF guard). */
 export function buildAiProviderDraft(form: AiProviderForm, stored: StoredProvider): DraftResult {
+  const option = providerOption(form.provider);
+  if (!option) return { ok: true, draft: { provider: form.provider } };
   const model = form.model.trim();
   const apiKey = form.apiKey.trim();
   const baseUrl = form.baseUrl.trim();
@@ -69,7 +78,7 @@ export function buildAiProviderDraft(form: AiProviderForm, stored: StoredProvide
   if (apiKey && (apiKey.length < 8 || apiKey.length > 400)) {
     return { ok: false, field: 'apiKey', message: 'API key phải dài từ 8 đến 400 ký tự.' };
   }
-  if (providerOption(form.provider).needsBaseUrl) {
+  if (option.needsBaseUrl) {
     if (!/^https:\/\/[^\s/]+/i.test(baseUrl)) {
       return { ok: false, field: 'baseUrl', message: 'Base URL phải bắt đầu bằng https://.' };
     }
@@ -81,7 +90,7 @@ export function buildAiProviderDraft(form: AiProviderForm, stored: StoredProvide
       provider: form.provider,
       model,
       ...(apiKey ? { apiKey } : {}),
-      ...(providerOption(form.provider).needsBaseUrl ? { baseUrl } : {})
+      ...(option.needsBaseUrl ? { baseUrl } : {})
     }
   };
 }
@@ -103,7 +112,14 @@ const ERROR_MESSAGES: Record<string, string> = {
   CARD_SOURCE_EMPTY: 'Ảnh chụp không có nội dung để tạo thẻ.',
   CARD_CAPTURE_NOT_CONFIRMED: 'Hãy xác nhận slide trước khi tạo thẻ.',
   CARD_ENQUEUE_FAILED: 'Máy chủ chưa xếp hàng được yêu cầu. Thử lại.',
-  CARD_WORKER_STALLED: 'Tác vụ tạo thẻ bị gián đoạn. Thử lại.'
+  CARD_WORKER_STALLED: 'Tác vụ tạo thẻ bị gián đoạn. Thử lại.',
+  CARD_GENERATION_STALE: 'Yêu cầu tạo thẻ này đã được thay bằng yêu cầu mới.',
+  AI_PROVIDER_ON_DEVICE: 'Apple Intelligence chạy trên iPhone nên máy chủ không kiểm tra được.',
+  APPLE_AI_UNAVAILABLE: 'Apple Intelligence không khả dụng trên máy này. Bật Apple Intelligence hoặc chọn provider khác.',
+  APPLE_AI_UNSUPPORTED_LANGUAGE: 'Apple Intelligence chưa hỗ trợ ngôn ngữ của slide này (tiếng Việt cần iOS 26.1).',
+  APPLE_AI_CONTEXT_EXCEEDED: 'Nội dung slide quá dài cho Apple Intelligence. Thử provider khác.',
+  APPLE_AI_GUARDRAIL: 'Apple Intelligence từ chối tạo thẻ cho nội dung này.',
+  APPLE_AI_FAILED: 'Apple Intelligence không tạo được thẻ. Thử lại.'
 };
 
 /** Vietnamese source string (to pass through t()) for a generation or provider error code. */
@@ -115,5 +131,5 @@ export function aiErrorMessage(code: string | null | undefined): string {
 export function isProviderSetupError(code: string | null | undefined): boolean {
   return code === 'AI_PROVIDER_NOT_CONFIGURED' || code === 'AI_PROVIDER_AUTH_FAILED'
     || code === 'AI_KEY_UNREADABLE' || code === 'AI_PROVIDER_BAD_REQUEST' || code === 'AI_MODEL_NOT_FOUND'
-    || code === 'AI_BASE_URL_UNSAFE';
+    || code === 'AI_BASE_URL_UNSAFE' || code === 'APPLE_AI_UNAVAILABLE';
 }

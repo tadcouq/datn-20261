@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack } from 'expo-router';
@@ -17,6 +17,8 @@ import { Button, Card, StatusBadge } from '@/components/ui';
 import { useLocalResource } from '@/components/useLocalResource';
 import {
   AI_PROVIDER_OPTIONS,
+  APPLE_ON_DEVICE,
+  APPLE_ON_DEVICE_LABEL,
   aiErrorMessage,
   buildAiProviderDraft,
   canReuseStoredKey,
@@ -25,20 +27,22 @@ import {
   type AiProviderForm,
   type AiProviderKind
 } from '@/domain/ai-provider';
+import { unavailableReasonMessage, type DeviceAiAvailability } from '@/domain/device-cards';
 import { t } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
 import { Alert } from '@/platform/alert';
+import { appleAiAvailability } from '@/platform/apple-llm';
 import { useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 
 const isKind = (value: string | null): value is AiProviderKind =>
-  AI_PROVIDER_OPTIONS.some((option) => option.kind === value);
+  value === APPLE_ON_DEVICE || AI_PROVIDER_OPTIONS.some((option) => option.kind === value);
 
 function initialForm(config: AiProviderConfig | null): AiProviderForm {
   if (config?.source === 'USER' && isKind(config.provider)) {
     return { provider: config.provider, model: config.model ?? '', apiKey: '', baseUrl: config.baseUrl ?? '' };
   }
-  return { provider: 'ANTHROPIC', model: providerOption('ANTHROPIC').defaultModel, apiKey: '', baseUrl: '' };
+  return { provider: 'ANTHROPIC', model: providerOption('ANTHROPIC')!.defaultModel, apiKey: '', baseUrl: '' };
 }
 
 export default function AiProviderScreen() {
@@ -49,6 +53,11 @@ export default function AiProviderScreen() {
   const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
   const [busy, setBusy] = useState<'test' | 'save' | 'delete' | null>(null);
   const [result, setResult] = useState<AiProviderTestResult | null>(null);
+  const [apple, setApple] = useState<DeviceAiAvailability | null>(null);
+
+  useEffect(() => {
+    void appleAiAvailability().then(setApple);
+  }, []);
 
   const read = useCallback(async () => {
     const config = await getAiProvider();
@@ -66,6 +75,9 @@ export default function AiProviderScreen() {
   const current = config;
   const currentForm = form;
   const option = providerOption(currentForm.provider);
+  const onDevice = option === null;
+  const appleReady = apple?.available === true;
+  const usingApple = current.source === 'USER' && current.provider === APPLE_ON_DEVICE;
   const reuseKey = canReuseStoredKey(currentForm, current);
 
   function update(patch: Partial<AiProviderForm>): void {
@@ -78,7 +90,7 @@ export default function AiProviderScreen() {
     const sameAsStored = current.source === 'USER' && current.provider === kind;
     update({
       provider: kind,
-      model: sameAsStored ? current.model ?? '' : providerOption(kind).defaultModel,
+      model: sameAsStored ? current.model ?? '' : providerOption(kind)?.defaultModel ?? '',
       baseUrl: sameAsStored ? current.baseUrl ?? '' : '',
       apiKey: ''
     });
@@ -124,7 +136,9 @@ export default function AiProviderScreen() {
       setConfig(saved);
       // Never keep the key in memory once the server has it.
       setForm({ ...currentForm, apiKey: '' });
-      Alert.alert(t('Đã lưu'), t('Thẻ mới sẽ được tạo bằng provider này.'));
+      Alert.alert(t('Đã lưu'), draft.provider === APPLE_ON_DEVICE
+        ? t('Thẻ mới sẽ được tạo bằng Apple Intelligence ngay trên iPhone này.')
+        : t('Thẻ mới sẽ được tạo bằng provider này.'));
     } catch (cause) {
       showFailure(cause, t('Chưa lưu được'));
     } finally {
@@ -133,7 +147,9 @@ export default function AiProviderScreen() {
   }
 
   function confirmDelete(): void {
-    Alert.alert(t('Xoá API key?'), t('Key sẽ bị xoá khỏi máy chủ. Thẻ mới sẽ dùng provider mặc định nếu có.'), [
+    Alert.alert(usingApple ? t('Ngừng dùng Apple Intelligence?') : t('Xoá API key?'), usingApple
+      ? t('Thẻ mới sẽ dùng provider mặc định của máy chủ nếu có.')
+      : t('Key sẽ bị xoá khỏi máy chủ. Thẻ mới sẽ dùng provider mặc định nếu có.'), [
       { text: t('Hủy'), style: 'cancel' },
       { text: t('Xoá'), style: 'destructive', onPress: () => void remove() }
     ]);
@@ -164,7 +180,13 @@ export default function AiProviderScreen() {
       <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={styles.screen}>
         <Card>
           <Text style={styles.title}>{t('Đang dùng')}</Text>
-          {current.source === 'USER'
+          {usingApple
+            ? <>
+              <StatusBadge tone="success" label={t('Chạy trên iPhone')} />
+              <Text style={styles.body}>{t(APPLE_ON_DEVICE_LABEL)}</Text>
+              {apple && !apple.available && <Text style={styles.error}>{t(unavailableReasonMessage(apple.reason))}</Text>}
+            </>
+            : current.source === 'USER'
             ? <>
               <StatusBadge tone="success" label={t('API key của bạn')} />
               <Text style={styles.body}>{t(providerLabel(current.provider))} · {current.model} · ••••{current.keyLast4}</Text>
@@ -178,7 +200,7 @@ export default function AiProviderScreen() {
                 <StatusBadge tone="warning" label={t('Chưa có provider')} />
                 <Text style={styles.body}>{t('Nhập API key bên dưới để AI tạo thẻ từ ảnh chụp slide.')}</Text>
               </>}
-          {!current.keysEnabled && <Text style={styles.error}>{t('Máy chủ chưa bật lưu API key nên chưa thể dùng key riêng.')}</Text>}
+          {!current.keysEnabled && !onDevice && <Text style={styles.error}>{t('Máy chủ chưa bật lưu API key nên chưa thể dùng key riêng.')}</Text>}
           <Text style={styles.hint}>{t('Chỉ chữ nhận dạng từ ảnh và chữ trên slide được gửi tới provider. Ảnh và ghi chú không rời máy. Key được mã hoá trên máy chủ và không bao giờ hiển thị lại.')}</Text>
         </Card>
 
@@ -197,7 +219,29 @@ export default function AiProviderScreen() {
                 <Text style={[styles.chipText, selected && { color: colors.primary }]}>{item.label}</Text>
               </Pressable>;
             })}
+            {(() => {
+              const selected = onDevice;
+              // Selectable when supported, or when already stored so the user can still see it.
+              const enabled = appleReady || usingApple;
+              return <Pressable
+                accessibilityRole="radio"
+                accessibilityState={{ checked: selected, disabled: !enabled }}
+                accessibilityHint={enabled ? undefined : t(unavailableReasonMessage(apple?.reason ?? null))}
+                disabled={!enabled}
+                onPress={() => chooseProvider(APPLE_ON_DEVICE)}
+                style={[styles.chip, selected && { borderColor: colors.primary, backgroundColor: colors.background }, !enabled && styles.chipDisabled]}
+              >
+                <Text style={[styles.chipText, selected && { color: colors.primary }, !enabled && { color: colors.muted }]}>{t(APPLE_ON_DEVICE_LABEL)}</Text>
+              </Pressable>;
+            })()}
           </View>
+          {apple && !apple.available && !usingApple && <Text style={styles.hint}>{t(unavailableReasonMessage(apple.reason))}</Text>}
+
+          {onDevice ? <>
+            <Text style={styles.hint}>{t('Không cần API key, miễn phí. Chữ trên slide và ảnh chụp không rời iPhone; máy chủ chỉ nhận thẻ đã tạo. Model trên máy nhỏ hơn nên thẻ có thể kém chính xác hơn — hãy duyệt kỹ.')}</Text>
+            {apple?.available && !apple.supportsVietnamese && <Text style={styles.error}>{t('Apple Intelligence trên máy này chưa hỗ trợ tiếng Việt (cần iOS 26.1). Slide tiếng Việt có thể không tạo được thẻ.')}</Text>}
+            {apple && !apple.available && <Text style={styles.error}>{t(unavailableReasonMessage(apple.reason))}</Text>}
+          </> : <>
 
           <Text style={styles.label}>{t('Model')}</Text>
           <TextInput
@@ -213,7 +257,7 @@ export default function AiProviderScreen() {
           />
           {errorFor('model')}
 
-          {option.needsBaseUrl && <>
+          {option?.needsBaseUrl && <>
             <Text style={styles.label}>{t('Base URL')}</Text>
             <TextInput
               accessibilityLabel={t('Base URL')}
@@ -233,7 +277,7 @@ export default function AiProviderScreen() {
 
           <View style={styles.keyHeader}>
             <Text style={styles.label}>{t('API key')}</Text>
-            {option.keyUrl && <Pressable accessibilityRole="link" hitSlop={8} onPress={() => void Linking.openURL(option.keyUrl!)}>
+            {option?.keyUrl && <Pressable accessibilityRole="link" hitSlop={8} onPress={() => void Linking.openURL(option.keyUrl!)}>
               <Text style={[styles.label, { color: colors.primary }]}>{t('Lấy API key ↗')}</Text>
             </Pressable>}
           </View>
@@ -251,6 +295,7 @@ export default function AiProviderScreen() {
             maxLength={400}
           />
           {errorFor('apiKey')}
+          </>}
 
           {result && <View accessibilityLiveRegion="polite" style={styles.result}>
             <StatusBadge tone={result.ok ? 'success' : 'danger'} label={result.ok ? t('Kết nối tốt') : t('Kiểm tra thất bại')} />
@@ -263,10 +308,11 @@ export default function AiProviderScreen() {
           </View>}
 
           <View style={styles.actions}>
-            <Button label={t('Kiểm tra')} icon="bolt.horizontal" variant="outline" loading={busy === 'test'} disabled={busy !== null} onPress={() => void runTest()} style={styles.flex} />
-            <Button label={t('Lưu')} icon="checkmark" loading={busy === 'save'} disabled={busy !== null || !current.keysEnabled} onPress={() => void save()} style={styles.flex} />
+            {!onDevice && <Button label={t('Kiểm tra')} icon="bolt.horizontal" variant="outline" loading={busy === 'test'} disabled={busy !== null} onPress={() => void runTest()} style={styles.flex} />}
+            <Button label={t('Lưu')} icon="checkmark" loading={busy === 'save'}
+              disabled={busy !== null || (onDevice ? !appleReady : !current.keysEnabled)} onPress={() => void save()} style={styles.flex} />
           </View>
-          {current.source === 'USER' && <Button label={t('Xoá API key')} icon="trash" variant="danger" loading={busy === 'delete'} disabled={busy !== null} onPress={confirmDelete} />}
+          {current.source === 'USER' && <Button label={usingApple ? t('Ngừng dùng Apple Intelligence') : t('Xoá API key')} icon="trash" variant="danger" loading={busy === 'delete'} disabled={busy !== null} onPress={confirmDelete} />}
         </Card>
       </ScrollView>
     </SafeAreaView>
@@ -286,6 +332,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: colors.border },
   chipText: { color: colors.text, fontWeight: '700' },
+  chipDisabled: { opacity: 0.5, borderStyle: 'dashed' },
   result: { gap: 6 },
   actions: { flexDirection: 'row', gap: 10 },
   flex: { flex: 1 }

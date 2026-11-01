@@ -38,6 +38,14 @@ it('maps error codes to messages and flags setup problems', () => {
 it('describes the provider that will create the next cards', () => {
   assert.equal(describeActiveProvider(null), null);
   assert.equal(describeActiveProvider({ source: 'NONE', provider: null, model: null }), null);
-  assert.deepEqual(describeActiveProvider({ source: 'USER', provider: 'GEMINI', model: 'gemini-x' }), { name: 'Google Gemini', model: 'gemini-x', source: 'USER' });
-  assert.deepEqual(describeActiveProvider({ source: 'SYSTEM', provider: 'FAKE', model: 'fake' }), { name: 'Giả lập (dev)', model: 'fake', source: 'SYSTEM' });
+  assert.deepEqual(describeActiveProvider({ source: 'USER', provider: 'GEMINI', model: 'gemini-x' }), { name: 'Google Gemini', model: 'gemini-x', source: 'USER', onDevice: false });
+  assert.deepEqual(describeActiveProvider({ source: 'SYSTEM', provider: 'FAKE', model: 'fake' }), { name: 'Giả lập (dev)', model: 'fake', source: 'SYSTEM', onDevice: false });
+  assert.deepEqual(describeActiveProvider({ source: 'USER', provider: 'APPLE_ON_DEVICE', model: 'apple-on-device' }), { name: 'Apple Intelligence', model: 'trên máy', source: 'USER', onDevice: true });
+});
+
+it('sends only the provider for Apple Intelligence, which needs no key or model', () => {
+  const form = { provider: 'APPLE_ON_DEVICE' as const, model: '', apiKey: '', baseUrl: '' };
+  assert.deepEqual(buildAiProviderDraft(form, none), { ok: true, draft: { provider: 'APPLE_ON_DEVICE' } });
+  assert.equal(aiErrorMessage('APPLE_AI_UNAVAILABLE').includes('Apple Intelligence'), true);
+  assert.equal(isProviderSetupError('APPLE_AI_UNAVAILABLE'), true);
 });
