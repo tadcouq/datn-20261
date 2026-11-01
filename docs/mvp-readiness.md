@@ -60,10 +60,13 @@ Branch `v2-fix-known-bugs`. Mỗi lỗi có test tự động, trừ các mục 
 
 Lỗi nhỏ đã sửa: Multer 413 trả `DECK_TOO_LARGE` và đọc giới hạn từ `MAX_DECK_UPLOAD_BYTES`; `GET /jobs/{id}` không còn trả `idempotencyKey`; bỏ N+1 khi list Deck; glob test được quote ở cả client và server.
 
-Còn mở (chưa sửa, cần quyết định):
+Ba lỗi còn mở sau Đợt 0 đã sửa ngày 01/11/2026:
 
-- Deck `FAILED` không upload lại được cùng file trong cùng Week, do ràng buộc unique `weekId + fileHash`; cũng chưa có endpoint retry. Hướng đề xuất: `POST /decks/{id}/retry`, hoặc cho phép thay thế Deck `FAILED` khi trùng hash.
-- `classifyDeckUploadError` coi 401 là `blocked` vĩnh viễn. Sau khi đăng nhập lại thì job vẫn bị chặn tới khi người dùng bấm thử lại.
+| Mã | Lỗi | Cách sửa | Bằng chứng | Trạng thái |
+|---|---|---|---|---|
+| K14 | 401 làm job Deck/Capture `blocked` vĩnh viễn (`next_attempt_at` = 9999) | Disposition `auth` cho 401: job `failed` + backoff; `claimLocalDataFor` gọi `resumeFailedQueueJobs` đưa mọi job `failed` (và xác nhận chờ gửi) về hạn ngay; `_layout` chạy queue khi auth chuyển sang `true` | `client/src/queue/deck-upload-policy.test.ts` | FIXED |
+| K15 | Deck `FAILED` không upload lại được (unique `weekId + fileHash`), không có retry | `POST /decks/{id}/retry` (202): update có điều kiện `FAILED → UPLOADED` (retry đồng thời chỉ tạo một job), `ProcessingJob` mới, enqueue; queue lỗi thì về `FAILED` + 503. Client: Deck `FAILED` hiện lỗi + nút “Thử lại” thay vì spinner vô hạn | `server/src/decks/decks.service.test.ts` (5 test); smoke test live: PDF hỏng → `FAILED` → retry 202, job mới → worker chạy lại | FIXED |
+| K16 | Xác nhận Capture cần online | Outbox SQLite v8 (`confirm_pending`, `confirm_slide_id`, `candidates_json`): lựa chọn hiện ngay (optimistic), gửi liền nếu được, không thì capture queue gửi sau khi sync; chỉ hoàn tác khi server từ chối (4xx, ví dụ đã có thẻ duyệt). Gợi ý được cache để chọn slide khi offline; trước khi sync vẫn chọn được “Không thuộc slide” | `client/src/domain/capture-match.test.ts`; cần UAT offline trên thiết bị | FIXED, chờ UAT |
 
 ## Trạng thái theo lát cắt
 
@@ -72,12 +75,12 @@ Còn mở (chưa sửa, cần quyết định):
 | Auth bắt buộc | Màn đăng nhập có tạo tài khoản, hiển thị máy chủ đang dùng; Cài đặt trước đăng nhập (ngôn ngữ, giao diện, Dev mode đổi URL API) | UAT login/đăng ký/logout/đổi tài khoản trên thiết bị |
 | Vận hành server | `scripts/setup-server.sh local\|production\|native`; image fail build nếu thiếu LibreOffice/Poppler; trang `/status` (dịch vụ, worker heartbeat + version tool, queue, migration) — xem `docs/deployment.md` | Chạy thử `production` trên VPS Linux thật với domain |
 | Course/Week | Có client/server/cache | Integration test với API thật |
-| PDF/PPTX Files picker | Có code | App-kill/restart/offline UAT; retry Deck `FAILED` |
+| PDF/PPTX Files picker | Có code; retry Deck `FAILED` (K15) | App-kill/restart/offline UAT |
 | Deck ingest worker | PDF E2E đã có | PPTX, failure fixtures, đo 30 trang, chạy thử kill worker |
 | Slide browser | Grid thumbnail cơ bản | UAT thumbnail trên thiết bị (K13); viewer |
 | Capture gắn Week | Có API (`CapturesModule`, idempotency) và outbox SQLite v7 | UAT kill app/offline ≥5 lần |
 | OCR Apple Vision | Có Expo module `client/modules/vision-ocr` (Swift, `VNRecognizeTextRequest`, vi/en) | Build dev client `expo run:ios`; đo trên ảnh rõ/mờ/loá |
-| Xác nhận match/`NONE` | Có API confirm và màn `captures/[captureId]` (1 gợi ý + 3 lựa chọn + “Không thuộc slide”); match lại khi Deck READY | UAT; đo top-1/top-3 trên dataset ~20 ảnh |
+| Xác nhận match/`NONE` | Có API confirm và màn `captures/[captureId]` (1 gợi ý + 3 lựa chọn + “Không thuộc slide”); match lại khi Deck READY; xác nhận offline qua outbox (K16) | UAT (cả offline); đo top-1/top-3 trên dataset ~20 ảnh |
 | AI provider (BYOK) | Chưa có | 4 adapter, AES-GCM, SSRF guard, màn Settings |
 | Card AI nháp | Chưa có | Processor `CARD_GENERATION`, sourceQuote, `SUSPECT` |
 | Review Card | Chưa có | Scheduler cho Card `ACCEPTED`, sync CardReview |
@@ -111,7 +114,17 @@ Câu hỏi đã trả lời: có nên tách repo client/server sau khi hoàn thi
 2. Khởi động server local: `scripts/setup-server.sh local`, rồi mở `http://<IP-LAN>:3000/status` để xác nhận `overall: ok`.
 3. UAT nhanh trên iPhone 15 Pro: đăng ký tài khoản mới, logout rồi login seed, đổi máy chủ ở Cài đặt khi chưa đăng nhập, upload PDF/PPTX, chụp slide (OCR) và xác nhận.
 4. Bắt đầu **Đợt 3 — Card AI + BYOK**: `LlmPort` + 4 adapter (Anthropic, OpenAI, OpenAI-compatible, Gemini), lưu key AES-256-GCM, SSRF guard cho base URL, endpoint test, processor `CARD_GENERATION` (1–3 card, `sourceQuote`, `SUSPECT`), Draft inbox trên client.
-5. Cân nhắc sửa trong Đợt 3 hai lỗi còn mở: 401 làm job `blocked` vĩnh viễn (dùng chung cho Deck và Capture queue), và chưa có retry Deck `FAILED`. Ghi chú thêm: confirm Capture vẫn cần online.
+5. ~~Ba lỗi còn mở (401 `blocked` vĩnh viễn, retry Deck `FAILED`, confirm Capture cần online)~~: đã sửa 01/11/2026, xem K14–K16.
+
+### 01/11/2026
+
+| Commit | Nội dung |
+|---|---|
+| `bfc969b` | K14: 401 tạm dừng job thay vì chặn vĩnh viễn; đăng nhập lại thì chạy tiếp |
+| `484b392` | K15 server: `POST /decks/{id}/retry` + OpenAPI |
+| `a22b8c6` | K15 client (nút Thử lại cho Deck `FAILED`) và K16 (outbox xác nhận Capture, SQLite v8) |
+
+Kiểm chứng: client 67 test, server 80 test, typecheck sạch, redocly lint hợp lệ (2 warning cũ ở health), smoke test retry trên stack Docker local.
 
 ## Gate tiếp theo
 
