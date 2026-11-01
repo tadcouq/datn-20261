@@ -13,7 +13,7 @@ Hai lớp hiện cùng tồn tại:
 1. **Baseline v1 photo-first:** camera, thư viện ảnh local, lịch ôn Photo, progress, reminder và Social/Group. Lớp này giữ nguyên, chạy song song.
 2. **Lát cắt v2 đang triển khai:** auth bắt buộc, Course/Week, Deck ingest server, Slide, text matcher, Capture + Vision OCR + xác nhận slide, Card AI nháp + BYOK.
 
-Course/Week/Deck/Slide và Capture/OCR/xác nhận slide (Đợt 2) đã có code và test tự động; các lỗi đã biết K1–K13 đã xử lý ở Đợt 0, còn chờ UAT thiết bị. Card AI nháp + BYOK (Đợt 3) đã có API, worker, màn Cài đặt AI provider và Draft inbox; còn chờ thử key thật và UAT. Ôn Card (Đợt 4) đã có `GET /cards/due`, `POST /reviews/sync`, cache + outbox SQLite v9 và màn ôn thẻ ở tab Ôn tập; còn chờ UAT offline.
+Course/Week/Deck/Slide và Capture/OCR/xác nhận slide (Đợt 2) đã có code và test tự động; các lỗi đã biết K1–K13 đã xử lý ở Đợt 0, còn chờ UAT thiết bị. Card AI nháp + BYOK (Đợt 3) đã có API, worker, màn Cài đặt AI provider và Draft inbox; còn chờ thử key thật và UAT. Ôn Card (Đợt 4) đã có `GET /cards/due`, `POST /reviews/sync`, cache + outbox SQLite v9 và màn ôn thẻ ở tab Ôn tập; còn chờ UAT offline. Apple Intelligence on-device (Đợt 5) đã có provider `APPLE_ON_DEVICE`, module Swift `apple-llm` và runner trên iPhone; còn chờ UAT trên iPhone hỗ trợ Apple Intelligence.
 
 ## Quyết định phạm vi (31/10/2026)
 
@@ -166,13 +166,23 @@ Kiểm chứng: client 76 test, server 125 test, typecheck sạch, redocly lint 
 
 Kiểm chứng: client 81 test, server 130 test, typecheck sạch, redocly lint hợp lệ (2 warning cũ), smoke Docker và Simulator (xem Bằng chứng tự động).
 
+**Đợt 5 — Apple Intelligence on-device (01/11/2026).** Commit: xem `git log` nhánh `v2-ai-test`.
+
+- Quyết định: thêm provider `APPLE_ON_DEVICE` (FoundationModels, iOS 26+). Không key, miễn phí, chữ slide/OCR không rời iPhone. Lựa chọn chỉ bật khi `SystemLanguageModel.default.availability == .available`; máy không hỗ trợ thấy chip bị khoá kèm lý do (iOS cũ, máy không đủ điều kiện, chưa bật Apple Intelligence, model đang tải).
+- Luồng đảo chiều: confirm Capture tạo job `CARD_GENERATION` với `runsOnDevice = true`, không xếp hàng worker. iPhone đọc `GET /captures/:id/card-source`, chạy model với guided generation (`@Generable`, tối đa 3 thẻ, temperature 0.3), rồi `POST /captures/:id/cards/drafts`. Server vẫn chạy `finalizeCards` (trích dẫn không khớp → `SUSPECT`, khử trùng trong Week), lưu `generator = APPLE_ON_DEVICE:apple-on-device`, `promptVersion = cards-v1-device`. Lỗi model gửi kèm mã `APPLE_AI_*` → job `FAILED`, inbox hiện “Thử lại”.
+- Runner chạy khi mở app, khi app active, sau confirm và mỗi lần poll tab Card (single-flight, lần lượt từng job). Job on-device không bị sweeper đánh lỗi “worker stalled”.
+- Giới hạn: model ~3B, context 4K token chung cho instructions, nguồn và câu trả lời, nên nguồn được cắt ~4000 ký tự (60% slide, 40% OCR). Tiếng Việt từ iOS 26.1. Chỉ sinh khi app mở: đóng app thì job chờ tới lần mở sau. Chất lượng thấp hơn model lớn, cần đo tỉ lệ Accept.
+- Post-MVP: `PrivateCloudComputeLanguageModel` (iOS 27, context 32K, không key), cần Xcode 27.
+
+Kiểm chứng: client 90 test, server 137 test, typecheck sạch, redocly lint hợp lệ; smoke Docker (PUT `APPLE_ON_DEVICE` trả `keyLast4 = null`; test → 409 `AI_PROVIDER_ON_DEVICE`; job `QUEUED` + `runsOnDevice`; nộp 2 thẻ → 1 `OK`, 1 `SUSPECT`; nộp lại → 409 `CARD_GENERATION_STALE`; nộp lỗi → `FAILED`). Simulator iOS 18.6: app mở bình thường (FoundationModels weak-link), chip Apple bị khoá với lý do “Cần iOS 26”. Model thật trên macOS 26.4 với prompt của app: 3 thẻ tiếng Việt, trích dẫn nguyên văn, 4,4 s.
+
 ## Gate tiếp theo
 
 - UAT các lỗi K2/K3/K4/K13 trên thiết bị.
 - Chạy luồng Course → Week → upload PDF/PPTX → READY → thumbnail trên API local thật.
 - UAT Capture/Vision OCR/xác nhận trên dev build iPhone.
 - Thử key thật cho 4 provider và UAT ôn Card offline → online trước khi dùng nhãn “MVP hoàn chỉnh”.
-- Đợt 5: Apple Intelligence on-device (FoundationModels), chỉ bật khi máy hỗ trợ.
+- UAT Đợt 5 trên iPhone 15 Pro trở lên (iOS 26.1+): chọn Apple Intelligence, chụp → xác nhận → thẻ nháp; đo tỉ lệ Accept so với provider ngoài.
 - UAT ít nhất một iPhone cũ và một iPhone mới; kiểm tra dark mode, VoiceOver và màn hình nhỏ.
 - Đo ingest 30 trang, matching top-1/top-3 và chất lượng Card theo rubric trong `trace.md`.
 

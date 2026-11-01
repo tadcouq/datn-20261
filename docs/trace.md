@@ -91,6 +91,7 @@ Các trạng thái trên là trạng thái triển khai, không phải kết lu�
 | S2 | AI adapter | Card generation | MVP: `LlmPort` + 4 adapter, một cấu hình/người; fallback chain hoãn |
 | S3 | Share Extension, migration Photo v1 | Phạm vi | DECIDED 31/10: hoãn post-MVP |
 | S4 | Tự gắn slide | FR-06 | DECIDED: không tự gắn; luôn xác nhận slide hoặc `NONE` |
+| S5 | Apple Intelligence on-device | FR-10, privacy, chi phí | DECIDED 01/11: thêm `APPLE_ON_DEVICE`, chỉ bật khi máy hỗ trợ (iOS 26+, iPhone 15 Pro trở lên, đã bật Apple Intelligence); model ~3B, context 4K, tiếng Việt từ iOS 26.1; PCC (iOS 27) hoãn post-MVP. Cần đo tỉ lệ Accept so với provider ngoài trên cùng dataset |
 
 ## 6. Quality gate và bằng chứng cần lưu
 
@@ -112,7 +113,7 @@ Rubric chấm Card (một người chấm, ghi tên và ngày):
 | Worker reliability | Không tạo trùng khi retry/restart | Integration/chaos test result |
 | Privacy | Không có ảnh gốc/key/OCR text trong log; ảnh Capture không có trên server | Inspection + automated assertions |
 
-Mã `K1`–`K13` tham chiếu bảng lỗi đã biết trong [mvp-readiness](mvp-readiness.md). Đợt 0 (31/10/2026) đã xử lý cả 13 mục trên branch `v2-fix-known-bugs`: client 59 test, server 52 test, typecheck sạch; K2/K3/K4/K13 còn chờ UAT thiết bị. K14–K16 (401 tạm dừng queue, retry Deck `FAILED`, xác nhận Capture offline) sửa ngày 01/11/2026 trên `v2-capture-ocr`: client 67 test, server 80 test; K16 chờ UAT offline. Đợt 3 (Card AI + BYOK, 01/11/2026): client 75 test, server 125 test, smoke Docker với provider FAKE đạt. Đợt 4 (ôn Card, 01/11/2026): client 81 test, server 130 test, smoke Docker `/reviews/sync` + `/cards/due` đạt, ôn một thẻ trên Simulator đã sync lên server.
+Mã `K1`–`K13` tham chiếu bảng lỗi đã biết trong [mvp-readiness](mvp-readiness.md). Đợt 0 (31/10/2026) đã xử lý cả 13 mục trên branch `v2-fix-known-bugs`: client 59 test, server 52 test, typecheck sạch; K2/K3/K4/K13 còn chờ UAT thiết bị. K14–K16 (401 tạm dừng queue, retry Deck `FAILED`, xác nhận Capture offline) sửa ngày 01/11/2026 trên `v2-capture-ocr`: client 67 test, server 80 test; K16 chờ UAT offline. Đợt 3 (Card AI + BYOK, 01/11/2026): client 75 test, server 125 test, smoke Docker với provider FAKE đạt. Đợt 4 (ôn Card, 01/11/2026): client 81 test, server 130 test, smoke Docker `/reviews/sync` + `/cards/due` đạt, ôn một thẻ trên Simulator đã sync lên server. Đợt 5 (Apple Intelligence on-device, 01/11/2026): client 90 test, server 137 test, smoke Docker card-source/drafts đạt; chip bị khoá đúng lý do trên Simulator iOS 18.6; model thật (macOS 26.4) sinh 3 thẻ tiếng Việt trong 4,4 s với prompt của app.
 
 ## 7. Thứ tự cập nhật trace
 
