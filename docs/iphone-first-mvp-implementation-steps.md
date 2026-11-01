@@ -104,17 +104,18 @@ Nếu chưa đạt, ghi số đo thật, ưu tiên sửa chuẩn hóa text và s
 - Card flag: `OK`, `SUSPECT`.
 - Job: `QUEUED`, `RUNNING`, `SUCCEEDED`, `FAILED`, `CANCELLED` (hết quota là `FAILED` + `AI_QUOTA_EXCEEDED`).
 - Job kind: `DECK_INGEST`, `CAPTURE_OCR` (không dùng trong MVP), `SLIDE_MATCH`, `CARD_GENERATION`.
-- AI provider type: `ANTHROPIC`, `OPENAI`, `OPENAI_COMPATIBLE`, `GEMINI`.
+- AI provider type: `ANTHROPIC`, `OPENAI`, `OPENAI_COMPATIBLE`, `GEMINI`, `APPLE_ON_DEVICE` (Đợt 5; không key, job `runsOnDevice`).
 
 ### API tối thiểu
 
 - [x] Course CRUD/list và Week list/current.
 - [x] Upload Deck, đọc Deck status và danh sách Slide.
 - [x] Tạo Capture, yêu cầu matching, xác nhận Slide hoặc `NONE`.
-- [ ] Đọc và cập nhật Card nháp.
-- [ ] Đọc Card đến hạn và đồng bộ CardReview.
+- [x] Đọc và cập nhật Card nháp.
+- [x] Đọc Card đến hạn và đồng bộ CardReview.
 - [x] Đọc ProcessingJob status.
-- [ ] Đọc, lưu, xoá và kiểm tra cấu hình AI provider của người dùng (`/me/ai-provider`).
+- [x] Đọc, lưu, xoá và kiểm tra cấu hình AI provider của người dùng (`/me/ai-provider`).
+- [x] Nguồn và nộp Card nháp sinh trên iPhone (`GET /captures/:id/card-source`, `POST /captures/:id/cards/drafts`).
 
 ### Hoàn thành khi
 
