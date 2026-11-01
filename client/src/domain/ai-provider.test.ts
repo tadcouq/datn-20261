@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { aiErrorMessage, buildAiProviderDraft, isProviderSetupError } from './ai-provider';
+import { aiErrorMessage, buildAiProviderDraft, describeActiveProvider, isProviderSetupError } from './ai-provider';
 
 const none = { source: 'NONE' as const, provider: null };
 const storedAnthropic = { source: 'USER' as const, provider: 'ANTHROPIC' };
@@ -33,4 +33,11 @@ it('maps error codes to messages and flags setup problems', () => {
   assert.equal(aiErrorMessage('SOMETHING_NEW'), 'Không tạo được thẻ. Thử lại sau.');
   assert.equal(isProviderSetupError('AI_PROVIDER_NOT_CONFIGURED'), true);
   assert.equal(isProviderSetupError('AI_PROVIDER_RATE_LIMITED'), false);
+});
+
+it('describes the provider that will create the next cards', () => {
+  assert.equal(describeActiveProvider(null), null);
+  assert.equal(describeActiveProvider({ source: 'NONE', provider: null, model: null }), null);
+  assert.deepEqual(describeActiveProvider({ source: 'USER', provider: 'GEMINI', model: 'gemini-x' }), { name: 'Google Gemini', model: 'gemini-x', source: 'USER' });
+  assert.deepEqual(describeActiveProvider({ source: 'SYSTEM', provider: 'FAKE', model: 'fake' }), { name: 'Giả lập (dev)', model: 'fake', source: 'SYSTEM' });
 });

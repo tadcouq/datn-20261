@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack } from 'expo-router';
 import {
@@ -20,6 +20,7 @@ import {
   aiErrorMessage,
   buildAiProviderDraft,
   canReuseStoredKey,
+  providerLabel,
   providerOption,
   type AiProviderForm,
   type AiProviderKind
@@ -166,12 +167,12 @@ export default function AiProviderScreen() {
           {current.source === 'USER'
             ? <>
               <StatusBadge tone="success" label={t('API key của bạn')} />
-              <Text style={styles.body}>{providerLabel(current.provider)} · {current.model} · ••••{current.keyLast4}</Text>
+              <Text style={styles.body}>{t(providerLabel(current.provider))} · {current.model} · ••••{current.keyLast4}</Text>
             </>
             : current.source === 'SYSTEM'
               ? <>
                 <StatusBadge tone="neutral" label={t('Provider mặc định của máy chủ')} />
-                <Text style={styles.body}>{providerLabel(current.provider)} · {current.model}</Text>
+                <Text style={styles.body}>{t(providerLabel(current.provider))} · {current.model}</Text>
               </>
               : <>
                 <StatusBadge tone="warning" label={t('Chưa có provider')} />
@@ -230,7 +231,12 @@ export default function AiProviderScreen() {
             {errorFor('baseUrl')}
           </>}
 
-          <Text style={styles.label}>{t('API key')}</Text>
+          <View style={styles.keyHeader}>
+            <Text style={styles.label}>{t('API key')}</Text>
+            {option.keyUrl && <Pressable accessibilityRole="link" hitSlop={8} onPress={() => void Linking.openURL(option.keyUrl!)}>
+              <Text style={[styles.label, { color: colors.primary }]}>{t('Lấy API key ↗')}</Text>
+            </Pressable>}
+          </View>
           <TextInput
             accessibilityLabel={t('API key')}
             style={styles.input}
@@ -267,11 +273,6 @@ export default function AiProviderScreen() {
   );
 }
 
-function providerLabel(provider: string | null): string {
-  if (provider === 'FAKE') return t('Giả lập (dev)');
-  return AI_PROVIDER_OPTIONS.find((option) => option.kind === provider)?.label ?? provider ?? '';
-}
-
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.background },
   screen: { width: '100%', maxWidth: 860, alignSelf: 'center', flexGrow: 1, gap: 14, padding: 16 },
@@ -280,6 +281,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   hint: { color: colors.muted, lineHeight: 20 },
   error: { color: colors.danger, fontWeight: '700' },
   label: { color: colors.text, fontWeight: '800' },
+  keyHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   input: { minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, color: colors.text },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: colors.border },

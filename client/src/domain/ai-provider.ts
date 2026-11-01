@@ -6,17 +6,32 @@ export interface AiProviderOption {
   /** Prefilled when the user switches to this provider; empty means "type it yourself". */
   defaultModel: string;
   needsBaseUrl: boolean;
+  /** Where the user creates an API key; null for self-hosted endpoints. */
+  keyUrl: string | null;
 }
 
 export const AI_PROVIDER_OPTIONS: readonly AiProviderOption[] = [
-  { kind: 'ANTHROPIC', label: 'Claude (Anthropic)', defaultModel: 'claude-opus-5-5', needsBaseUrl: false },
-  { kind: 'OPENAI', label: 'OpenAI', defaultModel: '', needsBaseUrl: false },
-  { kind: 'GEMINI', label: 'Google Gemini', defaultModel: '', needsBaseUrl: false },
-  { kind: 'OPENAI_COMPATIBLE', label: 'OpenAI-compatible', defaultModel: '', needsBaseUrl: true }
+  { kind: 'ANTHROPIC', label: 'Claude (Anthropic)', defaultModel: 'claude-opus-5-5', needsBaseUrl: false, keyUrl: 'https://console.anthropic.com/settings/keys' },
+  { kind: 'OPENAI', label: 'OpenAI', defaultModel: '', needsBaseUrl: false, keyUrl: 'https://platform.openai.com/api-keys' },
+  { kind: 'GEMINI', label: 'Google Gemini', defaultModel: '', needsBaseUrl: false, keyUrl: 'https://aistudio.google.com/apikey' },
+  { kind: 'OPENAI_COMPATIBLE', label: 'OpenAI-compatible', defaultModel: '', needsBaseUrl: true, keyUrl: null }
 ];
 
 export function providerOption(kind: AiProviderKind): AiProviderOption {
   return AI_PROVIDER_OPTIONS.find((option) => option.kind === kind)!;
+}
+
+export function providerLabel(provider: string | null): string {
+  if (provider === 'FAKE') return 'Giả lập (dev)';
+  return AI_PROVIDER_OPTIONS.find((option) => option.kind === provider)?.label ?? provider ?? '';
+}
+
+export interface ActiveProviderInfo { source: 'USER' | 'SYSTEM' | 'NONE'; provider: string | null; model: string | null }
+
+/** One-line label of who will generate the next cards; null when nothing is configured. */
+export function describeActiveProvider(config: ActiveProviderInfo | null): { name: string; model: string; source: 'USER' | 'SYSTEM' } | null {
+  if (!config || config.source === 'NONE' || !config.provider) return null;
+  return { name: providerLabel(config.provider), model: config.model ?? '', source: config.source };
 }
 
 export interface AiProviderForm {
