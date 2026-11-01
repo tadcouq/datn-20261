@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { ProcessingJob } from '@prisma/client';
+import { AiConfigService } from '../ai/ai-config.service';
 import { hasSourceText } from '../ai/card-prompt';
 import { ProcessingQueueService } from '../jobs/processing-queue.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -17,7 +18,8 @@ export interface GenerationTarget {
 export class CardGenerationService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly queue: ProcessingQueueService
+    private readonly queue: ProcessingQueueService,
+    private readonly ai: AiConfigService
   ) {}
 
   async hasSource(capture: GenerationTarget): Promise<boolean> {
@@ -37,9 +39,11 @@ export class CardGenerationService {
   /**
    * Cancels pending generations and drops drafts for the capture; when it has
    * source text, queues a new generation. Accepted/rejected cards are kept.
+   * With Apple Intelligence the job is only recorded: the iPhone picks it up and posts the drafts.
    */
   async regenerate(capture: GenerationTarget): Promise<ProcessingJob | null> {
     const withSource = await this.hasSource(capture);
+    const runsOnDevice = withSource && await this.ai.runsOnDevice(capture.ownerId);
     const { cancelled, job } = await this.prisma.$transaction(async (database) => {
       const stale = await database.processingJob.findMany({
         where: { kind: 'CARD_GENERATION', refId: capture.id, status: { in: ['QUEUED', 'RUNNING'] } },
@@ -56,7 +60,8 @@ export class CardGenerationService {
               ownerId: capture.ownerId,
               kind: 'CARD_GENERATION',
               refId: capture.id,
-              idempotencyKey: randomUUID()
+              idempotencyKey: randomUUID(),
+              runsOnDevice
             }
           })
         : null;
@@ -64,7 +69,7 @@ export class CardGenerationService {
     });
 
     await Promise.allSettled(cancelled.map((id) => this.queue.remove(id)));
-    if (!job) return null;
+    if (!job || job.runsOnDevice) return job;
     try {
       await this.queue.enqueueCardGeneration({ processingJobId: job.id, captureId: capture.id });
       return job;

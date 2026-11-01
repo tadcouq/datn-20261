@@ -247,6 +247,8 @@ model ProcessingJob {
   startedAt      DateTime?           @map("started_at") @db.Timestamptz(3)
   finishedAt     DateTime?           @map("finished_at") @db.Timestamptz(3)
   usage          Json?
+  // CARD_GENERATION handled by the client (Apple on-device model): never enqueued in BullMQ.
+  runsOnDevice   Boolean             @default(false) @map("runs_on_device")
   owner          User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
   @@index([ownerId, status, createdAt])
@@ -385,20 +387,23 @@ enum AiProviderKind {
   OPENAI
   OPENAI_COMPATIBLE
   GEMINI
+  // Apple Intelligence on the user's iPhone: no key, the client generates and posts the drafts.
+  APPLE_ON_DEVICE
 }
 
 // One BYOK configuration per user. The API key is write-only: stored as
 // AES-256-GCM ciphertext and only its last 4 characters are ever returned.
+// APPLE_ON_DEVICE rows have no key: the key columns are null.
 model UserAiProvider {
   id            String         @id @default(uuid()) @db.Uuid
   ownerId       String         @unique @map("owner_id") @db.Uuid
   provider      AiProviderKind
   model         String         @db.VarChar(100)
   baseUrl       String?        @map("base_url") @db.VarChar(500)
-  keyCiphertext Bytes          @map("key_ciphertext")
-  keyIv         Bytes          @map("key_iv")
-  keyTag        Bytes          @map("key_tag")
-  keyLast4      String         @map("key_last4") @db.VarChar(4)
+  keyCiphertext Bytes?         @map("key_ciphertext")
+  keyIv         Bytes?         @map("key_iv")
+  keyTag        Bytes?         @map("key_tag")
+  keyLast4      String?        @map("key_last4") @db.VarChar(4)
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
   owner         User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)

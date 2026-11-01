@@ -24,6 +24,7 @@ function harness(options: { masterKey?: string; system?: Record<string, string>;
       findUnique: async () => row,
       create: async ({ data }: any) => (row = { ...data, updatedAt: new Date() }),
       update: async ({ data }: any) => (row = { ...row, ...data, updatedAt: new Date() }),
+      upsert: async ({ create, update }: any) => (row = row ? { ...row, ...update, updatedAt: new Date() } : { ...create, updatedAt: new Date() }),
       deleteMany: async () => { row = null; return { count: 1 }; }
     }
   };
@@ -99,6 +100,29 @@ describe('AiProviderService', () => {
     assert.equal(result.cardCount, 1);
     assert.equal(used[0].apiKey, 'sk-ant-abcdef1234');
     assert.equal(used[0].model, 'claude-sonnet-5-5');
+  });
+
+  it('stores Apple Intelligence without a key, dropping the previous one', async () => {
+    const { service, ai, row } = harness({ system: { provider: 'FAKE' } });
+    await service.save('owner', { provider: 'ANTHROPIC', model: 'claude-opus-5-5', apiKey: 'sk-ant-abcdef1234' });
+    const saved = await service.save('owner', { provider: 'APPLE_ON_DEVICE' });
+    assert.equal(saved.provider, 'APPLE_ON_DEVICE');
+    assert.equal(saved.model, 'apple-on-device');
+    assert.equal(saved.keyLast4, null);
+    assert.equal(row().keyCiphertext, null);
+    assert.equal(await ai.runsOnDevice('owner'), true);
+    // The worker never runs these jobs; anything queued before the switch uses the system default.
+    assert.equal((await ai.resolve('owner'))?.source, 'SYSTEM');
+    await assert.rejects(service.test('owner', {}), (error: any) => error.getResponse().code === 'AI_PROVIDER_ON_DEVICE');
+  });
+
+  it('keeps the Apple choice visible when key storage is disabled', async () => {
+    const { service } = harness({ masterKey: '' });
+    await service.save('owner', { provider: 'APPLE_ON_DEVICE' });
+    const current = await service.get('owner');
+    assert.equal(current.source, 'USER');
+    assert.equal(current.provider, 'APPLE_ON_DEVICE');
+    assert.equal(current.keysEnabled, false);
   });
 
   it('returns provider failures as a result instead of an HTTP error', async () => {

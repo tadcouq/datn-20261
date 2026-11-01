@@ -1,5 +1,8 @@
 export type AiProviderKind = 'ANTHROPIC' | 'OPENAI' | 'OPENAI_COMPATIBLE' | 'GEMINI';
 export type LlmProviderKind = AiProviderKind | 'FAKE';
+/** Stored provider kind that never runs on the server: the iPhone generates drafts with Apple's on-device model. */
+export const ON_DEVICE_PROVIDER = 'APPLE_ON_DEVICE' as const;
+export const ON_DEVICE_MODEL = 'apple-on-device';
 
 export interface LlmConfig {
   provider: LlmProviderKind;

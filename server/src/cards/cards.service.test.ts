@@ -131,14 +131,17 @@ describe('CardsService.generate', () => {
 });
 
 describe('CardGenerationService.regenerate', () => {
-  function generationHarness(options: { slideText?: string; enqueueFails?: boolean } = {}) {
+  function generationHarness(options: { slideText?: string; enqueueFails?: boolean; onDevice?: boolean } = {}) {
     const events: string[] = [];
     const prisma: any = {
       slide: { findUnique: async () => ({ text: options.slideText ?? '' }) },
       processingJob: {
         findMany: async () => [{ id: 'old-job' }],
         updateMany: async ({ data }: any) => { events.push(`cancel:${data.status}`); return { count: 1 }; },
-        create: async ({ data }: any) => { events.push(`create:${data.kind}`); return { id: 'new-job', status: 'QUEUED', ...data }; },
+        create: async ({ data }: any) => {
+          events.push(`create:${data.kind}${data.runsOnDevice ? ':device' : ''}`);
+          return { id: 'new-job', status: 'QUEUED', ...data };
+        },
         update: async ({ data }: any) => { events.push(`update:${data.status}:${data.errorCode}`); return { id: 'new-job', ...data }; }
       },
       card: { deleteMany: async ({ where }: any) => { events.push(`delete:${where.state}`); return { count: 2 }; } },
@@ -151,7 +154,8 @@ describe('CardGenerationService.regenerate', () => {
         events.push(`enqueue:${job.processingJobId}`);
       }
     };
-    return { service: new CardGenerationService(prisma, queue), events };
+    const ai: any = { runsOnDevice: async () => options.onDevice ?? false };
+    return { service: new CardGenerationService(prisma, queue, ai), events };
   }
   const target = { id: 'c1', ownerId: 'owner', slideId: 'slide', ocrText: '' };
 
@@ -160,6 +164,13 @@ describe('CardGenerationService.regenerate', () => {
     const job = await service.regenerate(target);
     assert.equal(job?.id, 'new-job');
     assert.deepEqual(events, ['cancel:CANCELLED', 'delete:DRAFT', 'create:CARD_GENERATION', 'remove:old-job', 'enqueue:new-job']);
+  });
+
+  it('leaves on-device jobs to the iPhone instead of the queue', async () => {
+    const { service, events } = generationHarness({ slideText: 'Nội dung slide', onDevice: true });
+    const job = await service.regenerate(target);
+    assert.equal(job?.runsOnDevice, true);
+    assert.deepEqual(events, ['cancel:CANCELLED', 'delete:DRAFT', 'create:CARD_GENERATION:device', 'remove:old-job']);
   });
 
   it('only clears drafts when there is no source text', async () => {
@@ -173,5 +184,87 @@ describe('CardGenerationService.regenerate', () => {
     const job = await service.regenerate(target);
     assert.equal(job?.status, 'FAILED');
     assert.equal(events.at(-1), 'update:FAILED:CARD_ENQUEUE_FAILED');
+  });
+});
+
+describe('CardsService on-device drafts', () => {
+  const capture = { id: 'c1', ownerId: 'owner', weekId: 'week', slideId: 's1', ocrText: 'ghi chú bảng', slide: { text: 'Quang hợp tạo ra glucose và oxy' } };
+
+  function deviceHarness(job: Record<string, unknown> | null, claimable = true) {
+    const events: string[] = [];
+    let created: any[] = [];
+    const prisma: any = {
+      capture: { findFirst: async ({ where }: any) => (where.ownerId === 'owner' ? capture : null) },
+      processingJob: {
+        findFirst: async ({ where }: any) => (job && (!where.id || where.id === job.id) ? job : null),
+        updateMany: async ({ where, data }: any) => {
+          events.push(`job:${data.status}:${data.errorCode ?? ''}`);
+          assert.deepEqual(where.status, { in: ['QUEUED', 'RUNNING'] });
+          return { count: claimable ? 1 : 0 };
+        }
+      },
+      card: {
+        findMany: async ({ where }: any) => (where.state === 'DRAFT' && where.captureId
+          ? created.map((data, index) => ({ ...card(data), id: `new-${index}` }))
+          : [{ front: 'Quang hợp tạo ra gì?', captureId: 'other', state: 'ACCEPTED' }]),
+        deleteMany: async () => { events.push('delete:DRAFT'); return { count: 1 }; },
+        createMany: async ({ data }: any) => { created = data; return { count: data.length }; }
+      },
+      $transaction: async (action: any) => action(prisma)
+    };
+    return { service: new CardsService(prisma, {} as any), events, created: () => created };
+  }
+  const openJob = { id: 'job-1', ownerId: 'owner', status: 'QUEUED', runsOnDevice: true };
+
+  it('hands the iPhone the source text, the open job and the fronts to avoid', async () => {
+    const source = await deviceHarness(openJob).service.cardSource('owner', 'c1');
+    assert.equal(source.jobId, 'job-1');
+    assert.equal(source.slideText, capture.slide.text);
+    assert.equal(source.ocrText, 'ghi chú bảng');
+    assert.deepEqual(source.existingFronts, ['Quang hợp tạo ra gì?']);
+    assert.equal(source.promptVersion, 'cards-v1-device');
+    await assert.rejects(
+      deviceHarness(openJob).service.cardSource('intruder', 'c1'),
+      (error: any) => error.getResponse().code === 'CAPTURE_NOT_FOUND'
+    );
+  });
+
+  it('stores device cards through the same quote and duplicate checks as the worker', async () => {
+    const { service, events, created } = deviceHarness(openJob);
+    const result = await service.submitDeviceDrafts('owner', 'c1', {
+      jobId: 'job-1',
+      cards: [
+        { front: 'Quang hợp tạo ra gì?', back: 'Glucose và oxy', sourceQuote: 'tạo ra glucose và oxy' },
+        { front: 'Sản phẩm phụ của quang hợp?', back: 'Oxy', sourceQuote: 'tạo ra glucose và oxy' },
+        { front: 'Ai phát hiện?', back: 'Không rõ', sourceQuote: 'câu không có trong nguồn' }
+      ]
+    });
+    assert.equal(result.status, 'SUCCEEDED');
+    assert.deepEqual(events, ['job:SUCCEEDED:', 'delete:DRAFT']);
+    assert.deepEqual(created().map((item: any) => [item.front, item.flag]), [
+      ['Sản phẩm phụ của quang hợp?', 'OK'],
+      ['Ai phát hiện?', 'SUSPECT']
+    ]);
+    assert.equal(created()[0].generator, 'APPLE_ON_DEVICE:apple-on-device');
+    assert.equal(created()[0].promptVersion, 'cards-v1-device');
+    assert.equal(result.cards.length, 2);
+  });
+
+  it('records a device failure on the job', async () => {
+    const { service, events } = deviceHarness(openJob);
+    const result = await service.submitDeviceDrafts('owner', 'c1', { jobId: 'job-1', errorCode: 'APPLE_AI_UNAVAILABLE' });
+    assert.equal(result.status, 'FAILED');
+    assert.deepEqual(events, ['job:FAILED:APPLE_AI_UNAVAILABLE']);
+  });
+
+  it('refuses results for finished, cancelled, server-side or unknown jobs', async () => {
+    const stale = (promise: Promise<unknown>) =>
+      assert.rejects(promise, (error: any) => error.getResponse().code === 'CARD_GENERATION_STALE');
+    await stale(deviceHarness({ ...openJob, status: 'CANCELLED' }).service.submitDeviceDrafts('owner', 'c1', { jobId: 'job-1', cards: [] }));
+    await stale(deviceHarness(null).service.submitDeviceDrafts('owner', 'c1', { jobId: 'job-1', cards: [] }));
+    // Cancelled by a newer confirm between the read and the write.
+    const raced = deviceHarness(openJob, false);
+    await stale(raced.service.submitDeviceDrafts('owner', 'c1', { jobId: 'job-1', cards: [{ front: 'Q', back: 'A', sourceQuote: '' }] }));
+    assert.deepEqual(raced.events, ['job:SUCCEEDED:']);
   });
 });

@@ -1,12 +1,17 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { Card, ProcessingJob } from '@prisma/client';
+import { DEVICE_PROMPT_VERSION, finalizeCards, MAX_CARDS } from '../ai/card-prompt';
+import { ON_DEVICE_MODEL, ON_DEVICE_PROVIDER } from '../ai/llm.types';
 import { DomainException } from '../common/domain.exception';
 import { PrismaService } from '../prisma/prisma.service';
 import { CardGenerationService } from './card-generation.service';
-import type { ListCardsQueryDto, UpdateCardDto } from './cards.dto';
+import type { ListCardsQueryDto, SubmitDeviceDraftsDto, UpdateCardDto } from './cards.dto';
+import { existingFronts, writeDrafts } from './draft-writer';
 
 const DAY_MS = 86_400_000;
 const GENERATION_WINDOW_MS = 7 * DAY_MS;
+
+const OPEN_STATUSES = ['QUEUED', 'RUNNING'] as const;
 
 const weekInclude = {
   week: { select: { id: true, index: true, title: true, course: { select: { id: true, title: true, code: true } } } }
@@ -120,8 +125,103 @@ export class CardsService {
     return this.toGeneration(job!, capture);
   }
 
+  /** What the iPhone needs to run an on-device generation for this capture. */
+  async cardSource(ownerId: string, captureId: string) {
+    const capture = await this.findCapture(ownerId, captureId);
+    const job = await this.prisma.processingJob.findFirst({
+      where: { kind: 'CARD_GENERATION', refId: capture.id, runsOnDevice: true, status: { in: [...OPEN_STATUSES] } },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true }
+    });
+    return {
+      captureId: capture.id,
+      jobId: job?.id ?? null,
+      slideText: capture.slide?.text ?? '',
+      ocrText: capture.ocrText,
+      existingFronts: await existingFronts(this.prisma, capture),
+      maxCards: MAX_CARDS,
+      promptVersion: DEVICE_PROMPT_VERSION
+    };
+  }
+
+  /**
+   * Stores the drafts an iPhone generated with Apple Intelligence. The same checks as the worker
+   * apply (quote must be in the source, no repeated fronts); a stale job is refused.
+   */
+  async submitDeviceDrafts(ownerId: string, captureId: string, input: SubmitDeviceDraftsDto) {
+    const capture = await this.findCapture(ownerId, captureId);
+    const job = await this.prisma.processingJob.findFirst({
+      where: { id: input.jobId, ownerId, kind: 'CARD_GENERATION', refId: capture.id, runsOnDevice: true }
+    });
+    if (!job || !(OPEN_STATUSES as readonly string[]).includes(job.status)) this.stale();
+    const claim = { ownerId, status: { in: [...OPEN_STATUSES] } };
+
+    if (input.errorCode) {
+      const failed = await this.prisma.processingJob.updateMany({
+        where: { ...claim, id: job.id },
+        data: {
+          status: 'FAILED',
+          attempts: { increment: 1 },
+          errorCode: input.errorCode,
+          errorMessage: (input.message ?? 'Apple Intelligence không tạo được thẻ.').slice(0, 500),
+          finishedAt: new Date()
+        }
+      });
+      if (failed.count === 0) this.stale();
+      return { status: 'FAILED' as const, cards: [] };
+    }
+
+    const source = { slideText: capture.slide?.text ?? '', ocrText: capture.ocrText };
+    const parsed = (input.cards ?? [])
+      .map((card) => ({ front: card.front.trim(), back: card.back.trim(), sourceQuote: card.sourceQuote.trim() }))
+      .filter((card) => card.front && card.back)
+      .slice(0, MAX_CARDS);
+    const cards = finalizeCards(parsed, source, await existingFronts(this.prisma, capture));
+    const written = await writeDrafts(this.prisma, {
+      jobId: job.id,
+      claim,
+      capture,
+      cards,
+      promptVersion: DEVICE_PROMPT_VERSION,
+      generator: `${ON_DEVICE_PROVIDER}:${ON_DEVICE_MODEL}`,
+      usage: {
+        source: 'DEVICE',
+        provider: ON_DEVICE_PROVIDER,
+        model: ON_DEVICE_MODEL,
+        promptVersion: DEVICE_PROMPT_VERSION,
+        inputTokens: null,
+        outputTokens: null,
+        cards: cards.length
+      }
+    });
+    if (!written) this.stale();
+    const drafts = await this.prisma.card.findMany({
+      where: { captureId: capture.id, state: 'DRAFT' },
+      include: weekInclude,
+      orderBy: { createdAt: 'asc' }
+    });
+    return { status: 'SUCCEEDED' as const, cards: drafts.map((card) => this.toResponse(card)) };
+  }
+
+  private async findCapture(ownerId: string, captureId: string) {
+    const capture = await this.prisma.capture.findFirst({
+      where: { id: captureId, ownerId, week: { course: { archivedAt: null } } },
+      include: { slide: { select: { text: true } } }
+    });
+    if (!capture) throw new DomainException(HttpStatus.NOT_FOUND, 'CAPTURE_NOT_FOUND', 'Không tìm thấy ảnh chụp.');
+    return capture;
+  }
+
+  private stale(): never {
+    throw new DomainException(
+      HttpStatus.CONFLICT,
+      'CARD_GENERATION_STALE',
+      'Yêu cầu tạo thẻ này đã cũ hoặc đã xong; danh sách sẽ được làm mới.'
+    );
+  }
+
   private toGeneration(
-    job: Pick<ProcessingJob, 'id' | 'status' | 'attempts' | 'errorCode' | 'errorMessage' | 'createdAt'>,
+    job: Pick<ProcessingJob, 'id' | 'status' | 'attempts' | 'errorCode' | 'errorMessage' | 'createdAt' | 'runsOnDevice'>,
     capture: GenerationCapture
   ) {
     return {
@@ -133,6 +233,7 @@ export class CardsService {
       attempts: job.attempts,
       errorCode: job.errorCode,
       errorMessage: job.errorMessage,
+      runsOnDevice: job.runsOnDevice,
       createdAt: job.createdAt,
       week: this.toWeek(capture.week)
     };

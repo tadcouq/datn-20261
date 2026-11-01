@@ -3,7 +3,7 @@ import type { UserAiProvider } from '@prisma/client';
 import { AiConfigService } from '../ai/ai-config.service';
 import { buildCardRequest, parseCardReply } from '../ai/card-prompt';
 import { last4 } from '../ai/key-cipher';
-import { LlmError, type LlmConfig } from '../ai/llm.types';
+import { LlmError, ON_DEVICE_MODEL, ON_DEVICE_PROVIDER, type LlmConfig } from '../ai/llm.types';
 import { assertPublicHost, parseBaseUrl, UnsafeUrlError } from '../ai/url-guard';
 import { DomainException } from '../common/domain.exception';
 import { PrismaService } from '../prisma/prisma.service';
@@ -24,7 +24,8 @@ export class AiProviderService {
   async get(ownerId: string) {
     const stored = await this.prisma.userAiProvider.findUnique({ where: { ownerId } });
     const keysEnabled = this.ai.cipher !== null;
-    if (stored && keysEnabled) return { ...this.toResponse(stored), keysEnabled };
+    // The on-device choice stores no key, so it stays valid without the master key.
+    if (stored && (keysEnabled || stored.provider === ON_DEVICE_PROVIDER)) return { ...this.toResponse(stored), keysEnabled };
     const system = this.ai.systemConfig();
     return {
       source: system ? 'SYSTEM' as const : 'NONE' as const,
@@ -38,6 +39,7 @@ export class AiProviderService {
   }
 
   async save(ownerId: string, input: SaveAiProviderDto) {
+    if (input.provider === ON_DEVICE_PROVIDER) return this.saveOnDevice(ownerId);
     const cipher = this.requireCipher();
     const existing = await this.prisma.userAiProvider.findUnique({ where: { ownerId } });
     const apiKey = input.apiKey?.trim();
@@ -53,7 +55,7 @@ export class AiProviderService {
     const key = apiKey ? cipher.encrypt(apiKey, ownerId) : null;
     const data = {
       provider: input.provider,
-      model: input.model.trim(),
+      model: input.model!.trim(),
       baseUrl,
       ...(key && apiKey
         ? { keyCiphertext: key.ciphertext, keyIv: key.iv, keyTag: key.tag, keyLast4: last4(apiKey) }
@@ -72,6 +74,25 @@ export class AiProviderService {
           }
         });
     return { ...this.toResponse(saved), keysEnabled: true };
+  }
+
+  /** Apple Intelligence runs on the iPhone: nothing secret to store, any previous key is dropped. */
+  private async saveOnDevice(ownerId: string) {
+    const data = {
+      provider: ON_DEVICE_PROVIDER,
+      model: ON_DEVICE_MODEL,
+      baseUrl: null,
+      keyCiphertext: null,
+      keyIv: null,
+      keyTag: null,
+      keyLast4: null
+    };
+    const saved = await this.prisma.userAiProvider.upsert({
+      where: { ownerId },
+      create: { ownerId, ...data },
+      update: data
+    });
+    return { ...this.toResponse(saved), keysEnabled: this.ai.cipher !== null };
   }
 
   async remove(ownerId: string): Promise<void> {
@@ -113,6 +134,13 @@ export class AiProviderService {
   }
 
   private async testConfig(ownerId: string, input: TestAiProviderDto): Promise<LlmConfig> {
+    if (!input.provider && await this.ai.runsOnDevice(ownerId)) {
+      throw new DomainException(
+        HttpStatus.CONFLICT,
+        'AI_PROVIDER_ON_DEVICE',
+        'Apple Intelligence chạy trên iPhone; máy chủ không kiểm tra được.'
+      );
+    }
     if (!input.provider) {
       const resolved = await this.ai.resolve(ownerId);
       if (!resolved) {
