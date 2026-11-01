@@ -2309,31 +2309,33 @@ components:
           type: string
           format: date-time
         week:
+          $ref: "#/components/schemas/CardWeek"
+    CardWeek:
+      type: object
+      required: [id, index, title, course]
+      properties:
+        id:
+          type: string
+          format: uuid
+        index:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+        course:
           type: object
-          required: [id, index, title, course]
+          required: [id, title, code]
           properties:
             id:
               type: string
               format: uuid
-            index:
-              type: integer
-              minimum: 1
             title:
               type: string
-            course:
-              type: object
-              required: [id, title, code]
-              properties:
-                id:
-                  type: string
-                  format: uuid
-                title:
-                  type: string
-                code:
-                  type: [string, "null"]
+            code:
+              type: [string, "null"]
     CardGeneration:
       type: object
-      required: [jobId, captureId, weekId, takenAt, status, attempts, errorCode, errorMessage, createdAt]
+      required: [jobId, captureId, weekId, takenAt, status, attempts, errorCode, errorMessage, createdAt, week]
       properties:
         jobId:
           type: string
@@ -2364,6 +2366,8 @@ components:
         createdAt:
           type: string
           format: date-time
+        week:
+          $ref: "#/components/schemas/CardWeek"
     UpdateCardRequest:
       type: object
       additionalProperties: false
@@ -2526,8 +2530,8 @@ components:
         errorCode:
           type: [string, "null"]
           description: >-
-            Ví dụ AI_PROVIDER_AUTH_FAILED, AI_PROVIDER_RATE_LIMITED, AI_PROVIDER_TIMEOUT,
-            AI_OUTPUT_INVALID, AI_BASE_URL_UNSAFE, AI_PROVIDER_UNAVAILABLE.
+            Ví dụ AI_PROVIDER_AUTH_FAILED, AI_PROVIDER_RATE_LIMITED, AI_MODEL_NOT_FOUND,
+            AI_OUTPUT_INVALID, AI_BASE_URL_UNSAFE, AI_PROVIDER_UNAVAILABLE (gồm cả timeout).
         message:
           type: [string, "null"]
           description: Không bao giờ chứa API key.

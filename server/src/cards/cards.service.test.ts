@@ -81,11 +81,11 @@ describe('CardsService.generations', () => {
       capture: {
         findMany: async ({ where }: any) => where.id.in
           .filter((id: string) => id !== 'c3')
-          .map((id: string) => ({ id, weekId: 'week', takenAt: at(10) }))
+          .map((id: string) => ({ id, weekId: 'week', takenAt: at(10), week }))
       }
     };
     const result = await new CardsService(prisma, {} as any).generations('owner');
-    assert.deepEqual(result.map((job) => [job.jobId, job.status]), [['j4', 'FAILED']]);
+    assert.deepEqual(result.map((job) => [job.jobId, job.status, job.week.title]), [['j4', 'FAILED', 'Tuần 3']]);
   });
 });
 
@@ -99,7 +99,7 @@ describe('CardsService.generate', () => {
     };
     return new CardsService(prisma, generation);
   }
-  const confirmed = { id: 'c1', weekId: 'week', matchStatus: 'CONFIRMED', takenAt: new Date() };
+  const confirmed = { id: 'c1', weekId: 'week', matchStatus: 'CONFIRMED', takenAt: new Date(), week };
 
   it('queues a new generation for a confirmed capture', async () => {
     assert.equal((await generateHarness(confirmed).generate('owner', 'c1')).status, 'QUEUED');
