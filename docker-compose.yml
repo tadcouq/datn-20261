@@ -88,6 +88,13 @@ services:
       S3_ACCESS_KEY: studysnap
       S3_SECRET_KEY: studysnap_minio_dev_only
       S3_FORCE_PATH_STYLE: "true"
+      # Khoá mã hoá API key BYOK, chỉ dùng cho local. FAKE tạo card không cần mạng;
+      # đặt AI_SYSTEM_PROVIDER/MODEL/API_KEY trong shell để thử provider thật.
+      AI_KEY_ENCRYPTION_KEY: lwkmghmoQrdVI8vAWiosqnll+sKTMyW6A+HDXIbKKoc=
+      AI_SYSTEM_PROVIDER: ${AI_SYSTEM_PROVIDER:-FAKE}
+      AI_SYSTEM_MODEL: ${AI_SYSTEM_MODEL:-}
+      AI_SYSTEM_API_KEY: ${AI_SYSTEM_API_KEY:-}
+      AI_SYSTEM_BASE_URL: ${AI_SYSTEM_BASE_URL:-}
     ports:
       - "3000:3000"
     depends_on:

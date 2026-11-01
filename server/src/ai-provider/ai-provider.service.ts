@@ -1,0 +1,179 @@
+import { HttpStatus, Injectable } from '@nestjs/common';
+import type { UserAiProvider } from '@prisma/client';
+import { AiConfigService } from '../ai/ai-config.service';
+import { buildCardRequest, parseCardReply } from '../ai/card-prompt';
+import { last4 } from '../ai/key-cipher';
+import { LlmError, type LlmConfig } from '../ai/llm.types';
+import { assertPublicHost, parseBaseUrl, UnsafeUrlError } from '../ai/url-guard';
+import { DomainException } from '../common/domain.exception';
+import { PrismaService } from '../prisma/prisma.service';
+import type { SaveAiProviderDto, TestAiProviderDto } from './ai-provider.dto';
+
+const TEST_SOURCE = {
+  slideText: 'Quang hợp là quá trình thực vật dùng năng lượng ánh sáng để tổng hợp glucose từ CO2 và nước, giải phóng oxy.',
+  ocrText: ''
+};
+
+@Injectable()
+export class AiProviderService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly ai: AiConfigService
+  ) {}
+
+  async get(ownerId: string) {
+    const stored = await this.prisma.userAiProvider.findUnique({ where: { ownerId } });
+    const keysEnabled = this.ai.cipher !== null;
+    if (stored && keysEnabled) return { ...this.toResponse(stored), keysEnabled };
+    const system = this.ai.systemConfig();
+    return {
+      source: system ? 'SYSTEM' as const : 'NONE' as const,
+      provider: system?.provider ?? null,
+      model: system?.model ?? null,
+      baseUrl: null,
+      keyLast4: null,
+      updatedAt: null,
+      keysEnabled
+    };
+  }
+
+  async save(ownerId: string, input: SaveAiProviderDto) {
+    const cipher = this.requireCipher();
+    const existing = await this.prisma.userAiProvider.findUnique({ where: { ownerId } });
+    const apiKey = input.apiKey?.trim();
+    if (!apiKey && (!existing || existing.provider !== input.provider)) {
+      throw new DomainException(
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        'AI_KEY_REQUIRED',
+        'Cần nhập API key cho provider này.',
+        [{ field: 'apiKey', reason: 'required' }]
+      );
+    }
+    const baseUrl = input.provider === 'OPENAI_COMPATIBLE' ? await this.checkBaseUrl(input.baseUrl ?? '') : null;
+    const key = apiKey ? cipher.encrypt(apiKey, ownerId) : null;
+    const data = {
+      provider: input.provider,
+      model: input.model.trim(),
+      baseUrl,
+      ...(key && apiKey
+        ? { keyCiphertext: key.ciphertext, keyIv: key.iv, keyTag: key.tag, keyLast4: last4(apiKey) }
+        : {})
+    };
+    const saved = existing
+      ? await this.prisma.userAiProvider.update({ where: { ownerId }, data })
+      : await this.prisma.userAiProvider.create({
+          data: {
+            ownerId,
+            ...data,
+            keyCiphertext: key!.ciphertext,
+            keyIv: key!.iv,
+            keyTag: key!.tag,
+            keyLast4: last4(apiKey!)
+          }
+        });
+    return { ...this.toResponse(saved), keysEnabled: true };
+  }
+
+  async remove(ownerId: string): Promise<void> {
+    await this.prisma.userAiProvider.deleteMany({ where: { ownerId } });
+  }
+
+  /** One small generation with the card schema; reports the provider's verdict instead of throwing. */
+  async test(ownerId: string, input: TestAiProviderDto) {
+    const config = await this.testConfig(ownerId, input);
+    const startedAt = Date.now();
+    try {
+      const llm = this.ai.create(config);
+      const result = await llm.complete(buildCardRequest(TEST_SOURCE, 4000));
+      const cards = parseCardReply(result.text);
+      return {
+        ok: true,
+        provider: config.provider,
+        model: config.model,
+        latencyMs: Date.now() - startedAt,
+        cardCount: cards.length,
+        errorCode: null,
+        message: null
+      };
+    } catch (error) {
+      const failure = error instanceof LlmError
+        ? { errorCode: error.code, message: error.message }
+        : error instanceof UnsafeUrlError
+          ? { errorCode: 'AI_BASE_URL_UNSAFE', message: error.message }
+          : { errorCode: 'AI_PROVIDER_UNAVAILABLE', message: 'Không kiểm tra được provider.' };
+      return {
+        ok: false,
+        provider: config.provider,
+        model: config.model,
+        latencyMs: Date.now() - startedAt,
+        cardCount: 0,
+        ...failure
+      };
+    }
+  }
+
+  private async testConfig(ownerId: string, input: TestAiProviderDto): Promise<LlmConfig> {
+    if (!input.provider) {
+      const resolved = await this.ai.resolve(ownerId);
+      if (!resolved) {
+        throw new DomainException(HttpStatus.CONFLICT, 'AI_PROVIDER_NOT_CONFIGURED', 'Chưa cấu hình AI provider.');
+      }
+      return resolved.config;
+    }
+    let apiKey = input.apiKey?.trim();
+    if (!apiKey) {
+      const stored = await this.ai.resolve(ownerId);
+      if (stored?.source === 'USER' && stored.config.provider === input.provider) apiKey = stored.config.apiKey;
+    }
+    if (!apiKey) {
+      throw new DomainException(
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        'AI_KEY_REQUIRED',
+        'Cần nhập API key cho provider này.',
+        [{ field: 'apiKey', reason: 'required' }]
+      );
+    }
+    const baseUrl = input.provider === 'OPENAI_COMPATIBLE' ? await this.checkBaseUrl(input.baseUrl ?? '') : null;
+    return { provider: input.provider, model: input.model!.trim(), apiKey, baseUrl };
+  }
+
+  private async checkBaseUrl(raw: string): Promise<string> {
+    const allowPrivate = this.ai.limits.allowPrivateBaseUrl;
+    try {
+      const url = parseBaseUrl(raw, allowPrivate);
+      await assertPublicHost(url, allowPrivate);
+      return url.toString().replace(/\/+$/, '');
+    } catch (error) {
+      if (!(error instanceof UnsafeUrlError)) throw error;
+      throw new DomainException(
+        HttpStatus.UNPROCESSABLE_ENTITY,
+        'AI_BASE_URL_UNSAFE',
+        error.message,
+        [{ field: 'baseUrl', reason: 'unsafe' }]
+      );
+    }
+  }
+
+  private requireCipher() {
+    const cipher = this.ai.cipher;
+    if (!cipher) {
+      throw new DomainException(
+        HttpStatus.SERVICE_UNAVAILABLE,
+        'AI_KEYS_DISABLED',
+        'Máy chủ chưa bật lưu API key (thiếu AI_KEY_ENCRYPTION_KEY).'
+      );
+    }
+    return cipher;
+  }
+
+  private toResponse(stored: UserAiProvider) {
+    return {
+      source: 'USER' as const,
+      provider: stored.provider,
+      model: stored.model,
+      baseUrl: stored.baseUrl,
+      keyLast4: stored.keyLast4,
+      updatedAt: stored.updatedAt
+    };
+  }
+}

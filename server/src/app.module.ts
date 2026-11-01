@@ -9,6 +9,8 @@ import { GroupsModule } from './groups/groups.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { SharesModule } from './shares/shares.module';
 import { AdminModule } from './admin/admin.module';
+import { AiProviderModule } from './ai-provider/ai-provider.module';
+import { CardsModule } from './cards/cards.module';
 import { CapturesModule } from './captures/captures.module';
 import { CoursesModule } from './courses/courses.module';
 import { DecksModule } from './decks/decks.module';
@@ -38,6 +40,8 @@ import type { Environment } from './config/env';
     JobsModule,
     SlidesModule,
     CapturesModule,
+    CardsModule,
+    AiProviderModule,
     StatusModule
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }]

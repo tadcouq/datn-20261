@@ -1334,17 +1334,19 @@ paths:
     post:
       tags: [Cards]
       operationId: generateCaptureCards
-      summary: Yêu cầu sinh 1–3 Card nháp cho Capture đã xác nhận
+      summary: Sinh lại 1–3 Card nháp cho Capture đã xác nhận
       description: >-
-        Chỉ chấp nhận Capture CONFIRMED hoặc NONE. Tạo ProcessingJob CARD_GENERATION dùng
-        provider của người dùng hoặc provider hệ thống. Chỉ OCR text và slide text được gửi
-        tới provider. Gửi lại cùng Idempotency-Key trả về job đã tạo.
-      x-implementation-status: planned
+        Confirm Capture đã tự xếp hàng job sinh Card; endpoint này dùng để thử lại sau lỗi. Chỉ
+        chấp nhận Capture CONFIRMED hoặc NONE. Huỷ job cũ, xoá Card DRAFT của Capture rồi tạo
+        ProcessingJob CARD_GENERATION dùng provider của người dùng hoặc provider hệ thống. Chỉ
+        OCR text và slide text được gửi tới provider (không gửi ghi chú, không gửi ảnh). Đang có
+        job QUEUED/RUNNING thì trả 409 nên không cần Idempotency-Key. Nếu không xếp hàng được,
+        job trả về có status FAILED và errorCode CARD_ENQUEUE_FAILED.
+      x-implementation-status: implemented
       security:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/CaptureId"
-        - $ref: "#/components/parameters/IdempotencyKey"
       responses:
         "202":
           description: Job sinh Card đã được xếp hàng
@@ -1356,42 +1358,52 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: "#/components/schemas/ProcessingJob"
+                        $ref: "#/components/schemas/CardGeneration"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/CaptureNotFound"
         "409":
-          description: Capture chưa được xác nhận (CAPTURE_NOT_CONFIRMED) hoặc đang có job sinh Card chạy
+          description: >-
+            CAPTURE_NOT_CONFIRMED (Capture chưa xác nhận) hoặc CARD_GENERATION_IN_PROGRESS
+            (đang có job sinh Card)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          description: CARD_SOURCE_EMPTY — Capture không có OCR text và slide text để sinh Card
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
         "429":
           $ref: "#/components/responses/RateLimited"
-        "503":
-          description: Hàng đợi không khả dụng (QUEUE_UNAVAILABLE)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorEnvelope"
 
-  /weeks/{weekId}/cards:
+  /cards:
     get:
       tags: [Cards]
-      operationId: listWeekCards
-      summary: Liệt kê Card của tuần theo trạng thái
-      x-implementation-status: planned
+      operationId: listCards
+      summary: Liệt kê Card theo trạng thái, có thể lọc theo tuần
+      description: >-
+        Bỏ qua Card thuộc Course đã lưu trữ. Mỗi Card kèm thông tin Week và Course để client
+        nhóm Draft inbox theo tuần.
+      x-implementation-status: implemented
       security:
         - bearerAuth: []
       parameters:
-        - $ref: "#/components/parameters/WeekId"
         - name: state
           in: query
           required: false
           schema:
             type: string
             enum: [DRAFT, ACCEPTED, REJECTED]
+        - name: weekId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
       responses:
         "200":
           description: Danh sách Card
@@ -1408,8 +1420,38 @@ paths:
                           $ref: "#/components/schemas/Card"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "404":
-          $ref: "#/components/responses/WeekNotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /cards/generation:
+    get:
+      tags: [Cards]
+      operationId: listCardGenerations
+      summary: Job sinh Card đang chờ, đang chạy hoặc lỗi
+      description: >-
+        Với mỗi Capture chỉ xét job CARD_GENERATION mới nhất trong 7 ngày; trả về khi job đó
+        QUEUED, RUNNING hoặc FAILED. Client dùng để hiện trạng thái "đang tạo thẻ" và nút thử lại.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Danh sách job
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/CardGeneration"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -1417,11 +1459,13 @@ paths:
     patch:
       tags: [Cards]
       operationId: updateCard
-      summary: Sửa nội dung, chấp nhận hoặc loại Card
+      summary: Chấp nhận (có thể kèm sửa) hoặc loại Card
       description: >-
-        Chuyển DRAFT sang ACCEPTED đặt reviewStep 0 và nextReviewAt = now + 1 ngày.
-        Sửa front/back của Card ACCEPTED không đổi lịch ôn. Không cho chuyển ACCEPTED về DRAFT.
-      x-implementation-status: planned
+        ACCEPT chuyển DRAFT sang ACCEPTED, đặt reviewStep 0 và nextReviewAt = now + 1 ngày;
+        front/back gửi kèm được áp dụng ("Sửa + Accept"). ACCEPT trên Card ACCEPTED chỉ sửa
+        nội dung, không đổi lịch ôn. REJECT chỉ áp dụng cho DRAFT. Lặp lại cùng hành động là
+        idempotent. REJECT Card ACCEPTED hoặc ACCEPT Card REJECTED trả 409 CARD_INVALID_TRANSITION.
+      x-implementation-status: implemented
       security:
         - bearerAuth: []
       parameters:
@@ -1539,13 +1583,17 @@ paths:
     get:
       tags: [AiProvider]
       operationId: getAiProvider
-      summary: Lấy cấu hình AI provider của người dùng (không trả key)
-      x-implementation-status: planned
+      summary: Cấu hình AI provider đang có hiệu lực (không bao giờ trả key)
+      description: >-
+        source USER khi người dùng đã lưu key, SYSTEM khi dùng provider hệ thống, NONE khi
+        chưa có provider nào (sinh Card sẽ lỗi AI_PROVIDER_NOT_CONFIGURED). keysEnabled false
+        nghĩa là máy chủ chưa đặt AI_KEY_ENCRYPTION_KEY nên không lưu được key.
+      x-implementation-status: implemented
       security:
         - bearerAuth: []
       responses:
         "200":
-          description: Cấu hình hiện tại; null nếu đang dùng provider hệ thống
+          description: Cấu hình hiện tại
           content:
             application/json:
               schema:
@@ -1554,9 +1602,7 @@ paths:
                   - type: object
                     properties:
                       data:
-                        oneOf:
-                          - $ref: "#/components/schemas/AiProviderConfig"
-                          - type: "null"
+                        $ref: "#/components/schemas/AiProviderConfig"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "429":
@@ -1566,11 +1612,12 @@ paths:
       operationId: putAiProvider
       summary: Tạo hoặc thay cấu hình AI provider
       description: >-
-        apiKey là write-only, được mã hoá AES-256-GCM và chỉ trả lại last4. Bỏ trống apiKey khi
-        cập nhật để giữ key cũ (cùng type). baseUrl chỉ hợp lệ với OPENAI_COMPATIBLE và phải
-        là HTTPS tới host công khai; host phân giải ra IP private/loopback/link-local/metadata
-        bị từ chối với AI_PROVIDER_URL_FORBIDDEN.
-      x-implementation-status: planned
+        apiKey là write-only, được mã hoá AES-256-GCM và chỉ trả lại keyLast4. Bỏ trống apiKey
+        khi cập nhật để giữ key cũ (chỉ khi cùng provider), nếu không trả 422 AI_KEY_REQUIRED.
+        baseUrl chỉ dùng với OPENAI_COMPATIBLE và phải là HTTPS tới host công khai; host phân
+        giải ra IP private/loopback/link-local/metadata bị từ chối với 422 AI_BASE_URL_UNSAFE
+        (kiểm lại lúc kết nối để chống DNS rebinding).
+      x-implementation-status: implemented
       security:
         - bearerAuth: []
       requestBody:
@@ -1594,23 +1641,30 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "422":
-          $ref: "#/components/responses/ValidationError"
+          description: VALIDATION_FAILED, AI_KEY_REQUIRED hoặc AI_BASE_URL_UNSAFE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
         "429":
           $ref: "#/components/responses/RateLimited"
+        "503":
+          description: AI_KEYS_DISABLED — máy chủ chưa cấu hình khoá mã hoá API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
     delete:
       tags: [AiProvider]
       operationId: deleteAiProvider
       summary: Xoá cấu hình và key; quay về provider hệ thống
-      x-implementation-status: planned
+      description: Idempotent; xoá khi chưa có cấu hình vẫn trả 204.
+      x-implementation-status: implemented
       security:
         - bearerAuth: []
       responses:
-        "200":
+        "204":
           description: Đã xoá
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/DeletedResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "429":
@@ -1620,13 +1674,24 @@ paths:
     post:
       tags: [AiProvider]
       operationId: testAiProvider
-      summary: Kiểm tra kết nối và structured JSON với cấu hình đã lưu
-      x-implementation-status: planned
+      summary: Kiểm tra kết nối và structured JSON bằng một lần sinh Card mẫu
+      description: >-
+        Body rỗng kiểm tra cấu hình đang có hiệu lực (USER hoặc SYSTEM). Gửi provider/model
+        (và apiKey, baseUrl) để kiểm tra bản nháp trước khi lưu; bỏ trống apiKey thì dùng key
+        đã lưu nếu cùng provider. Lỗi phía provider trả 200 với ok=false. Giới hạn 5 lần/phút
+        vì mỗi lần tốn quota của người dùng.
+      x-implementation-status: implemented
       security:
         - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TestAiProviderRequest"
       responses:
-        "201":
-          description: Kết quả kiểm tra; ok=false kèm errorCode khi provider từ chối hoặc JSON sai
+        "200":
+          description: Kết quả kiểm tra
           content:
             application/json:
               schema:
@@ -1638,8 +1703,14 @@ paths:
                         $ref: "#/components/schemas/AiProviderTestResult"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "404":
-          description: Chưa có cấu hình AI provider
+        "409":
+          description: AI_PROVIDER_NOT_CONFIGURED — body rỗng nhưng không có provider nào
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          description: VALIDATION_FAILED, AI_KEY_REQUIRED hoặc AI_BASE_URL_UNSAFE
           content:
             application/json:
               schema:
@@ -2187,7 +2258,7 @@ components:
           description: null nghĩa là "Không thuộc slide" (NONE).
     Card:
       type: object
-      required: [id, weekId, captureId, slideId, front, back, sourceQuote, state, flag, reviewStep, nextReviewAt, createdAt, updatedAt]
+      required: [id, weekId, captureId, slideId, front, back, sourceQuote, state, flag, promptVersion, generator, reviewStep, nextReviewAt, createdAt, updatedAt, week]
       properties:
         id:
           type: string
@@ -2203,13 +2274,13 @@ components:
           format: uuid
         front:
           type: string
-          maxLength: 1000
+          maxLength: 300
         back:
           type: string
-          maxLength: 2000
+          maxLength: 1000
         sourceQuote:
           type: string
-          maxLength: 1000
+          maxLength: 500
         state:
           type: string
           enum: [DRAFT, ACCEPTED, REJECTED]
@@ -2217,6 +2288,12 @@ components:
           type: string
           enum: [OK, SUSPECT]
           description: SUSPECT khi sourceQuote không tìm thấy trong OCR text hoặc slide text.
+        promptVersion:
+          type: [string, "null"]
+          description: Phiên bản prompt đã sinh Card, ví dụ cards-v1.
+        generator:
+          type: [string, "null"]
+          description: "PROVIDER:model đã sinh Card, ví dụ ANTHROPIC:claude-opus-5-5."
         reviewStep:
           type: integer
           minimum: 0
@@ -2231,22 +2308,80 @@ components:
         updatedAt:
           type: string
           format: date-time
+        week:
+          type: object
+          required: [id, index, title, course]
+          properties:
+            id:
+              type: string
+              format: uuid
+            index:
+              type: integer
+              minimum: 1
+            title:
+              type: string
+            course:
+              type: object
+              required: [id, title, code]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                title:
+                  type: string
+                code:
+                  type: [string, "null"]
+    CardGeneration:
+      type: object
+      required: [jobId, captureId, weekId, takenAt, status, attempts, errorCode, errorMessage, createdAt]
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        captureId:
+          type: string
+          format: uuid
+        weekId:
+          type: string
+          format: uuid
+        takenAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED]
+        attempts:
+          type: integer
+          minimum: 0
+        errorCode:
+          type: [string, "null"]
+          description: >-
+            Ví dụ AI_PROVIDER_NOT_CONFIGURED, AI_PROVIDER_AUTH_FAILED, AI_PROVIDER_RATE_LIMITED,
+            AI_OUTPUT_INVALID, AI_KEY_UNREADABLE, CARD_SOURCE_EMPTY, CARD_ENQUEUE_FAILED.
+        errorMessage:
+          type: [string, "null"]
+          description: Thông báo tiếng Việt, không bao giờ chứa API key.
+        createdAt:
+          type: string
+          format: date-time
     UpdateCardRequest:
       type: object
       additionalProperties: false
-      minProperties: 1
+      required: [action]
       properties:
+        action:
+          type: string
+          enum: [ACCEPT, REJECT]
         front:
           type: string
           minLength: 1
-          maxLength: 1000
+          maxLength: 300
+          description: Chỉ áp dụng với ACCEPT.
         back:
           type: string
           minLength: 1
-          maxLength: 2000
-        state:
-          type: string
-          enum: [ACCEPTED, REJECTED]
+          maxLength: 1000
+          description: Chỉ áp dụng với ACCEPT.
     ReviewEvent:
       type: object
       additionalProperties: false
@@ -2304,58 +2439,98 @@ components:
     PutAiProviderRequest:
       type: object
       additionalProperties: false
-      required: [type, model]
+      required: [provider, model]
       properties:
-        type:
+        provider:
           $ref: "#/components/schemas/AiProviderType"
         model:
           type: string
           minLength: 1
-          maxLength: 120
+          maxLength: 100
         baseUrl:
           type: [string, "null"]
           format: uri
-          maxLength: 500
-          description: Bắt buộc với OPENAI_COMPATIBLE, phải null với các type khác.
+          maxLength: 300
+          description: Bắt buộc với OPENAI_COMPATIBLE, bị bỏ qua với các provider khác.
         apiKey:
           type: string
           minLength: 8
-          maxLength: 500
+          maxLength: 400
           writeOnly: true
-          description: Bắt buộc khi tạo mới hoặc đổi type.
-    AiProviderConfig:
+          description: Bắt buộc khi tạo mới hoặc đổi provider.
+    TestAiProviderRequest:
       type: object
-      required: [type, model, baseUrl, keyLast4, verifiedAt, updatedAt]
+      additionalProperties: false
+      description: Bỏ trống để kiểm tra cấu hình đang có hiệu lực; có provider thì bắt buộc model.
       properties:
-        type:
+        provider:
           $ref: "#/components/schemas/AiProviderType"
         model:
           type: string
+          minLength: 1
+          maxLength: 100
+        baseUrl:
+          type: [string, "null"]
+          format: uri
+          maxLength: 300
+        apiKey:
+          type: string
+          minLength: 8
+          maxLength: 400
+          writeOnly: true
+    AiProviderConfig:
+      type: object
+      required: [source, provider, model, baseUrl, keyLast4, updatedAt, keysEnabled]
+      properties:
+        source:
+          type: string
+          enum: [USER, SYSTEM, NONE]
+        provider:
+          oneOf:
+            - $ref: "#/components/schemas/AiProviderType"
+            - type: string
+              const: FAKE
+              description: Provider giả của môi trường dev/test.
+            - type: "null"
+        model:
+          type: [string, "null"]
         baseUrl:
           type: [string, "null"]
           format: uri
         keyLast4:
-          type: string
+          type: [string, "null"]
           minLength: 4
           maxLength: 4
-        verifiedAt:
+          description: Chỉ có khi source USER.
+        updatedAt:
           type: [string, "null"]
           format: date-time
-        updatedAt:
-          type: string
-          format: date-time
+        keysEnabled:
+          type: boolean
     AiProviderTestResult:
       type: object
-      required: [ok, latencyMs, errorCode]
+      required: [ok, provider, model, latencyMs, cardCount, errorCode, message]
       properties:
         ok:
           type: boolean
+        provider:
+          type: string
+        model:
+          type: string
         latencyMs:
-          type: [integer, "null"]
+          type: integer
+          minimum: 0
+        cardCount:
+          type: integer
           minimum: 0
         errorCode:
           type: [string, "null"]
-          description: Ví dụ AI_PROVIDER_AUTH_FAILED, AI_PROVIDER_TIMEOUT, AI_PROVIDER_INVALID_JSON, AI_QUOTA_EXCEEDED.
+          description: >-
+            Ví dụ AI_PROVIDER_AUTH_FAILED, AI_PROVIDER_RATE_LIMITED, AI_PROVIDER_TIMEOUT,
+            AI_OUTPUT_INVALID, AI_BASE_URL_UNSAFE, AI_PROVIDER_UNAVAILABLE.
+        message:
+          type: [string, "null"]
+          description: Không bao giờ chứa API key.
     CancelledResult:
       type: object
       required: [cancelled]

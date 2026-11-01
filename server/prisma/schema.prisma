@@ -83,6 +83,7 @@ model User {
   captures     Capture[]
   cards        Card[]
   processingJobs ProcessingJob[]
+  aiProvider   UserAiProvider?
 
   @@map("users")
 }
@@ -198,6 +199,8 @@ model Card {
   sourceQuote String    @map("source_quote") @db.Text
   state       CardState @default(DRAFT)
   flag        CardFlag  @default(OK)
+  promptVersion String? @map("prompt_version") @db.VarChar(40)
+  generator   String?   @db.VarChar(140)
   reviewStep  Int       @default(0) @map("review_step")
   nextReviewAt DateTime? @map("next_review_at") @db.Timestamptz(3)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -243,6 +246,7 @@ model ProcessingJob {
   createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   startedAt      DateTime?           @map("started_at") @db.Timestamptz(3)
   finishedAt     DateTime?           @map("finished_at") @db.Timestamptz(3)
+  usage          Json?
   owner          User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
   @@index([ownerId, status, createdAt])
@@ -374,4 +378,30 @@ model AuditLog {
   @@index([actorId, createdAt])
   @@index([resourceType, resourceId])
   @@map("audit_logs")
+}
+
+enum AiProviderKind {
+  ANTHROPIC
+  OPENAI
+  OPENAI_COMPATIBLE
+  GEMINI
+}
+
+// One BYOK configuration per user. The API key is write-only: stored as
+// AES-256-GCM ciphertext and only its last 4 characters are ever returned.
+model UserAiProvider {
+  id            String         @id @default(uuid()) @db.Uuid
+  ownerId       String         @unique @map("owner_id") @db.Uuid
+  provider      AiProviderKind
+  model         String         @db.VarChar(100)
+  baseUrl       String?        @map("base_url") @db.VarChar(500)
+  keyCiphertext Bytes          @map("key_ciphertext")
+  keyIv         Bytes          @map("key_iv")
+  keyTag        Bytes          @map("key_tag")
+  keyLast4      String         @map("key_last4") @db.VarChar(4)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  owner         User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@map("user_ai_providers")
 }
