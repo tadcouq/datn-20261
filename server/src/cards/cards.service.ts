@@ -38,6 +38,16 @@ export class CardsService {
     return cards.map((card) => this.toResponse(card));
   }
 
+  async due(ownerId: string, limit = 10, now = new Date()) {
+    const cards = await this.prisma.card.findMany({
+      where: { ownerId, state: 'ACCEPTED', nextReviewAt: { lte: now }, week: { course: { archivedAt: null } } },
+      include: weekInclude,
+      orderBy: [{ nextReviewAt: 'asc' }, { id: 'asc' }],
+      take: limit
+    });
+    return cards.map((card) => this.toResponse(card));
+  }
+
   /** Latest generation per capture that is still pending or failed (succeeded ones are not news). */
   async generations(ownerId: string) {
     const jobs = await this.prisma.processingJob.findMany({

@@ -3,15 +3,31 @@ import { AccessTokenGuard } from '../auth/access-token.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { ListCardsQueryDto, UpdateCardDto } from './cards.dto';
 import { CardsService } from './cards.service';
+import { DueCardsQueryDto, SyncReviewsDto } from './reviews.dto';
+import { ReviewsService } from './reviews.service';
 
 @Controller()
 @UseGuards(AccessTokenGuard)
 export class CardsController {
-  constructor(private readonly cards: CardsService) {}
+  constructor(
+    private readonly cards: CardsService,
+    private readonly reviews: ReviewsService
+  ) {}
 
   @Get('cards')
   list(@CurrentUser() user: Express.Request['user'], @Query() query: ListCardsQueryDto) {
     return this.cards.list(user.id, query);
+  }
+
+  @Get('cards/due')
+  due(@CurrentUser() user: Express.Request['user'], @Query() query: DueCardsQueryDto) {
+    return this.cards.due(user.id, query.limit);
+  }
+
+  @Post('reviews/sync')
+  @HttpCode(HttpStatus.CREATED)
+  syncReviews(@CurrentUser() user: Express.Request['user'], @Body() input: SyncReviewsDto) {
+    return this.reviews.sync(user.id, input.events);
   }
 
   @Get('cards/generation')

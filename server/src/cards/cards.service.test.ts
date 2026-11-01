@@ -66,6 +66,21 @@ describe('CardsService.update', () => {
   });
 });
 
+describe('CardsService.due', () => {
+  it('lists accepted cards that are due, earliest first, capped at the limit', async () => {
+    let query: any;
+    const prisma: any = { card: { findMany: async (args: any) => { query = args; return [card({ state: 'ACCEPTED' })]; } } };
+    const now = new Date('2026-11-01T08:00:00Z');
+    const result = await new CardsService(prisma, {} as any).due('owner', 4, now);
+    assert.equal(result[0]!.id, 'card-1');
+    assert.equal(query.where.ownerId, 'owner');
+    assert.equal(query.where.state, 'ACCEPTED');
+    assert.deepEqual(query.where.nextReviewAt, { lte: now });
+    assert.deepEqual(query.orderBy, [{ nextReviewAt: 'asc' }, { id: 'asc' }]);
+    assert.equal(query.take, 4);
+  });
+});
+
 describe('CardsService.generations', () => {
   it('reports only the latest pending or failed job per capture', async () => {
     const at = (minutes: number) => new Date(Date.now() - minutes * 60_000);
