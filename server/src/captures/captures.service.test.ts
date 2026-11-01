@@ -25,6 +25,7 @@ function harness(options: {
   const created: any[] = [];
   const records: any[] = [];
   const updates: any[] = [];
+  const regenerated: any[] = [];
   const prisma: any = {
     idempotencyRecord: {
       findUnique: async () => options.record ?? null,
@@ -44,8 +45,14 @@ function harness(options: {
   const slides = {
     matchInWeek: async () => ({ confidence: candidates.length ? 'HIGH' : 'LOW', bestScore: candidates[0]?.score ?? null, candidates })
   };
-  const service = new CapturesService(prisma, { assertWeekOwner: async () => undefined } as any, slides as any);
-  return { service, created, records, updates };
+  const cardGeneration = { regenerate: async (target: any) => { regenerated.push(target); return null; } };
+  const service = new CapturesService(
+    prisma,
+    { assertWeekOwner: async () => undefined } as any,
+    slides as any,
+    cardGeneration as any
+  );
+  return { service, created, records, updates, regenerated };
 }
 
 describe('CapturesService.create', () => {
@@ -87,10 +94,12 @@ describe('CapturesService.create', () => {
 
 describe('CapturesService.confirm', () => {
   it('confirms a slide of the same week', async () => {
-    const { service, updates } = harness({ existing: capture(), slide: { id: slideId } });
+    const { service, updates, regenerated } = harness({ existing: capture(), slide: { id: slideId } });
     const result = await service.confirm('owner', 'capture-1', { slideId });
     assert.deepEqual(updates[0], { slideId, matchStatus: 'CONFIRMED' });
     assert.equal(result.matchStatus, 'CONFIRMED');
+    assert.equal(regenerated.length, 1);
+    assert.equal(regenerated[0].slideId, slideId);
   });
 
   it('records "Không thuộc slide" as NONE and is idempotent', async () => {
@@ -101,6 +110,7 @@ describe('CapturesService.confirm', () => {
     const again = harness({ existing: capture({ matchStatus: 'NONE' }) });
     await again.service.confirm('owner', 'capture-1', { slideId: null });
     assert.equal(again.updates.length, 0);
+    assert.equal(again.regenerated.length, 0);
   });
 
   it('rejects a slide outside the week and changes after a Card was accepted', async () => {

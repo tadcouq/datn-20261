@@ -4,11 +4,15 @@ import { Queue, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { hostname } from 'node:os';
 import type { Environment } from './config/env';
+import { CardGenerationProcessor } from './jobs/card-generation.processor';
 import { DeckIngestProcessor } from './jobs/deck-ingest.processor';
 import {
+  CARD_GENERATION_JOB,
   DECK_INGEST_JOB,
   PROCESSING_QUEUE,
-  type DeckIngestJobData
+  type CardGenerationJobData,
+  type DeckIngestJobData,
+  type ProcessingJobData
 } from './jobs/queue.constants';
 import { deckToolCommands, probeTools, startHeartbeat } from './status/worker-heartbeat';
 import { WorkerModule } from './worker.module';
@@ -17,26 +21,29 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.createApplicationContext(WorkerModule);
   const config = app.get(ConfigService<Environment, true>);
   const processor = app.get(DeckIngestProcessor);
+  const cardProcessor = app.get(CardGenerationProcessor);
   const connection = { url: config.get('REDIS_URL', { infer: true }) };
 
-  const queue = new Queue<DeckIngestJobData>(PROCESSING_QUEUE, { connection });
+  const queue = new Queue<ProcessingJobData>(PROCESSING_QUEUE, { connection });
+  const existsInQueue = async (id: string) => Boolean(await queue.getJob(id));
   try {
-    const lost = await processor.reconcileOrphans(async (id) => Boolean(await queue.getJob(id)));
+    const lost = await processor.reconcileOrphans(existsInQueue);
     if (lost > 0) console.warn(`Marked ${lost} orphaned deck ingest job(s) as FAILED`);
+    const lostCards = await cardProcessor.reconcileOrphans(existsInQueue);
+    if (lostCards > 0) console.warn(`Marked ${lostCards} orphaned card generation job(s) as FAILED`);
   } catch (error) {
-    console.error('Deck ingest orphan reconciliation failed', error);
+    console.error('Orphan job reconciliation failed', error);
   } finally {
     await queue.close();
   }
 
-  const worker = new Worker<DeckIngestJobData>(
+  const worker = new Worker<ProcessingJobData>(
     PROCESSING_QUEUE,
     async (job) => {
-      if (job.name !== DECK_INGEST_JOB) throw new Error(`Unsupported job: ${job.name}`);
-      await processor.process(job.data, {
-        attemptsMade: job.attemptsMade,
-        maxAttempts: job.opts.attempts ?? 1
-      });
+      const attempt = { attemptsMade: job.attemptsMade, maxAttempts: job.opts.attempts ?? 1 };
+      if (job.name === DECK_INGEST_JOB) return processor.process(job.data as DeckIngestJobData, attempt);
+      if (job.name === CARD_GENERATION_JOB) return cardProcessor.process(job.data as CardGenerationJobData, attempt);
+      throw new Error(`Unsupported job: ${job.name}`);
     },
     {
       connection,
@@ -47,15 +54,17 @@ async function bootstrap(): Promise<void> {
   // A worker killed mid-job never reaches the processor's catch block. BullMQ
   // retries stalled jobs and finally fails them here, so mirror that in Postgres.
   worker.on('failed', (job, error) => {
-    if (!job || job.name !== DECK_INGEST_JOB || !/stalled/i.test(error.message)) return;
-    void processor
-      .markFailed(
-        job.data.processingJobId,
-        job.data.deckId,
-        'DECK_WORKER_STALLED',
-        'Tiến trình xử lý tài liệu bị gián đoạn.'
-      )
-      .catch((markError: unknown) => console.error('Failed to record stalled deck job', markError));
+    if (!job || !/stalled/i.test(error.message)) return;
+    if (job.name === DECK_INGEST_JOB) {
+      const data = job.data as DeckIngestJobData;
+      void processor
+        .markFailed(data.processingJobId, data.deckId, 'DECK_WORKER_STALLED', 'Tiến trình xử lý tài liệu bị gián đoạn.')
+        .catch((markError: unknown) => console.error('Failed to record stalled deck job', markError));
+    } else if (job.name === CARD_GENERATION_JOB) {
+      void cardProcessor
+        .markFailed(job.data.processingJobId, 'CARD_WORKER_STALLED', 'Tiến trình tạo thẻ bị gián đoạn.')
+        .catch((markError: unknown) => console.error('Failed to record stalled card job', markError));
+    }
   });
 
   // Advertise this worker and its deck tools so /status can show a missing

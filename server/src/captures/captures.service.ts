@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma, type Capture } from '@prisma/client';
 import { isUUID } from 'class-validator';
+import { CardGenerationService } from '../cards/card-generation.service';
 import { DomainException } from '../common/domain.exception';
 import { CoursesService } from '../courses/courses.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -15,7 +16,8 @@ export class CapturesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly courses: CoursesService,
-    private readonly slides: SlidesService
+    private readonly slides: SlidesService,
+    private readonly cardGeneration: CardGenerationService
   ) {}
 
   async create(ownerId: string, weekId: string, idempotencyKey: string, input: CreateCaptureDto) {
@@ -121,6 +123,8 @@ export class CapturesService {
       where: { id: capture.id },
       data: { slideId, matchStatus: slideId === null ? 'NONE' : 'CONFIRMED' }
     });
+    // Drafts belong to the previous slide choice; generate again from the new source.
+    await this.cardGeneration.regenerate(updated);
     return this.toResponse(updated);
   }
 

@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { describe, it } from 'node:test';
+import { AiConfigService } from '../ai/ai-config.service';
+import { LlmError } from '../ai/llm.types';
+import { AiProviderService } from './ai-provider.service';
+
+const masterKey = randomBytes(32).toString('base64');
+
+function harness(options: { masterKey?: string; system?: Record<string, string>; llmError?: Error } = {}) {
+  let row: any = null;
+  const env: Record<string, unknown> = {
+    AI_KEY_ENCRYPTION_KEY: options.masterKey === undefined ? masterKey : options.masterKey,
+    AI_SYSTEM_PROVIDER: options.system?.provider,
+    AI_SYSTEM_MODEL: options.system?.model ?? '',
+    AI_SYSTEM_API_KEY: options.system?.apiKey ?? '',
+    AI_SYSTEM_BASE_URL: '',
+    AI_REQUEST_TIMEOUT_MS: 1000,
+    AI_MAX_RESPONSE_BYTES: 10_000,
+    AI_ALLOW_PRIVATE_BASE_URL: false
+  };
+  const prisma: any = {
+    userAiProvider: {
+      findUnique: async () => row,
+      create: async ({ data }: any) => (row = { ...data, updatedAt: new Date() }),
+      update: async ({ data }: any) => (row = { ...row, ...data, updatedAt: new Date() }),
+      deleteMany: async () => { row = null; return { count: 1 }; }
+    }
+  };
+  const ai = new AiConfigService(prisma, { get: (name: string) => env[name] } as any);
+  const used: any[] = [];
+  ai.create = ((config: any) => {
+    used.push(config);
+    return {
+      complete: async () => {
+        if (options.llmError) throw options.llmError;
+        return { text: '{"cards":[{"front":"Q","back":"A","sourceQuote":"q"}]}', usage: { inputTokens: 1, outputTokens: 1 } };
+      }
+    };
+  }) as any;
+  return { service: new AiProviderService(prisma, ai), ai, used, row: () => row };
+}
+
+describe('AiProviderService', () => {
+  it('stores the key encrypted and only exposes the last four characters', async () => {
+    const { service, ai, row } = harness();
+    const saved = await service.save('owner', { provider: 'ANTHROPIC', model: 'claude-opus-5-5', apiKey: 'sk-ant-abcdef1234' });
+    assert.equal(saved.keyLast4, '1234');
+    assert.ok(!JSON.stringify(saved).includes('sk-ant'));
+    assert.ok(!Buffer.from(row().keyCiphertext).toString('utf8').includes('sk-ant'));
+    assert.equal((await ai.resolve('owner'))?.config.apiKey, 'sk-ant-abcdef1234');
+    assert.equal((await service.get('owner')).source, 'USER');
+  });
+
+  it('keeps the stored key when only the model changes, but demands one for a new provider', async () => {
+    const { service, ai } = harness();
+    await service.save('owner', { provider: 'OPENAI', model: 'gpt-a', apiKey: 'sk-openai-9999' });
+    await service.save('owner', { provider: 'OPENAI', model: 'gpt-b' });
+    const resolved = await ai.resolve('owner');
+    assert.equal(resolved?.config.model, 'gpt-b');
+    assert.equal(resolved?.config.apiKey, 'sk-openai-9999');
+    await assert.rejects(
+      service.save('owner', { provider: 'GEMINI', model: 'gemini' }),
+      (error: any) => error.getResponse().code === 'AI_KEY_REQUIRED'
+    );
+  });
+
+  it('rejects internal base URLs for OpenAI-compatible providers', async () => {
+    const { service } = harness();
+    await assert.rejects(
+      service.save('owner', { provider: 'OPENAI_COMPATIBLE', model: 'llama', apiKey: 'key-12345678', baseUrl: 'https://192.168.1.3/v1' }),
+      (error: any) => error.getResponse().code === 'AI_BASE_URL_UNSAFE'
+    );
+  });
+
+  it('refuses to store keys without a master key and falls back to the system provider', async () => {
+    const { service } = harness({ masterKey: '', system: { provider: 'FAKE' } });
+    await assert.rejects(
+      service.save('owner', { provider: 'ANTHROPIC', model: 'm', apiKey: 'sk-12345678' }),
+      (error: any) => error.getResponse().code === 'AI_KEYS_DISABLED'
+    );
+    const current = await service.get('owner');
+    assert.equal(current.source, 'SYSTEM');
+    assert.equal(current.keysEnabled, false);
+    assert.equal(current.keyLast4, null);
+  });
+
+  it('reports NONE when nothing is configured', async () => {
+    const { service } = harness();
+    assert.equal((await service.get('owner')).source, 'NONE');
+    await assert.rejects(service.test('owner', {}), (error: any) => error.getResponse().code === 'AI_PROVIDER_NOT_CONFIGURED');
+  });
+
+  it('tests a draft configuration, reusing the stored key for the same provider', async () => {
+    const { service, used } = harness();
+    await service.save('owner', { provider: 'ANTHROPIC', model: 'claude-opus-5-5', apiKey: 'sk-ant-abcdef1234' });
+    const result = await service.test('owner', { provider: 'ANTHROPIC', model: 'claude-sonnet-5-5' });
+    assert.equal(result.ok, true);
+    assert.equal(result.cardCount, 1);
+    assert.equal(used[0].apiKey, 'sk-ant-abcdef1234');
+    assert.equal(used[0].model, 'claude-sonnet-5-5');
+  });
+
+  it('returns provider failures as a result instead of an HTTP error', async () => {
+    const { service } = harness({ llmError: new LlmError('AI_PROVIDER_AUTH_FAILED', 'API key bị từ chối (401)') });
+    const result = await service.test('owner', { provider: 'OPENAI', model: 'gpt', apiKey: 'sk-wrong-0000' });
+    assert.equal(result.ok, false);
+    assert.equal(result.errorCode, 'AI_PROVIDER_AUTH_FAILED');
+  });
+});

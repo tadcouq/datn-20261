@@ -3,14 +3,17 @@ import { ConfigService } from '@nestjs/config';
 import { Queue } from 'bullmq';
 import type { Environment } from '../config/env';
 import {
+  CARD_GENERATION_JOB,
   DECK_INGEST_JOB,
   PROCESSING_QUEUE,
-  type DeckIngestJobData
+  type CardGenerationJobData,
+  type DeckIngestJobData,
+  type ProcessingJobData
 } from './queue.constants';
 
 @Injectable()
 export class ProcessingQueueService implements OnModuleDestroy {
-  private readonly queue: Queue<DeckIngestJobData>;
+  private readonly queue: Queue<ProcessingJobData>;
 
   constructor(config: ConfigService<Environment, true>) {
     this.queue = new Queue(PROCESSING_QUEUE, {
@@ -29,6 +32,10 @@ export class ProcessingQueueService implements OnModuleDestroy {
 
   async enqueueDeckIngest(data: DeckIngestJobData): Promise<void> {
     await this.queue.add(DECK_INGEST_JOB, data, { jobId: data.processingJobId });
+  }
+
+  async enqueueCardGeneration(data: CardGenerationJobData): Promise<void> {
+    await this.queue.add(CARD_GENERATION_JOB, data, { jobId: data.processingJobId });
   }
 
   async ping(): Promise<void> {

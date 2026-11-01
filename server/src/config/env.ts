@@ -40,11 +40,43 @@ export const envSchema = z.object({
   RATE_LIMIT_TTL_SECONDS: z.coerce.number().int().positive().default(60),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
   MAX_COURSE_WEEKS: z.coerce.number().int().positive().max(52).default(20),
+  // 32 random bytes, base64. Encrypts BYOK API keys at rest; unset disables
+  // saving user keys (the system provider below still works).
+  AI_KEY_ENCRYPTION_KEY: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().refine((value) => Buffer.from(value, 'base64').length === 32, {
+      message: 'must be 32 bytes encoded as base64'
+    }).optional()
+  ),
+  // Default provider for users without their own key. FAKE builds cards from
+  // the source text without any network call and is refused in production.
+  AI_SYSTEM_PROVIDER: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.enum(['ANTHROPIC', 'OPENAI', 'OPENAI_COMPATIBLE', 'GEMINI', 'FAKE']).optional()
+  ),
+  AI_SYSTEM_MODEL: z.string().default(''),
+  AI_SYSTEM_API_KEY: z.string().default(''),
+  AI_SYSTEM_BASE_URL: z.string().default(''),
+  AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
+  AI_MAX_RESPONSE_BYTES: z.coerce.number().int().positive().default(1024 * 1024),
+  // Lets OPENAI_COMPATIBLE point at a LAN host (e.g. a local model server) in
+  // development. Never enable in production: it disables the SSRF guard.
+  AI_ALLOW_PRIVATE_BASE_URL: z.stringbool().default(false),
   // Guards GET /status. Unset in production hides the page; unset elsewhere leaves it open.
   STATUS_PAGE_TOKEN: z.preprocess(
     (value) => (value === '' ? undefined : value),
     z.string().min(16).optional()
   )
+}).superRefine((env, context) => {
+  if (env.NODE_ENV === 'production' && env.AI_SYSTEM_PROVIDER === 'FAKE') {
+    context.addIssue({ code: 'custom', path: ['AI_SYSTEM_PROVIDER'], message: 'FAKE is not allowed in production' });
+  }
+  if (env.NODE_ENV === 'production' && env.AI_ALLOW_PRIVATE_BASE_URL) {
+    context.addIssue({ code: 'custom', path: ['AI_ALLOW_PRIVATE_BASE_URL'], message: 'must be false in production' });
+  }
+  if (env.AI_SYSTEM_PROVIDER && env.AI_SYSTEM_PROVIDER !== 'FAKE' && (!env.AI_SYSTEM_MODEL || !env.AI_SYSTEM_API_KEY)) {
+    context.addIssue({ code: 'custom', path: ['AI_SYSTEM_MODEL'], message: 'AI_SYSTEM_MODEL and AI_SYSTEM_API_KEY are required' });
+  }
 });
 
 export type Environment = z.infer<typeof envSchema>;
