@@ -4,20 +4,35 @@ import { Alert } from '@/platform/alert';
 import { t } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { useFocusEffect } from 'expo-router';
 import { listDuePhotos, recordReview, type PhotoRecord } from '@/db/photo.repository';
+import type { CachedCard } from '@/domain/card-review';
 import type { ReviewRating } from '@/domain/review';
+import { listDueCachedCards, recordCardReview, syncCardReviews } from '@/queue/card-review-sync';
 import { useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 import { refreshReviewReminder } from '@/reminders/review-reminder';
+
+type ReviewItem = { kind: 'card'; id: string; card: CachedCard } | { kind: 'photo'; id: string; photo: PhotoRecord };
+
+const SESSION_SIZE = 10;
+
+/** Accepted Cards first, then Photo v1, at most 10 per session. Both are read from the device so a session works offline. */
+async function readQueue(): Promise<ReviewItem[]> {
+  const [cards, photos] = await Promise.all([listDueCachedCards(undefined, SESSION_SIZE), listDuePhotos(undefined, SESSION_SIZE)]);
+  return [
+    ...cards.map((card): ReviewItem => ({ kind: 'card', id: `card:${card.id}`, card })),
+    ...photos.map((photo): ReviewItem => ({ kind: 'photo', id: `photo:${photo.id}`, photo }))
+  ].slice(0, SESSION_SIZE);
+}
 
 export default function ReviewScreen() {
   useLanguage();
   const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
-  const { data: queue, setData: setQueue, loading, error, reload } = useLocalResource<PhotoRecord[]>(listDuePhotos, []);
+  const { data: queue, setData: setQueue, loading, error, reload } = useLocalResource<ReviewItem[]>(readQueue, []);
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
   const [confidence, setConfidence] = useState<number | null>(null);
@@ -25,10 +40,18 @@ export default function ReviewScreen() {
   const [canReveal, setCanReveal] = useState(false);
   const current = queue[0];
 
+  const queueEmpty = useRef(true);
+  queueEmpty.current = queue.length === 0;
+
   useFocusEffect(useCallback(() => {
     setConfidence(null);
     setRevealed(false);
-  }, []));
+    // Push offline reviews and pull newly accepted cards; only refill an empty queue so the
+    // card being answered never changes under the user.
+    void syncCardReviews()
+      .then(() => { if (queueEmpty.current) void reload(); })
+      .catch(() => undefined);
+  }, [reload]));
 
   useEffect(() => {
     setCanReveal(false);
@@ -41,7 +64,12 @@ export default function ReviewScreen() {
     saving.current = true;
     setBusy(true);
     try {
-      await recordReview({ id: Crypto.randomUUID(), photo: current, confidence, rating });
+      if (current.kind === 'card') {
+        await recordCardReview({ card: current.card, confidence, rating, deviceEventId: Crypto.randomUUID() });
+        void syncCardReviews().catch(() => undefined);
+      } else {
+        await recordReview({ id: Crypto.randomUUID(), photo: current.photo, confidence, rating });
+      }
       void refreshReviewReminder().catch(() => undefined);
       setQueue((items) => items.filter((item) => item.id !== current.id));
       setConfidence(null);
@@ -61,7 +89,7 @@ export default function ReviewScreen() {
       <View style={styles.center}>
         <Text style={styles.doneIcon}>✓</Text>
         <Text style={styles.title}>{t("Đã xử lý hết hôm nay")}</Text>
-        <Text style={styles.description}>{t("Ảnh mới sẽ xuất hiện sau khoảng ôn đầu tiên.")}</Text>
+        <Text style={styles.description}>{t("Thẻ đã duyệt và ảnh mới sẽ xuất hiện sau khoảng ôn đầu tiên.")}</Text>
       </View>
     );
   }
@@ -70,12 +98,22 @@ export default function ReviewScreen() {
     <View style={styles.screen}>
       <Text style={styles.progress}>{t("Còn {0} thẻ", { 0: queue.length })}</Text>
       <View style={styles.card}>
-        {revealed ? (
-          <Image source={{ uri: current.uri }} style={styles.image} resizeMode="contain" />
+        {current.kind === 'card' ? (
+          <ScrollView contentContainerStyle={styles.prompt}>
+            <Text style={styles.eyebrow}>{current.card.courseTitle} · {current.card.weekTitle}</Text>
+            <Text style={styles.subject}>{current.card.front}</Text>
+            {revealed && <>
+              <View style={styles.divider} />
+              <Text style={styles.answer}>{current.card.back}</Text>
+              {current.card.sourceQuote ? <Text style={styles.quote}>“{current.card.sourceQuote}”</Text> : null}
+            </>}
+          </ScrollView>
+        ) : revealed ? (
+          <Image source={{ uri: current.photo.uri }} style={styles.image} resizeMode="contain" />
         ) : (
           <View style={styles.prompt}>
-            <Text style={styles.subject}>{current.subjectName}</Text>
-            <Text style={styles.description}>{current.note || t("Hãy nhớ lại nội dung trong ảnh.")}</Text>
+            <Text style={styles.subject}>{current.photo.subjectName}</Text>
+            <Text style={styles.description}>{current.photo.note || t("Hãy nhớ lại nội dung trong ảnh.")}</Text>
           </View>
         )}
       </View>
@@ -104,7 +142,7 @@ export default function ReviewScreen() {
             disabled={!canReveal || confidence === null}
             onPress={() => setRevealed(true)}
           >
-            <Text style={styles.revealText}>{canReveal ? t("Lật ảnh") : t("Dành 3 giây để nhớ lại…")}</Text>
+            <Text style={styles.revealText}>{!canReveal ? t("Dành 3 giây để nhớ lại…") : current.kind === 'card' ? t("Lật thẻ") : t("Lật ảnh")}</Text>
           </Pressable>
         </View>
       ) : (
@@ -137,7 +175,11 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 10, padding: 32, backgroundColor: colors.background },
   progress: { color: colors.muted, textAlign: 'center', fontWeight: '600' },
   card: { flex: 1, overflow: 'hidden', borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  prompt: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 28 },
+  prompt: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 28 },
+  eyebrow: { color: colors.muted, fontSize: 13, fontWeight: '700', textAlign: 'center' },
+  divider: { alignSelf: 'stretch', height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+  answer: { color: colors.text, fontSize: 18, lineHeight: 26, textAlign: 'center' },
+  quote: { color: colors.muted, fontStyle: 'italic', lineHeight: 20, textAlign: 'center' },
   image: { flex: 1, width: '100%' },
   controls: { gap: 12 },
   title: { color: colors.text, fontSize: 23, fontWeight: '800', textAlign: 'center' },

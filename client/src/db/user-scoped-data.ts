@@ -74,6 +74,42 @@ export const CAPTURE_CONFIRM_V8_SQL = `
   ALTER TABLE capture_jobs ADD COLUMN candidates_json TEXT;
 `;
 
+/**
+ * Migration v9: Card review offline (Đợt 4). card_cache holds ACCEPTED cards with
+ * the device's view of their schedule; card_review_outbox holds append-only review
+ * events until POST /reviews/sync accepts them.
+ */
+export const CARD_REVIEW_V9_SQL = `
+  CREATE TABLE IF NOT EXISTS card_cache (
+    id TEXT PRIMARY KEY NOT NULL,
+    week_id TEXT NOT NULL,
+    course_title TEXT NOT NULL,
+    week_title TEXT NOT NULL,
+    front TEXT NOT NULL,
+    back TEXT NOT NULL,
+    source_quote TEXT NOT NULL DEFAULT '',
+    review_step INTEGER NOT NULL DEFAULT 0 CHECK(review_step BETWEEN 0 AND 3),
+    next_review_at TEXT NOT NULL,
+    cached_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS card_cache_due_idx ON card_cache(next_review_at);
+  CREATE TABLE IF NOT EXISTS card_review_outbox (
+    device_event_id TEXT PRIMARY KEY NOT NULL,
+    card_id TEXT NOT NULL,
+    reviewed_at TEXT NOT NULL,
+    confidence INTEGER NOT NULL CHECK(confidence BETWEEN 1 AND 5),
+    grade TEXT NOT NULL CHECK(grade IN ('remembered', 'blurred', 'forgot')),
+    step_before INTEGER NOT NULL,
+    step_after INTEGER NOT NULL,
+    next_review_at TEXT NOT NULL,
+    attempt_count INTEGER NOT NULL DEFAULT 0,
+    next_attempt_at TEXT NOT NULL,
+    last_error TEXT
+  );
+  CREATE INDEX IF NOT EXISTS card_review_outbox_ready_idx
+    ON card_review_outbox(next_attempt_at, reviewed_at);
+`;
+
 export interface UserScopedDatabase {
   getAllAsync<T>(source: string, ...params: unknown[]): Promise<T[]>;
   runAsync(source: string, ...params: unknown[]): Promise<unknown>;
@@ -94,6 +130,8 @@ export async function clearUserScopedRows(database: UserScopedDatabase): Promise
     );
     uris = rows.map((row) => row.local_uri);
     for (const table of [
+      'card_review_outbox',
+      'card_cache',
       'capture_jobs',
       'deck_upload_jobs',
       'deck_cache',
