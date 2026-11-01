@@ -1,3 +1,4 @@
+import type { DeviceCard, DeviceErrorCode } from '../domain/device-cards';
 import { apiRequest } from './http';
 
 export type CardState = 'DRAFT' | 'ACCEPTED' | 'REJECTED';
@@ -40,7 +41,29 @@ export interface CardGeneration {
   errorCode: string | null;
   errorMessage: string | null;
   createdAt: string;
+  /** The iPhone (Apple Intelligence) must produce the drafts; the server only waits. */
+  runsOnDevice: boolean;
   week: CardWeek;
+}
+
+export interface CardSource {
+  captureId: string;
+  /** null when no on-device job is open any more. */
+  jobId: string | null;
+  slideText: string;
+  ocrText: string;
+  existingFronts: string[];
+  maxCards: number;
+  promptVersion: string;
+}
+
+export type SubmitDeviceDrafts =
+  | { jobId: string; cards: DeviceCard[] }
+  | { jobId: string; errorCode: DeviceErrorCode; message?: string };
+
+export interface DeviceDraftsResult {
+  status: 'SUCCEEDED' | 'FAILED';
+  cards: StudyCard[];
 }
 
 export function listCards(query: { state?: CardState; weekId?: string } = {}): Promise<StudyCard[]> {
@@ -65,4 +88,13 @@ export function updateCard(
 
 export function generateCards(captureId: string): Promise<CardGeneration> {
   return apiRequest(`/captures/${encodeURIComponent(captureId)}/cards/generate`, { method: 'POST' });
+}
+
+/** Open on-device job of the capture plus the text Apple Intelligence needs. */
+export function getCardSource(captureId: string): Promise<CardSource> {
+  return apiRequest(`/captures/${encodeURIComponent(captureId)}/card-source`);
+}
+
+export function submitDeviceDrafts(captureId: string, body: SubmitDeviceDrafts): Promise<DeviceDraftsResult> {
+  return apiRequest(`/captures/${encodeURIComponent(captureId)}/cards/drafts`, { method: 'POST', body: JSON.stringify(body) });
 }
