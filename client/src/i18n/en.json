@@ -444,5 +444,6 @@
   "Hãy xác nhận slide trước khi tạo thẻ.": "Confirm the slide before creating cards.",
   "Máy chủ chưa xếp hàng được yêu cầu. Thử lại.": "The server could not queue the request. Try again.",
   "Tác vụ tạo thẻ bị gián đoạn. Thử lại.": "Card creation was interrupted. Try again.",
-  "Không tạo được thẻ. Thử lại sau.": "Could not create cards. Try again later."
+  "Không tạo được thẻ. Thử lại sau.": "Could not create cards. Try again later.",
+  "Không lưu được phiên đăng nhập trên máy: {reason}": "Could not save the sign-in session on this device: {reason}"
 }
