@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { aiErrorMessage, buildAiProviderDraft, describeActiveProvider, isProviderSetupError } from './ai-provider';
+import { aiErrorMessage, appleRuntime, buildAiProviderDraft, describeActiveProvider, isProviderSetupError, providerOption } from './ai-provider';
 
 const none = { source: 'NONE' as const, provider: null };
 const storedAnthropic = { source: 'USER' as const, provider: 'ANTHROPIC' };
@@ -48,4 +48,27 @@ it('sends only the provider for Apple Intelligence, which needs no key or model'
   assert.deepEqual(buildAiProviderDraft(form, none), { ok: true, draft: { provider: 'APPLE_ON_DEVICE' } });
   assert.equal(aiErrorMessage('APPLE_AI_UNAVAILABLE').includes('Apple Intelligence'), true);
   assert.equal(isProviderSetupError('APPLE_AI_UNAVAILABLE'), true);
+});
+
+it('offers DeepSeek with a default model and its key page, without a base URL', () => {
+  const option = providerOption('DEEPSEEK');
+  assert.equal(option?.defaultModel, 'deepseek-flash');
+  assert.equal(option?.needsBaseUrl, false);
+  assert.match(option?.keyUrl ?? '', /platform\.deepseek\.com/);
+  const draft = buildAiProviderDraft({ provider: 'DEEPSEEK', model: 'deepseek-flash', apiKey: 'sk-deepseek-1', baseUrl: 'https://x' }, none);
+  assert.deepEqual(draft, { ok: true, draft: { provider: 'DEEPSEEK', model: 'deepseek-flash', apiKey: 'sk-deepseek-1' } });
+  assert.deepEqual(describeActiveProvider({ source: 'USER', provider: 'DEEPSEEK', model: 'deepseek-flash' }), { name: 'DeepSeek', model: 'deepseek-flash', source: 'USER', onDevice: false });
+});
+
+it('treats Private Cloud Compute as a separate keyless Apple choice', () => {
+  const form = { provider: 'APPLE_PCC' as const, model: '', apiKey: '', baseUrl: '' };
+  assert.deepEqual(buildAiProviderDraft(form, none), { ok: true, draft: { provider: 'APPLE_PCC' } });
+  assert.equal(providerOption('APPLE_PCC'), null);
+  assert.equal(appleRuntime('APPLE_PCC'), 'PCC');
+  assert.equal(appleRuntime('APPLE_ON_DEVICE'), 'ON_DEVICE');
+  assert.equal(appleRuntime('DEEPSEEK'), null);
+  assert.deepEqual(describeActiveProvider({ source: 'USER', provider: 'APPLE_PCC', model: 'apple-pcc' }), { name: 'Apple Intelligence', model: 'Private Cloud', source: 'USER', onDevice: true });
+  assert.match(aiErrorMessage('APPLE_PCC_QUOTA'), /hạn mức/);
+  assert.match(aiErrorMessage('APPLE_PCC_UNAVAILABLE'), /Private Cloud Compute/);
+  assert.equal(isProviderSetupError('APPLE_PCC_QUOTA'), false);
 });

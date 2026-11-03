@@ -1,8 +1,23 @@
-export type RemoteProviderKind = 'ANTHROPIC' | 'OPENAI' | 'OPENAI_COMPATIBLE' | 'GEMINI';
-/** APPLE_ON_DEVICE runs Apple Intelligence on the iPhone: no key, no model, nothing leaves the device. */
-export type AiProviderKind = RemoteProviderKind | 'APPLE_ON_DEVICE';
+import type { AppleRuntime } from './device-cards';
+
+export type RemoteProviderKind = 'ANTHROPIC' | 'OPENAI' | 'OPENAI_COMPATIBLE' | 'GEMINI' | 'DEEPSEEK';
+/**
+ * The Apple choices are run by the iPhone and need no key or model. APPLE_ON_DEVICE keeps the
+ * text on the iPhone; APPLE_PCC sends it to Apple's Private Cloud Compute (iOS 27+).
+ */
+export type AppleProviderKind = 'APPLE_ON_DEVICE' | 'APPLE_PCC';
+export type AiProviderKind = RemoteProviderKind | AppleProviderKind;
 export const APPLE_ON_DEVICE = 'APPLE_ON_DEVICE' as const;
 export const APPLE_ON_DEVICE_LABEL = 'Apple Intelligence (trên máy)';
+export const APPLE_PCC = 'APPLE_PCC' as const;
+export const APPLE_PCC_LABEL = 'Apple Intelligence (Private Cloud)';
+
+/** Where Apple Intelligence runs for this provider; null for providers called by the server. */
+export function appleRuntime(provider: string | null | undefined): AppleRuntime | null {
+  if (provider === APPLE_ON_DEVICE) return 'ON_DEVICE';
+  if (provider === APPLE_PCC) return 'PCC';
+  return null;
+}
 
 export interface AiProviderOption {
   kind: RemoteProviderKind;
@@ -18,10 +33,11 @@ export const AI_PROVIDER_OPTIONS: readonly AiProviderOption[] = [
   { kind: 'ANTHROPIC', label: 'Claude (Anthropic)', defaultModel: 'claude-opus-5-5', needsBaseUrl: false, keyUrl: 'https://console.anthropic.com/settings/keys' },
   { kind: 'OPENAI', label: 'OpenAI', defaultModel: '', needsBaseUrl: false, keyUrl: 'https://platform.openai.com/api-keys' },
   { kind: 'GEMINI', label: 'Google Gemini', defaultModel: '', needsBaseUrl: false, keyUrl: 'https://aistudio.google.com/apikey' },
+  { kind: 'DEEPSEEK', label: 'DeepSeek', defaultModel: 'deepseek-flash', needsBaseUrl: false, keyUrl: 'https://platform.deepseek.com/api_keys' },
   { kind: 'OPENAI_COMPATIBLE', label: 'OpenAI-compatible', defaultModel: '', needsBaseUrl: true, keyUrl: null }
 ];
 
-/** null for APPLE_ON_DEVICE, which has no model, key or base URL. */
+/** null for the Apple choices, which have no model, key or base URL. */
 export function providerOption(kind: AiProviderKind): AiProviderOption | null {
   return AI_PROVIDER_OPTIONS.find((option) => option.kind === kind) ?? null;
 }
@@ -29,6 +45,7 @@ export function providerOption(kind: AiProviderKind): AiProviderOption | null {
 export function providerLabel(provider: string | null): string {
   if (provider === 'FAKE') return 'Giả lập (dev)';
   if (provider === APPLE_ON_DEVICE) return APPLE_ON_DEVICE_LABEL;
+  if (provider === APPLE_PCC) return APPLE_PCC_LABEL;
   return AI_PROVIDER_OPTIONS.find((option) => option.kind === provider)?.label ?? provider ?? '';
 }
 
@@ -37,7 +54,9 @@ export interface ActiveProviderInfo { source: 'USER' | 'SYSTEM' | 'NONE'; provid
 /** One-line label of who will generate the next cards; null when nothing is configured. */
 export function describeActiveProvider(config: ActiveProviderInfo | null): { name: string; model: string; source: 'USER' | 'SYSTEM'; onDevice: boolean } | null {
   if (!config || config.source === 'NONE' || !config.provider) return null;
-  if (config.provider === APPLE_ON_DEVICE) return { name: 'Apple Intelligence', model: 'trên máy', source: config.source, onDevice: true };
+  // onDevice: the iPhone runs the generation (on the device or on Private Cloud Compute), not the server.
+  const runtime = appleRuntime(config.provider);
+  if (runtime) return { name: 'Apple Intelligence', model: runtime === 'PCC' ? 'Private Cloud' : 'trên máy', source: config.source, onDevice: true };
   return { name: providerLabel(config.provider), model: config.model ?? '', source: config.source, onDevice: false };
 }
 
@@ -119,7 +138,9 @@ const ERROR_MESSAGES: Record<string, string> = {
   APPLE_AI_UNSUPPORTED_LANGUAGE: 'Apple Intelligence chưa hỗ trợ ngôn ngữ của slide này (tiếng Việt cần iOS 26.1).',
   APPLE_AI_CONTEXT_EXCEEDED: 'Nội dung slide quá dài cho Apple Intelligence. Thử provider khác.',
   APPLE_AI_GUARDRAIL: 'Apple Intelligence từ chối tạo thẻ cho nội dung này.',
-  APPLE_AI_FAILED: 'Apple Intelligence không tạo được thẻ. Thử lại.'
+  APPLE_AI_FAILED: 'Apple Intelligence không tạo được thẻ. Thử lại.',
+  APPLE_PCC_QUOTA: 'Đã dùng hết hạn mức Apple Intelligence (Private Cloud) hôm nay. Thử lại sau hoặc chọn chạy trên máy.',
+  APPLE_PCC_UNAVAILABLE: 'Không kết nối được Private Cloud Compute của Apple. Kiểm tra mạng rồi thử lại.'
 };
 
 /** Vietnamese source string (to pass through t()) for a generation or provider error code. */

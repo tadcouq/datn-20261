@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { buildDevicePrompt, cleanDeviceCards, clipSource, deviceErrorCode, unavailableReasonMessage } from './device-cards';
+import { buildDevicePrompt, cleanDeviceCards, clipSource, deviceErrorCode, sourceBudget, unavailableReasonMessage } from './device-cards';
 
 it('keeps both sources inside the budget and lends unused share to the other', () => {
   const both = clipSource('s'.repeat(5000), 'o'.repeat(5000), 1000);
@@ -45,4 +45,22 @@ it('maps unknown native codes to APPLE_AI_FAILED and explains unavailability', (
   assert.equal(deviceErrorCode(undefined), 'APPLE_AI_FAILED');
   assert.match(unavailableReasonMessage('deviceNotEligible'), /iPhone 15 Pro/);
   assert.match(unavailableReasonMessage(null), /không khả dụng/);
+});
+
+it('gives Private Cloud Compute a larger source budget than the on-device model', () => {
+  assert.equal(sourceBudget('ON_DEVICE'), 4000);
+  assert.ok(sourceBudget('PCC') > sourceBudget('ON_DEVICE'));
+  const long = { slideText: 's'.repeat(20_000), ocrText: '', existingFronts: [], maxCards: 3 };
+  const onDevice = buildDevicePrompt(long);
+  const pcc = buildDevicePrompt(long, 'PCC');
+  assert.ok(onDevice.length < 4100);
+  assert.ok(pcc.length > onDevice.length && pcc.length < sourceBudget('PCC') + 100);
+});
+
+it('explains Private Cloud Compute unavailability and keeps its error codes', () => {
+  assert.match(unavailableReasonMessage('osTooOld', 'PCC'), /iOS 27/);
+  assert.match(unavailableReasonMessage('osTooOld'), /iOS 26/);
+  assert.match(unavailableReasonMessage('systemNotReady', 'PCC'), /Private Cloud Compute/);
+  assert.equal(deviceErrorCode('APPLE_PCC_QUOTA'), 'APPLE_PCC_QUOTA');
+  assert.equal(deviceErrorCode('APPLE_PCC_UNAVAILABLE'), 'APPLE_PCC_UNAVAILABLE');
 });

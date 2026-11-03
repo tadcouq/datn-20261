@@ -19,15 +19,19 @@ import {
   AI_PROVIDER_OPTIONS,
   APPLE_ON_DEVICE,
   APPLE_ON_DEVICE_LABEL,
+  APPLE_PCC,
+  APPLE_PCC_LABEL,
   aiErrorMessage,
+  appleRuntime,
   buildAiProviderDraft,
   canReuseStoredKey,
   providerLabel,
   providerOption,
   type AiProviderForm,
-  type AiProviderKind
+  type AiProviderKind,
+  type AppleProviderKind
 } from '@/domain/ai-provider';
-import { unavailableReasonMessage, type DeviceAiAvailability } from '@/domain/device-cards';
+import { unavailableReasonMessage, type AppleRuntime, type DeviceAiAvailability } from '@/domain/device-cards';
 import { t } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
 import { Alert } from '@/platform/alert';
@@ -36,7 +40,14 @@ import { useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 
 const isKind = (value: string | null): value is AiProviderKind =>
-  value === APPLE_ON_DEVICE || AI_PROVIDER_OPTIONS.some((option) => option.kind === value);
+  appleRuntime(value) !== null || AI_PROVIDER_OPTIONS.some((option) => option.kind === value);
+
+const APPLE_CHOICES: readonly { kind: AppleProviderKind; runtime: AppleRuntime; label: string }[] = [
+  { kind: APPLE_ON_DEVICE, runtime: 'ON_DEVICE', label: APPLE_ON_DEVICE_LABEL },
+  { kind: APPLE_PCC, runtime: 'PCC', label: APPLE_PCC_LABEL }
+];
+
+type AppleAvailability = Record<AppleRuntime, DeviceAiAvailability | null>;
 
 function initialForm(config: AiProviderConfig | null): AiProviderForm {
   if (config?.source === 'USER' && isKind(config.provider)) {
@@ -53,10 +64,11 @@ export default function AiProviderScreen() {
   const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
   const [busy, setBusy] = useState<'test' | 'save' | 'delete' | null>(null);
   const [result, setResult] = useState<AiProviderTestResult | null>(null);
-  const [apple, setApple] = useState<DeviceAiAvailability | null>(null);
+  const [apple, setApple] = useState<AppleAvailability>({ ON_DEVICE: null, PCC: null });
 
   useEffect(() => {
-    void appleAiAvailability().then(setApple);
+    void Promise.all([appleAiAvailability('ON_DEVICE'), appleAiAvailability('PCC')])
+      .then(([onDevice, pcc]) => setApple({ ON_DEVICE: onDevice, PCC: pcc }));
   }, []);
 
   const read = useCallback(async () => {
@@ -75,9 +87,14 @@ export default function AiProviderScreen() {
   const current = config;
   const currentForm = form;
   const option = providerOption(currentForm.provider);
-  const onDevice = option === null;
-  const appleReady = apple?.available === true;
-  const usingApple = current.source === 'USER' && current.provider === APPLE_ON_DEVICE;
+  // The form's Apple runtime, if an Apple choice is selected: no model, key or test then.
+  const formRuntime = appleRuntime(currentForm.provider);
+  const onDevice = formRuntime !== null;
+  const formApple = formRuntime ? apple[formRuntime] : null;
+  const appleReady = formApple?.available === true;
+  const storedRuntime = current.source === 'USER' ? appleRuntime(current.provider) : null;
+  const usingApple = storedRuntime !== null;
+  const storedApple = storedRuntime ? apple[storedRuntime] : null;
   const reuseKey = canReuseStoredKey(currentForm, current);
 
   function update(patch: Partial<AiProviderForm>): void {
@@ -138,7 +155,9 @@ export default function AiProviderScreen() {
       setForm({ ...currentForm, apiKey: '' });
       Alert.alert(t('Đã lưu'), draft.provider === APPLE_ON_DEVICE
         ? t('Thẻ mới sẽ được tạo bằng Apple Intelligence ngay trên iPhone này.')
-        : t('Thẻ mới sẽ được tạo bằng provider này.'));
+        : draft.provider === APPLE_PCC
+          ? t('Thẻ mới sẽ được tạo bằng Apple Intelligence qua Private Cloud Compute.')
+          : t('Thẻ mới sẽ được tạo bằng provider này.'));
     } catch (cause) {
       showFailure(cause, t('Chưa lưu được'));
     } finally {
@@ -182,9 +201,9 @@ export default function AiProviderScreen() {
           <Text style={styles.title}>{t('Đang dùng')}</Text>
           {usingApple
             ? <>
-              <StatusBadge tone="success" label={t('Chạy trên iPhone')} />
-              <Text style={styles.body}>{t(APPLE_ON_DEVICE_LABEL)}</Text>
-              {apple && !apple.available && <Text style={styles.error}>{t(unavailableReasonMessage(apple.reason))}</Text>}
+              <StatusBadge tone="success" label={storedRuntime === 'PCC' ? t('Apple Private Cloud') : t('Chạy trên iPhone')} />
+              <Text style={styles.body}>{t(storedRuntime === 'PCC' ? APPLE_PCC_LABEL : APPLE_ON_DEVICE_LABEL)}</Text>
+              {storedApple && !storedApple.available && <Text style={styles.error}>{t(unavailableReasonMessage(storedApple.reason, storedRuntime!))}</Text>}
             </>
             : current.source === 'USER'
             ? <>
@@ -219,29 +238,40 @@ export default function AiProviderScreen() {
                 <Text style={[styles.chipText, selected && { color: colors.primary }]}>{item.label}</Text>
               </Pressable>;
             })}
-            {(() => {
-              const selected = onDevice;
+            {APPLE_CHOICES.map((choice) => {
+              const selected = currentForm.provider === choice.kind;
+              const availability = apple[choice.runtime];
               // Selectable when supported, or when already stored so the user can still see it.
-              const enabled = appleReady || usingApple;
+              const enabled = availability?.available === true || current.provider === choice.kind;
               return <Pressable
+                key={choice.kind}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: selected, disabled: !enabled }}
-                accessibilityHint={enabled ? undefined : t(unavailableReasonMessage(apple?.reason ?? null))}
+                accessibilityHint={enabled ? undefined : t(unavailableReasonMessage(availability?.reason ?? null, choice.runtime))}
                 disabled={!enabled}
-                onPress={() => chooseProvider(APPLE_ON_DEVICE)}
+                onPress={() => chooseProvider(choice.kind)}
                 style={[styles.chip, selected && { borderColor: colors.primary, backgroundColor: colors.background }, !enabled && styles.chipDisabled]}
               >
-                <Text style={[styles.chipText, selected && { color: colors.primary }, !enabled && { color: colors.muted }]}>{t(APPLE_ON_DEVICE_LABEL)}</Text>
+                <Text style={[styles.chipText, selected && { color: colors.primary }, !enabled && { color: colors.muted }]}>{t(choice.label)}</Text>
               </Pressable>;
-            })()}
+            })}
           </View>
-          {apple && !apple.available && !usingApple && <Text style={styles.hint}>{t(unavailableReasonMessage(apple.reason))}</Text>}
+          {APPLE_CHOICES.map((choice) => {
+            const availability = apple[choice.runtime];
+            if (!availability || availability.available || current.provider === choice.kind || currentForm.provider === choice.kind) return null;
+            return <Text key={choice.kind} style={styles.hint}>{t(choice.label)}: {t(unavailableReasonMessage(availability.reason, choice.runtime))}</Text>;
+          })}
 
           {onDevice ? <>
-            <Text style={styles.hint}>{t('Không cần API key, miễn phí. Chữ trên slide và ảnh chụp không rời iPhone; máy chủ chỉ nhận thẻ đã tạo. Model trên máy nhỏ hơn nên thẻ có thể kém chính xác hơn — hãy duyệt kỹ.')}</Text>
-            {apple?.available && !apple.supportsVietnamese && <Text style={styles.error}>{t('Apple Intelligence trên máy này chưa hỗ trợ tiếng Việt (cần iOS 26.1). Slide tiếng Việt có thể không tạo được thẻ.')}</Text>}
-            {apple && !apple.available && <Text style={styles.error}>{t(unavailableReasonMessage(apple.reason))}</Text>}
+            {formRuntime === 'PCC'
+              ? <Text style={styles.hint}>{t('Không cần API key, miễn phí trong hạn mức hằng ngày của Apple. Chữ trên slide và ảnh chụp được gửi tới Private Cloud Compute của Apple để tạo thẻ; theo Apple, dữ liệu không bị lưu lại. Máy chủ StudySnap chỉ nhận thẻ đã tạo.')}</Text>
+              : <Text style={styles.hint}>{t('Không cần API key, miễn phí. Chữ trên slide và ảnh chụp không rời iPhone; máy chủ chỉ nhận thẻ đã tạo. Model trên máy nhỏ hơn nên thẻ có thể kém chính xác hơn — hãy duyệt kỹ.')}</Text>}
+            {formApple?.available && !formApple.supportsVietnamese && <Text style={styles.error}>{formRuntime === 'PCC'
+              ? t('Private Cloud Compute chưa báo hỗ trợ tiếng Việt. Slide tiếng Việt có thể không tạo được thẻ.')
+              : t('Apple Intelligence trên máy này chưa hỗ trợ tiếng Việt (cần iOS 26.1). Slide tiếng Việt có thể không tạo được thẻ.')}</Text>}
+            {formApple && !formApple.available && <Text style={styles.error}>{t(unavailableReasonMessage(formApple.reason, formRuntime!))}</Text>}
           </> : <>
+          {currentForm.provider === 'DEEPSEEK' && <Text style={styles.hint}>{t('Chữ trên slide và chữ nhận dạng từ ảnh được gửi tới máy chủ DeepSeek (đặt tại Trung Quốc). Không dùng cho tài liệu nhạy cảm.')}</Text>}
 
           <Text style={styles.label}>{t('Model')}</Text>
           <TextInput

@@ -1,4 +1,4 @@
-import type { DeviceCard, DeviceErrorCode } from '../domain/device-cards';
+import type { AppleRuntime, DeviceCard, DeviceErrorCode } from '../domain/device-cards';
 import { apiRequest } from './http';
 
 export type CardState = 'DRAFT' | 'ACCEPTED' | 'REJECTED';
@@ -54,12 +54,14 @@ export interface CardSource {
   ocrText: string;
   existingFronts: string[];
   maxCards: number;
+  /** Where to run Apple Intelligence; absent from servers that predate Private Cloud Compute. */
+  runtime?: AppleRuntime;
   promptVersion: string;
 }
 
 export type SubmitDeviceDrafts =
-  | { jobId: string; cards: DeviceCard[] }
-  | { jobId: string; errorCode: DeviceErrorCode; message?: string };
+  | { jobId: string; runtime?: AppleRuntime; cards: DeviceCard[] }
+  | { jobId: string; runtime?: AppleRuntime; errorCode: DeviceErrorCode; message?: string };
 
 export interface DeviceDraftsResult {
   status: 'SUCCEEDED' | 'FAILED';

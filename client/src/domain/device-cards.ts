@@ -1,4 +1,7 @@
-/** Prompt and limits for Apple Intelligence card drafts (server promptVersion cards-v1-device). */
+/** Prompt and limits for Apple Intelligence card drafts (server promptVersion cards-v1-device / cards-v1-pcc). */
+
+/** Where Apple Intelligence runs: the on-device model, or Apple's Private Cloud Compute (iOS 27+). */
+export type AppleRuntime = 'ON_DEVICE' | 'PCC';
 
 export interface DeviceCardSource {
   slideText: string;
@@ -16,8 +19,15 @@ export interface DeviceCard {
 /**
  * The on-device model has a 4K-token context shared by instructions, prompt and answer.
  * Vietnamese runs at roughly 3 characters per token, so the source gets about half of it.
+ * Private Cloud Compute has a much larger context; 16K characters keeps a slide plus OCR
+ * whole while the request stays small.
  */
 export const DEVICE_SOURCE_CHARS = 4000;
+const PCC_SOURCE_CHARS = 16_000;
+
+export function sourceBudget(runtime: AppleRuntime): number {
+  return runtime === 'PCC' ? PCC_SOURCE_CHARS : DEVICE_SOURCE_CHARS;
+}
 const SLIDE_SHARE = 0.6;
 const MAX_EXISTING_FRONTS = 15;
 
@@ -43,8 +53,8 @@ export function clipSource(slideText: string, ocrText: string, budget = DEVICE_S
   return { slide: clippedSlide, ocr: ocr.slice(0, budget - clippedSlide.length) };
 }
 
-export function buildDevicePrompt(source: DeviceCardSource): string {
-  const { slide, ocr } = clipSource(source.slideText, source.ocrText);
+export function buildDevicePrompt(source: DeviceCardSource, runtime: AppleRuntime = 'ON_DEVICE'): string {
+  const { slide, ocr } = clipSource(source.slideText, source.ocrText, sourceBudget(runtime));
   const parts: string[] = [];
   if (slide) parts.push(`<slide_text>\n${escapeTags(slide)}\n</slide_text>`);
   if (ocr) parts.push(`<ocr_text>\n${escapeTags(ocr)}\n</ocr_text>`);
@@ -66,7 +76,8 @@ export function cleanDeviceCards(cards: DeviceCard[], maxCards: number): DeviceC
     .slice(0, maxCards);
 }
 
-export type DeviceUnavailableReason = 'notIos' | 'osTooOld' | 'deviceNotEligible' | 'appleIntelligenceNotEnabled' | 'modelNotReady' | 'unknown';
+export type DeviceUnavailableReason =
+  | 'notIos' | 'osTooOld' | 'deviceNotEligible' | 'appleIntelligenceNotEnabled' | 'modelNotReady' | 'systemNotReady' | 'unknown';
 
 export interface DeviceAiAvailability {
   available: boolean;
@@ -80,12 +91,20 @@ const REASONS: Record<DeviceUnavailableReason, string> = {
   deviceNotEligible: 'iPhone này không hỗ trợ Apple Intelligence (cần iPhone 15 Pro trở lên).',
   appleIntelligenceNotEnabled: 'Hãy bật Apple Intelligence trong Cài đặt → Apple Intelligence & Siri.',
   modelNotReady: 'Model Apple Intelligence đang được tải về. Thử lại sau ít phút.',
+  systemNotReady: 'Apple Intelligence chưa sẵn sàng. Thử lại sau ít phút.',
   unknown: 'Apple Intelligence hiện không khả dụng trên máy này.'
 };
 
-/** Vietnamese source string (pass through t()) explaining why the on-device option is disabled. */
-export function unavailableReasonMessage(reason: DeviceUnavailableReason | null): string {
-  return REASONS[reason ?? 'unknown'];
+const PCC_REASONS: Partial<Record<DeviceUnavailableReason, string>> = {
+  osTooOld: 'Cần iOS 27 trở lên để dùng Private Cloud Compute.',
+  systemNotReady: 'Private Cloud Compute chưa sẵn sàng. Thử lại sau ít phút.',
+  unknown: 'Private Cloud Compute hiện không khả dụng (máy chưa hỗ trợ hoặc ứng dụng chưa được Apple cấp quyền).'
+};
+
+/** Vietnamese source string (pass through t()) explaining why an Apple Intelligence option is disabled. */
+export function unavailableReasonMessage(reason: DeviceUnavailableReason | null, runtime: AppleRuntime = 'ON_DEVICE'): string {
+  const key = reason ?? 'unknown';
+  return (runtime === 'PCC' ? PCC_REASONS[key] : undefined) ?? REASONS[key];
 }
 
 /** Codes the server accepts in POST /captures/:id/cards/drafts. */
@@ -94,7 +113,9 @@ export const DEVICE_ERROR_CODES = [
   'APPLE_AI_UNSUPPORTED_LANGUAGE',
   'APPLE_AI_CONTEXT_EXCEEDED',
   'APPLE_AI_GUARDRAIL',
-  'APPLE_AI_FAILED'
+  'APPLE_AI_FAILED',
+  'APPLE_PCC_QUOTA',
+  'APPLE_PCC_UNAVAILABLE'
 ] as const;
 export type DeviceErrorCode = typeof DEVICE_ERROR_CODES[number];
 
