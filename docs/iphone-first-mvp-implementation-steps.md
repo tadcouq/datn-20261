@@ -104,7 +104,7 @@ Nếu chưa đạt, ghi số đo thật, ưu tiên sửa chuẩn hóa text và s
 - Card flag: `OK`, `SUSPECT`.
 - Job: `QUEUED`, `RUNNING`, `SUCCEEDED`, `FAILED`, `CANCELLED` (hết quota là `FAILED` + `AI_QUOTA_EXCEEDED`).
 - Job kind: `DECK_INGEST`, `CAPTURE_OCR` (không dùng trong MVP), `SLIDE_MATCH`, `CARD_GENERATION`.
-- AI provider type: `ANTHROPIC`, `OPENAI`, `OPENAI_COMPATIBLE`, `GEMINI`, `APPLE_ON_DEVICE` (Đợt 5; không key, job `runsOnDevice`).
+- AI provider type: `ANTHROPIC`, `OPENAI`, `OPENAI_COMPATIBLE`, `GEMINI`, `DEEPSEEK` (Đợt 6), `APPLE_ON_DEVICE` (Đợt 5) và `APPLE_PCC` (Đợt 6); hai lựa chọn Apple không có key, job `runsOnDevice`, iPhone tự sinh thẻ.
 
 ### API tối thiểu
 
