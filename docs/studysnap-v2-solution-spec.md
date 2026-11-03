@@ -35,7 +35,9 @@ Ngoài phạm vi hiện tại: AI chạy hoàn toàn trên thiết bị, mua h�
 | D-08 | Mỗi lần đọc hàng đợi tối đa 10 thẻ; heatmap phân biệt ngày còn việc và ngày đã hoàn tất. |
 | D-09 | OCR Capture chỉ chạy on-device bằng Apple Vision; server chỉ nhận OCR text, không nhận ảnh Capture trong MVP. |
 | D-10 | Không tự xác nhận slide: người học luôn chọn một slide hoặc `NONE`. |
-| D-12 | Thêm lựa chọn `APPLE_ON_DEVICE` (Apple Intelligence, FoundationModels iOS 26+): không key, miễn phí, chữ không rời iPhone. Chỉ bật khi máy hỗ trợ; máy không hỗ trợ thấy lựa chọn bị khoá kèm lý do. iPhone tự sinh thẻ rồi gửi nháp lên server; server vẫn kiểm trích dẫn và khử trùng. Private Cloud Compute (iOS 27) để Post-MVP. |
+| D-12 | Thêm lựa chọn `APPLE_ON_DEVICE` (Apple Intelligence, FoundationModels iOS 26+): không key, miễn phí, chữ không rời iPhone. Chỉ bật khi máy hỗ trợ; máy không hỗ trợ thấy lựa chọn bị khoá kèm lý do. iPhone tự sinh thẻ rồi gửi nháp lên server; server vẫn kiểm trích dẫn và khử trùng. |
+| D-13 | Thêm lựa chọn riêng `APPLE_PCC` (Apple Intelligence trên Private Cloud Compute, iOS 27+, build bằng Xcode 27). Không key, miễn phí trong hạn mức hằng ngày của Apple; chữ slide/OCR được gửi tới PCC của Apple (không phải máy chủ StudySnap). Dùng chung luồng iPhone tự sinh thẻ của D-12, context lớn hơn nên nguồn được cắt ~16.000 ký tự. Cần App Store Small Business Program và managed entitlement PCC do Apple cấp; chưa có quyền thì lựa chọn bị khoá kèm lý do. |
+| D-14 | Thêm `DEEPSEEK` (BYOK, `https://api.deepseek.com`, định dạng OpenAI): JSON mode, tắt thinking để thẻ nhanh và rẻ; model mặc định `deepseek-flash`. Màn cài đặt ghi rõ dữ liệu đi tới máy chủ DeepSeek (Trung Quốc). |
 | D-11 | Không đăng nhập OAuth tài khoản ChatGPT/OpenAI cho từng người. Nhu cầu “dùng chung một tài khoản OpenAI” được đáp ứng bằng provider hệ thống: server giữ một API key OpenAI trong env, mọi người dùng chưa cấu hình BYOK đi qua key này, giới hạn bằng quota/concurrency theo người dùng. |
 
 ### 2.2 Mặc định thiết kế, còn cần nghiệm thu
@@ -86,7 +88,7 @@ Các giá trị giới hạn và ngưỡng là cấu hình ban đầu, phải đ
 | FR-07 | Highlight (Post-MVP) | Sinh `SLIDE_EMPHASIS`, `ADDED_CONTENT`, `USER_NOTE` kèm lý do và importance. |
 | FR-08 | Card | 1–3 card `front/back/sourceQuote` mỗi Capture; quote không nằm trong nguồn thì `SUSPECT`; loại trùng trong Week. StudyNote và CLOZE là Post-MVP. |
 | FR-09 | Duyệt Card | Chấp nhận, sửa, loại, thêm tay; chỉ `ACCEPTED` được lên lịch. |
-| FR-10 | AI provider | Một cấu hình mỗi người học: type (`ANTHROPIC`, `OPENAI`, `OPENAI_COMPATIBLE`, `GEMINI`, hoặc `APPLE_ON_DEVICE` không key/model), model, baseUrl (chỉ `OPENAI_COMPATIBLE`), key write-only; nút kiểm tra kết nối (không áp dụng cho `APPLE_ON_DEVICE`). |
+| FR-10 | AI provider | Một cấu hình mỗi người học: type (`ANTHROPIC`, `OPENAI`, `OPENAI_COMPATIBLE`, `GEMINI`, `DEEPSEEK`, hoặc `APPLE_ON_DEVICE` / `APPLE_PCC` không key/model), model, baseUrl (chỉ `OPENAI_COMPATIBLE`), key write-only; nút kiểm tra kết nối (không áp dụng cho hai lựa chọn Apple). |
 | FR-11 | Probe (rút gọn) | MVP chỉ kiểm tra gọi được và trả JSON hợp lệ; ma trận capabilities là Post-MVP. |
 | FR-12 | Fallback (Post-MVP) | Chuyển provider khi quota, 429, 5xx, timeout hoặc schema invalid; không chuyển 401/403. |
 | FR-13 | Quota/usage | Ghi token/request/provider; concurrency đề xuất 2/người; vượt mức trả job `FAILED` với error code `AI_QUOTA_EXCEEDED`. |
