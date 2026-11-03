@@ -1,7 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { Card, ProcessingJob } from '@prisma/client';
-import { DEVICE_PROMPT_VERSION, finalizeCards, MAX_CARDS } from '../ai/card-prompt';
-import { ON_DEVICE_MODEL, ON_DEVICE_PROVIDER } from '../ai/llm.types';
+import { finalizeCards, MAX_CARDS } from '../ai/card-prompt';
+import { CLIENT_RUN_PROVIDERS, clientRunProviderFor, isClientRunProvider, type ClientRunProvider } from '../ai/llm.types';
 import { DomainException } from '../common/domain.exception';
 import { PrismaService } from '../prisma/prisma.service';
 import { CardGenerationService } from './card-generation.service';
@@ -125,9 +125,10 @@ export class CardsService {
     return this.toGeneration(job!, capture);
   }
 
-  /** What the iPhone needs to run an on-device generation for this capture. */
+  /** What the iPhone needs to run an Apple Intelligence generation for this capture, and where to run it. */
   async cardSource(ownerId: string, captureId: string) {
     const capture = await this.findCapture(ownerId, captureId);
+    const runtime = CLIENT_RUN_PROVIDERS[(await this.storedClientProvider(ownerId)) ?? 'APPLE_ON_DEVICE'];
     const job = await this.prisma.processingJob.findFirst({
       where: { kind: 'CARD_GENERATION', refId: capture.id, runsOnDevice: true, status: { in: [...OPEN_STATUSES] } },
       orderBy: { createdAt: 'desc' },
@@ -140,7 +141,8 @@ export class CardsService {
       ocrText: capture.ocrText,
       existingFronts: await existingFronts(this.prisma, capture),
       maxCards: MAX_CARDS,
-      promptVersion: DEVICE_PROMPT_VERSION
+      runtime: runtime.runtime,
+      promptVersion: runtime.promptVersion
     };
   }
 
@@ -154,6 +156,11 @@ export class CardsService {
       where: { id: input.jobId, ownerId, kind: 'CARD_GENERATION', refId: capture.id, runsOnDevice: true }
     });
     if (!job || !(OPEN_STATUSES as readonly string[]).includes(job.status)) this.stale();
+    // Drafts made by a runtime the user has since switched away from are not stored.
+    const provider = clientRunProviderFor(input.runtime ?? 'ON_DEVICE');
+    const stored = await this.storedClientProvider(ownerId);
+    if (stored && stored !== provider) this.stale();
+    const { model, promptVersion } = CLIENT_RUN_PROVIDERS[provider];
     const claim = { ownerId, status: { in: [...OPEN_STATUSES] } };
 
     if (input.errorCode) {
@@ -182,13 +189,13 @@ export class CardsService {
       claim,
       capture,
       cards,
-      promptVersion: DEVICE_PROMPT_VERSION,
-      generator: `${ON_DEVICE_PROVIDER}:${ON_DEVICE_MODEL}`,
+      promptVersion,
+      generator: `${provider}:${model}`,
       usage: {
         source: 'DEVICE',
-        provider: ON_DEVICE_PROVIDER,
-        model: ON_DEVICE_MODEL,
-        promptVersion: DEVICE_PROMPT_VERSION,
+        provider,
+        model,
+        promptVersion,
         inputTokens: null,
         outputTokens: null,
         cards: cards.length
@@ -201,6 +208,11 @@ export class CardsService {
       orderBy: { createdAt: 'asc' }
     });
     return { status: 'SUCCEEDED' as const, cards: drafts.map((card) => this.toResponse(card)) };
+  }
+
+  private async storedClientProvider(ownerId: string): Promise<ClientRunProvider | null> {
+    const stored = await this.prisma.userAiProvider.findUnique({ where: { ownerId }, select: { provider: true } });
+    return isClientRunProvider(stored?.provider) ? stored.provider : null;
   }
 
   private async findCapture(ownerId: string, captureId: string) {

@@ -190,10 +190,11 @@ describe('CardGenerationService.regenerate', () => {
 describe('CardsService on-device drafts', () => {
   const capture = { id: 'c1', ownerId: 'owner', weekId: 'week', slideId: 's1', ocrText: 'ghi chú bảng', slide: { text: 'Quang hợp tạo ra glucose và oxy' } };
 
-  function deviceHarness(job: Record<string, unknown> | null, claimable = true) {
+  function deviceHarness(job: Record<string, unknown> | null, claimable = true, stored: string | null = 'APPLE_ON_DEVICE') {
     const events: string[] = [];
     let created: any[] = [];
     const prisma: any = {
+      userAiProvider: { findUnique: async () => (stored ? { provider: stored } : null) },
       capture: { findFirst: async ({ where }: any) => (where.ownerId === 'owner' ? capture : null) },
       processingJob: {
         findFirst: async ({ where }: any) => (job && (!where.id || where.id === job.id) ? job : null),
@@ -223,6 +224,10 @@ describe('CardsService on-device drafts', () => {
     assert.equal(source.ocrText, 'ghi chú bảng');
     assert.deepEqual(source.existingFronts, ['Quang hợp tạo ra gì?']);
     assert.equal(source.promptVersion, 'cards-v1-device');
+    assert.equal(source.runtime, 'ON_DEVICE');
+    const pcc = await deviceHarness(openJob, true, 'APPLE_PCC').service.cardSource('owner', 'c1');
+    assert.equal(pcc.runtime, 'PCC');
+    assert.equal(pcc.promptVersion, 'cards-v1-pcc');
     await assert.rejects(
       deviceHarness(openJob).service.cardSource('intruder', 'c1'),
       (error: any) => error.getResponse().code === 'CAPTURE_NOT_FOUND'
@@ -248,6 +253,24 @@ describe('CardsService on-device drafts', () => {
     assert.equal(created()[0].generator, 'APPLE_ON_DEVICE:apple-on-device');
     assert.equal(created()[0].promptVersion, 'cards-v1-device');
     assert.equal(result.cards.length, 2);
+  });
+
+  it('labels Private Cloud Compute cards with their own generator and prompt version', async () => {
+    const { service, created } = deviceHarness(openJob, true, 'APPLE_PCC');
+    await service.submitDeviceDrafts('owner', 'c1', {
+      jobId: 'job-1',
+      runtime: 'PCC',
+      cards: [{ front: 'Sản phẩm của quang hợp?', back: 'Glucose và oxy', sourceQuote: 'tạo ra glucose và oxy' }]
+    });
+    assert.equal(created()[0].generator, 'APPLE_PCC:apple-pcc');
+    assert.equal(created()[0].promptVersion, 'cards-v1-pcc');
+  });
+
+  it('refuses drafts from a runtime the user has since switched away from', async () => {
+    const stale = (promise: Promise<unknown>) =>
+      assert.rejects(promise, (error: any) => error.getResponse().code === 'CARD_GENERATION_STALE');
+    await stale(deviceHarness(openJob, true, 'APPLE_PCC').service.submitDeviceDrafts('owner', 'c1', { jobId: 'job-1', cards: [] }));
+    await stale(deviceHarness(openJob, true, 'APPLE_ON_DEVICE').service.submitDeviceDrafts('owner', 'c1', { jobId: 'job-1', runtime: 'PCC', cards: [] }));
   });
 
   it('records a device failure on the job', async () => {

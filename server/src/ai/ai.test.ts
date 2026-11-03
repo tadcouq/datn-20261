@@ -156,6 +156,28 @@ describe('adapters', () => {
     assert.deepEqual(compatible.calls[0]!.body.response_format, { type: 'json_object' });
   });
 
+  it('DeepSeek uses its fixed endpoint, JSON mode and turns thinking off', async () => {
+    const response = { choices: [{ message: { content: reply, reasoning_content: null }, finish_reason: 'stop' }], usage: { prompt_tokens: 9, completion_tokens: 3 } };
+    const deepseek = recorder(response);
+    const result = await createLlm({ provider: 'DEEPSEEK', model: 'deepseek-flash', apiKey: 'sk-ds' }, limits, deepseek.post).complete(request);
+    assert.equal(result.text, reply);
+    assert.equal(deepseek.calls[0]!.url, 'https://api.deepseek.com/chat/completions');
+    assert.equal(deepseek.calls[0]!.headers.authorization, 'Bearer sk-ds');
+    assert.deepEqual(deepseek.calls[0]!.body.response_format, { type: 'json_object' });
+    assert.deepEqual(deepseek.calls[0]!.body.thinking, { type: 'disabled' });
+    assert.equal(deepseek.calls[0]!.body.max_tokens, request.maxOutputTokens);
+    // A stored base URL is ignored: DeepSeek never goes through the SSRF-guarded custom host path.
+    const pinned = recorder(response);
+    await createLlm({ provider: 'DEEPSEEK', model: 'deepseek-flash', apiKey: 'k', baseUrl: 'https://10.0.0.5/v1' }, limits, pinned.post).complete(request);
+    assert.equal(pinned.calls[0]!.url, 'https://api.deepseek.com/chat/completions');
+  });
+
+  it('DeepSeek blank JSON-mode output is a retryable invalid reply', async () => {
+    const { post } = recorder({ choices: [{ message: { content: '   ' }, finish_reason: 'stop' }], usage: {} });
+    const result = await createLlm({ provider: 'DEEPSEEK', model: 'deepseek-flash', apiKey: 'k' }, limits, post).complete(request);
+    assert.throws(() => parseCardReply(result.text), (error: any) => error.code === 'AI_OUTPUT_INVALID' && error.retryable);
+  });
+
   it('OpenAI-compatible refuses an internal base URL before any request', () => {
     const { post } = recorder({});
     assert.throws(

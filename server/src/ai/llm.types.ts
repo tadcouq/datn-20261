@@ -1,8 +1,25 @@
-export type AiProviderKind = 'ANTHROPIC' | 'OPENAI' | 'OPENAI_COMPATIBLE' | 'GEMINI';
+export type AiProviderKind = 'ANTHROPIC' | 'OPENAI' | 'OPENAI_COMPATIBLE' | 'GEMINI' | 'DEEPSEEK';
 export type LlmProviderKind = AiProviderKind | 'FAKE';
-/** Stored provider kind that never runs on the server: the iPhone generates drafts with Apple's on-device model. */
-export const ON_DEVICE_PROVIDER = 'APPLE_ON_DEVICE' as const;
-export const ON_DEVICE_MODEL = 'apple-on-device';
+
+/**
+ * Stored provider kinds that never run on the server: the iPhone generates the drafts with
+ * Apple Intelligence, either on the device or on Private Cloud Compute, and posts them back.
+ */
+export const CLIENT_RUN_PROVIDERS = {
+  APPLE_ON_DEVICE: { runtime: 'ON_DEVICE', model: 'apple-on-device', promptVersion: 'cards-v1-device' },
+  APPLE_PCC: { runtime: 'PCC', model: 'apple-pcc', promptVersion: 'cards-v1-pcc' }
+} as const;
+export type ClientRunProvider = keyof typeof CLIENT_RUN_PROVIDERS;
+export type ClientRuntime = typeof CLIENT_RUN_PROVIDERS[ClientRunProvider]['runtime'];
+export const CLIENT_RUNTIMES = ['ON_DEVICE', 'PCC'] as const satisfies readonly ClientRuntime[];
+
+export function isClientRunProvider(provider: string | null | undefined): provider is ClientRunProvider {
+  return provider === 'APPLE_ON_DEVICE' || provider === 'APPLE_PCC';
+}
+
+export function clientRunProviderFor(runtime: ClientRuntime): ClientRunProvider {
+  return runtime === 'PCC' ? 'APPLE_PCC' : 'APPLE_ON_DEVICE';
+}
 
 export interface LlmConfig {
   provider: LlmProviderKind;

@@ -387,13 +387,17 @@ enum AiProviderKind {
   OPENAI
   OPENAI_COMPATIBLE
   GEMINI
+  // DeepSeek API (OpenAI-format, fixed host api.deepseek.com).
+  DEEPSEEK
   // Apple Intelligence on the user's iPhone: no key, the client generates and posts the drafts.
   APPLE_ON_DEVICE
+  // Apple Intelligence on Private Cloud Compute, started by the iPhone like APPLE_ON_DEVICE.
+  APPLE_PCC
 }
 
 // One BYOK configuration per user. The API key is write-only: stored as
 // AES-256-GCM ciphertext and only its last 4 characters are ever returned.
-// APPLE_ON_DEVICE rows have no key: the key columns are null.
+// APPLE_ON_DEVICE and APPLE_PCC rows have no key: the key columns are null.
 model UserAiProvider {
   id            String         @id @default(uuid()) @db.Uuid
   ownerId       String         @unique @map("owner_id") @db.Uuid

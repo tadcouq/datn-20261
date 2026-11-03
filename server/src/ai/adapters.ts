@@ -14,6 +14,7 @@ const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
 const ANTHROPIC_VERSION = '2026-10-21';
 const OPENAI_URL = 'https://api.openai.com/v1/chat/completions';
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
+const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions';
 
 type Json = Record<string, any>;
 
@@ -51,33 +52,40 @@ export class AnthropicAdapter implements LlmPort {
   }
 }
 
-/** OpenAI Chat Completions; also serves OpenAI-compatible servers (JSON mode, schema in the prompt). */
+/**
+ * OpenAI Chat Completions. `compatible` serves custom OpenAI-compatible hosts and `deepseek` the
+ * DeepSeek API: both use JSON mode with the schema in the prompt; DeepSeek also turns off its
+ * default thinking mode, which only adds latency and cost for short cards.
+ */
+export type OpenAiMode = 'openai' | 'compatible' | 'deepseek';
+
 export class OpenAiAdapter implements LlmPort {
   constructor(
     private readonly config: LlmConfig,
     private readonly post: PostJson,
-    private readonly compatible: boolean
+    private readonly mode: OpenAiMode
   ) {}
 
   async complete(request: LlmRequest): Promise<LlmResult> {
-    const url = this.compatible
+    const url = this.mode === 'compatible'
       ? `${String(this.config.baseUrl ?? '').replace(/\/+$/, '')}/chat/completions`
-      : OPENAI_URL;
+      : this.mode === 'deepseek' ? DEEPSEEK_URL : OPENAI_URL;
     const body = asObject(await this.post(url, { authorization: `Bearer ${this.config.apiKey}` }, {
       model: this.config.model,
       messages: [
         { role: 'system', content: request.system },
         { role: 'user', content: request.user }
       ],
-      ...(this.compatible
-        ? { max_tokens: request.maxOutputTokens, response_format: { type: 'json_object' } }
-        : {
+      ...(this.mode === 'openai'
+        ? {
             max_completion_tokens: request.maxOutputTokens,
             response_format: {
               type: 'json_schema',
               json_schema: { name: request.schemaName, strict: true, schema: request.schema }
             }
-          })
+          }
+        : { max_tokens: request.maxOutputTokens, response_format: { type: 'json_object' } }),
+      ...(this.mode === 'deepseek' ? { thinking: { type: 'disabled' } } : {})
     }));
     const choice = Array.isArray(body.choices) ? asObject(body.choices[0]) : asObject(undefined);
     if (choice.message?.refusal) throw new LlmError('AI_PROVIDER_REFUSED', 'Model từ chối tạo nội dung.');
@@ -169,10 +177,12 @@ export function createLlm(config: LlmConfig, limits: AdapterLimits, post?: PostJ
     case 'ANTHROPIC':
       return new AnthropicAdapter(config, send);
     case 'OPENAI':
-      return new OpenAiAdapter(config, send, false);
+      return new OpenAiAdapter(config, send, 'openai');
     case 'OPENAI_COMPATIBLE':
       parseBaseUrl(config.baseUrl ?? '', limits.allowPrivateBaseUrl);
-      return new OpenAiAdapter(config, send, true);
+      return new OpenAiAdapter(config, send, 'compatible');
+    case 'DEEPSEEK':
+      return new OpenAiAdapter(config, send, 'deepseek');
     case 'GEMINI':
       return new GeminiAdapter(config, send);
     case 'FAKE':

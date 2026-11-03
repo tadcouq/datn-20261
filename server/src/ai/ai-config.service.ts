@@ -4,7 +4,7 @@ import type { Environment } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
 import { createLlm, type AdapterLimits, type PostJson } from './adapters';
 import { KeyCipher } from './key-cipher';
-import { ON_DEVICE_PROVIDER, type LlmConfig, type LlmPort } from './llm.types';
+import { isClientRunProvider, type ClientRunProvider, type LlmConfig, type LlmPort } from './llm.types';
 
 export interface ResolvedLlm {
   source: 'USER' | 'SYSTEM';
@@ -48,19 +48,24 @@ export class AiConfigService {
     };
   }
 
+  /** The Apple Intelligence choice (on device or Private Cloud Compute) the iPhone runs for this user, if any. */
+  async clientRunProvider(ownerId: string): Promise<ClientRunProvider | null> {
+    const stored = await this.prisma.userAiProvider.findUnique({ where: { ownerId }, select: { provider: true } });
+    return isClientRunProvider(stored?.provider) ? stored.provider : null;
+  }
+
   /** True when the user picked Apple Intelligence: their generations are done by the iPhone, not the worker. */
   async runsOnDevice(ownerId: string): Promise<boolean> {
-    const stored = await this.prisma.userAiProvider.findUnique({ where: { ownerId }, select: { provider: true } });
-    return stored?.provider === ON_DEVICE_PROVIDER;
+    return (await this.clientRunProvider(ownerId)) !== null;
   }
 
   /**
-   * Server-side provider for a generation. An on-device choice falls back to the system default:
+   * Server-side provider for a generation. An Apple Intelligence choice falls back to the system default:
    * jobs created under it never reach the worker, so this only matters for jobs queued before a switch.
    */
   async resolve(ownerId: string): Promise<ResolvedLlm | null> {
     const stored = await this.prisma.userAiProvider.findUnique({ where: { ownerId } });
-    if (stored && stored.provider !== ON_DEVICE_PROVIDER && this.keyCipher
+    if (stored && !isClientRunProvider(stored.provider) && this.keyCipher
       && stored.keyCiphertext && stored.keyIv && stored.keyTag) {
       const apiKey = this.keyCipher.decrypt(
         { ciphertext: stored.keyCiphertext, iv: stored.keyIv, tag: stored.keyTag },

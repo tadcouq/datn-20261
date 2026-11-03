@@ -3,8 +3,6 @@ import { tokenize } from '../slides/text-matching';
 import { LlmError, type LlmRequest } from './llm.types';
 
 export const PROMPT_VERSION = 'cards-v1';
-/** Prompt the iPhone runs with Apple's on-device model (a port of SYSTEM_PROMPT sized for a 4K context). */
-export const DEVICE_PROMPT_VERSION = 'cards-v1-device';
 export const MAX_CARDS = 3;
 const MAX_SOURCE_CHARS = 12_000;
 
