@@ -1,16 +1,17 @@
+import { isClientRunProvider } from '../ai/llm.types';
 import { IsIn, IsOptional, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
 
-export const AI_PROVIDERS = ['ANTHROPIC', 'OPENAI', 'OPENAI_COMPATIBLE', 'GEMINI'] as const;
+export const AI_PROVIDERS = ['ANTHROPIC', 'OPENAI', 'OPENAI_COMPATIBLE', 'GEMINI', 'DEEPSEEK'] as const;
 export type AiProviderName = typeof AI_PROVIDERS[number];
-/** Providers a user can store; APPLE_ON_DEVICE needs no key or model and cannot be tested from the server. */
-export const STORABLE_PROVIDERS = [...AI_PROVIDERS, 'APPLE_ON_DEVICE'] as const;
+/** Providers a user can store; the Apple choices need no key or model and cannot be tested from the server. */
+export const STORABLE_PROVIDERS = [...AI_PROVIDERS, 'APPLE_ON_DEVICE', 'APPLE_PCC'] as const;
 export type StorableProviderName = typeof STORABLE_PROVIDERS[number];
 
 export class SaveAiProviderDto {
   @IsIn(STORABLE_PROVIDERS)
   provider!: StorableProviderName;
 
-  @ValidateIf((dto: SaveAiProviderDto) => dto.provider !== 'APPLE_ON_DEVICE')
+  @ValidateIf((dto: SaveAiProviderDto) => !isClientRunProvider(dto.provider))
   @IsString()
   @MinLength(1)
   @MaxLength(100)

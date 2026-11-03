@@ -52,7 +52,7 @@ export const envSchema = z.object({
   // the source text without any network call and is refused in production.
   AI_SYSTEM_PROVIDER: z.preprocess(
     (value) => (value === '' ? undefined : value),
-    z.enum(['ANTHROPIC', 'OPENAI', 'OPENAI_COMPATIBLE', 'GEMINI', 'FAKE']).optional()
+    z.enum(['ANTHROPIC', 'OPENAI', 'OPENAI_COMPATIBLE', 'GEMINI', 'DEEPSEEK', 'FAKE']).optional()
   ),
   AI_SYSTEM_MODEL: z.string().default(''),
   AI_SYSTEM_API_KEY: z.string().default(''),

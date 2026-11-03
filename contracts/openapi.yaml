@@ -1341,8 +1341,8 @@ paths:
         ProcessingJob CARD_GENERATION dùng provider của người dùng hoặc provider hệ thống. Chỉ
         OCR text và slide text được gửi tới provider (không gửi ghi chú, không gửi ảnh). Đang có
         job QUEUED/RUNNING thì trả 409 nên không cần Idempotency-Key. Nếu không xếp hàng được,
-        job trả về có status FAILED và errorCode CARD_ENQUEUE_FAILED. Với APPLE_ON_DEVICE, job có
-        runsOnDevice=true, không vào hàng đợi; iPhone sinh Card rồi gọi
+        job trả về có status FAILED và errorCode CARD_ENQUEUE_FAILED. Với APPLE_ON_DEVICE hoặc
+        APPLE_PCC, job có runsOnDevice=true, không vào hàng đợi; iPhone sinh Card rồi gọi
         POST /captures/{captureId}/cards/drafts.
       x-implementation-status: implemented
       security:
@@ -1388,9 +1388,10 @@ paths:
       operationId: getCaptureCardSource
       summary: Nguồn để iPhone tự sinh Card bằng Apple Intelligence
       description: >-
-        Dùng khi người dùng chọn APPLE_ON_DEVICE: job CARD_GENERATION có runsOnDevice=true và không
-        vào hàng đợi máy chủ. Trả slide text, OCR text, các mặt trước đã có trong Week (để model
-        tránh lặp) và job đang mở (jobId null nếu không còn job nào chờ).
+        Dùng khi người dùng chọn APPLE_ON_DEVICE hoặc APPLE_PCC: job CARD_GENERATION có
+        runsOnDevice=true và không vào hàng đợi máy chủ. Trả slide text, OCR text, các mặt trước đã
+        có trong Week (để model tránh lặp), job đang mở (jobId null nếu không còn job nào chờ) và
+        runtime iPhone phải dùng (ON_DEVICE hoặc PCC, theo provider đang lưu).
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -1421,8 +1422,10 @@ paths:
       description: >-
         Gửi cards (có thể rỗng) hoặc errorCode cho job runsOnDevice đang QUEUED/RUNNING. Máy chủ
         vẫn kiểm sourceQuote có trong nguồn (không có thì flag SUSPECT), bỏ mặt trước trùng trong
-        Week, giữ tối đa 3 Card và thay Card DRAFT cũ của Capture. generator là
-        APPLE_ON_DEVICE:apple-on-device, promptVersion là cards-v1-device.
+        Week, giữ tối đa 3 Card và thay Card DRAFT cũ của Capture. Với runtime ON_DEVICE (mặc định),
+        generator là APPLE_ON_DEVICE:apple-on-device và promptVersion cards-v1-device; với PCC là
+        APPLE_PCC:apple-pcc và cards-v1-pcc. runtime khác lựa chọn Apple đang lưu thì trả 409
+        CARD_GENERATION_STALE.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -2455,7 +2458,7 @@ components:
           $ref: "#/components/schemas/CardWeek"
     CardSource:
       type: object
-      required: [captureId, jobId, slideText, ocrText, existingFronts, maxCards, promptVersion]
+      required: [captureId, jobId, slideText, ocrText, existingFronts, maxCards, runtime, promptVersion]
       properties:
         captureId:
           type: string
@@ -2476,9 +2479,11 @@ components:
         maxCards:
           type: integer
           const: 3
+        runtime:
+          $ref: "#/components/schemas/AppleRuntime"
         promptVersion:
           type: string
-          const: cards-v1-device
+          enum: [cards-v1-device, cards-v1-pcc]
     DeviceCard:
       type: object
       additionalProperties: false
@@ -2504,6 +2509,8 @@ components:
         jobId:
           type: string
           format: uuid
+        runtime:
+          $ref: "#/components/schemas/AppleRuntime"
         cards:
           type: array
           maxItems: 20
@@ -2517,6 +2524,8 @@ components:
             - APPLE_AI_CONTEXT_EXCEEDED
             - APPLE_AI_GUARDRAIL
             - APPLE_AI_FAILED
+            - APPLE_PCC_QUOTA
+            - APPLE_PCC_UNAVAILABLE
         message:
           type: string
           maxLength: 500
@@ -2629,16 +2638,24 @@ components:
               nextReviewAt:
                 type: string
                 format: date-time
+    AppleRuntime:
+      type: string
+      enum: [ON_DEVICE, PCC]
+      default: ON_DEVICE
+      description: Nơi Apple Intelligence chạy - trên iPhone hoặc Private Cloud Compute.
     AiProviderType:
       type: string
-      enum: [ANTHROPIC, OPENAI, OPENAI_COMPATIBLE, GEMINI]
+      enum: [ANTHROPIC, OPENAI, OPENAI_COMPATIBLE, GEMINI, DEEPSEEK]
+      description: DEEPSEEK gọi https://api.deepseek.com (định dạng OpenAI, JSON mode, tắt thinking).
     StoredAiProviderType:
       type: string
-      enum: [ANTHROPIC, OPENAI, OPENAI_COMPATIBLE, GEMINI, APPLE_ON_DEVICE]
+      enum: [ANTHROPIC, OPENAI, OPENAI_COMPATIBLE, GEMINI, DEEPSEEK, APPLE_ON_DEVICE, APPLE_PCC]
       description: >-
-        APPLE_ON_DEVICE là Apple Intelligence trên iPhone (FoundationModels, iOS 26+): không có key,
-        model cố định apple-on-device, máy chủ không kiểm tra được (POST /me/ai-provider/test trả
-        409 AI_PROVIDER_ON_DEVICE). Client chỉ cho chọn khi máy hỗ trợ.
+        APPLE_ON_DEVICE là Apple Intelligence trên iPhone (FoundationModels, iOS 26+), model cố định
+        apple-on-device. APPLE_PCC là Apple Intelligence trên Private Cloud Compute (iOS 27+, cần
+        entitlement PCC của Apple), model cố định apple-pcc. Cả hai không có key, máy chủ không
+        kiểm tra được (POST /me/ai-provider/test trả 409 AI_PROVIDER_ON_DEVICE). Client chỉ cho
+        chọn khi máy hỗ trợ.
     PutAiProviderRequest:
       type: object
       additionalProperties: false
@@ -2650,7 +2667,7 @@ components:
           type: string
           minLength: 1
           maxLength: 100
-          description: Bắt buộc trừ APPLE_ON_DEVICE.
+          description: Bắt buộc trừ APPLE_ON_DEVICE và APPLE_PCC.
         baseUrl:
           type: [string, "null"]
           format: uri
@@ -2705,7 +2722,7 @@ components:
           type: [string, "null"]
           minLength: 4
           maxLength: 4
-          description: Chỉ có khi source USER và provider dùng key (null với APPLE_ON_DEVICE).
+          description: Chỉ có khi source USER và provider dùng key (null với APPLE_ON_DEVICE và APPLE_PCC).
         updatedAt:
           type: [string, "null"]
           format: date-time

@@ -3,7 +3,7 @@ import type { UserAiProvider } from '@prisma/client';
 import { AiConfigService } from '../ai/ai-config.service';
 import { buildCardRequest, parseCardReply } from '../ai/card-prompt';
 import { last4 } from '../ai/key-cipher';
-import { LlmError, ON_DEVICE_MODEL, ON_DEVICE_PROVIDER, type LlmConfig } from '../ai/llm.types';
+import { CLIENT_RUN_PROVIDERS, isClientRunProvider, LlmError, type ClientRunProvider, type LlmConfig } from '../ai/llm.types';
 import { assertPublicHost, parseBaseUrl, UnsafeUrlError } from '../ai/url-guard';
 import { DomainException } from '../common/domain.exception';
 import { PrismaService } from '../prisma/prisma.service';
@@ -24,8 +24,8 @@ export class AiProviderService {
   async get(ownerId: string) {
     const stored = await this.prisma.userAiProvider.findUnique({ where: { ownerId } });
     const keysEnabled = this.ai.cipher !== null;
-    // The on-device choice stores no key, so it stays valid without the master key.
-    if (stored && (keysEnabled || stored.provider === ON_DEVICE_PROVIDER)) return { ...this.toResponse(stored), keysEnabled };
+    // The Apple choices store no key, so they stay valid without the master key.
+    if (stored && (keysEnabled || isClientRunProvider(stored.provider))) return { ...this.toResponse(stored), keysEnabled };
     const system = this.ai.systemConfig();
     return {
       source: system ? 'SYSTEM' as const : 'NONE' as const,
@@ -39,7 +39,7 @@ export class AiProviderService {
   }
 
   async save(ownerId: string, input: SaveAiProviderDto) {
-    if (input.provider === ON_DEVICE_PROVIDER) return this.saveOnDevice(ownerId);
+    if (isClientRunProvider(input.provider)) return this.saveClientRun(ownerId, input.provider);
     const cipher = this.requireCipher();
     const existing = await this.prisma.userAiProvider.findUnique({ where: { ownerId } });
     const apiKey = input.apiKey?.trim();
@@ -76,11 +76,11 @@ export class AiProviderService {
     return { ...this.toResponse(saved), keysEnabled: true };
   }
 
-  /** Apple Intelligence runs on the iPhone: nothing secret to store, any previous key is dropped. */
-  private async saveOnDevice(ownerId: string) {
+  /** Apple Intelligence is run by the iPhone: nothing secret to store, any previous key is dropped. */
+  private async saveClientRun(ownerId: string, provider: ClientRunProvider) {
     const data = {
-      provider: ON_DEVICE_PROVIDER,
-      model: ON_DEVICE_MODEL,
+      provider,
+      model: CLIENT_RUN_PROVIDERS[provider].model,
       baseUrl: null,
       keyCiphertext: null,
       keyIv: null,
@@ -138,7 +138,7 @@ export class AiProviderService {
       throw new DomainException(
         HttpStatus.CONFLICT,
         'AI_PROVIDER_ON_DEVICE',
-        'Apple Intelligence chạy trên iPhone; máy chủ không kiểm tra được.'
+        'Apple Intelligence do iPhone chạy; máy chủ không kiểm tra được.'
       );
     }
     if (!input.provider) {

@@ -116,6 +116,28 @@ describe('AiProviderService', () => {
     await assert.rejects(service.test('owner', {}), (error: any) => error.getResponse().code === 'AI_PROVIDER_ON_DEVICE');
   });
 
+  it('stores Apple Intelligence on Private Cloud Compute as its own keyless choice', async () => {
+    const { service, ai, row } = harness({ system: { provider: 'FAKE' } });
+    await service.save('owner', { provider: 'APPLE_ON_DEVICE' });
+    const saved = await service.save('owner', { provider: 'APPLE_PCC' });
+    assert.equal(saved.provider, 'APPLE_PCC');
+    assert.equal(saved.model, 'apple-pcc');
+    assert.equal(saved.keyLast4, null);
+    assert.equal(row().keyCiphertext, null);
+    assert.equal(await ai.runsOnDevice('owner'), true);
+    assert.equal(await ai.clientRunProvider('owner'), 'APPLE_PCC');
+    await assert.rejects(service.test('owner', {}), (error: any) => error.getResponse().code === 'AI_PROVIDER_ON_DEVICE');
+  });
+
+  it('stores a DeepSeek key like any remote provider, without a base URL', async () => {
+    const { service, ai } = harness({});
+    const saved = await service.save('owner', { provider: 'DEEPSEEK', model: 'deepseek-flash', apiKey: 'sk-deepseek-9876', baseUrl: 'https://10.0.0.5' });
+    assert.equal(saved.provider, 'DEEPSEEK');
+    assert.equal(saved.keyLast4, '9876');
+    assert.equal(saved.baseUrl, null);
+    assert.equal(await ai.clientRunProvider('owner'), null);
+  });
+
   it('keeps the Apple choice visible when key storage is disabled', async () => {
     const { service } = harness({ masterKey: '' });
     await service.save('owner', { provider: 'APPLE_ON_DEVICE' });

@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize, IsArray, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength, ValidateIf, ValidateNested
 } from 'class-validator';
+import { CLIENT_RUNTIMES, type ClientRuntime } from '../ai/llm.types';
 
 export const CARD_STATES = ['DRAFT', 'ACCEPTED', 'REJECTED'] as const;
 export const CARD_ACTIONS = ['ACCEPT', 'REJECT'] as const;
@@ -40,7 +41,9 @@ export const DEVICE_ERROR_CODES = [
   'APPLE_AI_UNSUPPORTED_LANGUAGE',
   'APPLE_AI_CONTEXT_EXCEEDED',
   'APPLE_AI_GUARDRAIL',
-  'APPLE_AI_FAILED'
+  'APPLE_AI_FAILED',
+  'APPLE_PCC_QUOTA',
+  'APPLE_PCC_UNAVAILABLE'
 ] as const;
 
 export class DeviceCardDto {
@@ -63,6 +66,11 @@ export class DeviceCardDto {
 export class SubmitDeviceDraftsDto {
   @IsUUID()
   jobId!: string;
+
+  /** Where Apple Intelligence ran; omitted means on the device (clients from before Private Cloud Compute). */
+  @IsOptional()
+  @IsIn(CLIENT_RUNTIMES)
+  runtime?: ClientRuntime;
 
   @ValidateIf((dto: SubmitDeviceDraftsDto) => dto.errorCode === undefined)
   @IsArray()
