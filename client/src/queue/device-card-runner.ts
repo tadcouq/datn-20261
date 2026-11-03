@@ -5,6 +5,7 @@ import {
   DEVICE_INSTRUCTIONS,
   deviceErrorCode,
   unavailableReasonMessage,
+  type AppleRuntime,
   type DeviceAiAvailability,
   type DeviceCard
 } from '../domain/device-cards';
@@ -12,8 +13,8 @@ import {
 export interface DeviceRunnerDeps {
   getCardSource(captureId: string): Promise<CardSource>;
   submitDeviceDrafts(captureId: string, body: SubmitDeviceDrafts): Promise<unknown>;
-  availability(): Promise<DeviceAiAvailability>;
-  generate(instructions: string, prompt: string, maxCards: number): Promise<DeviceCard[]>;
+  availability(runtime: AppleRuntime): Promise<DeviceAiAvailability>;
+  generate(runtime: AppleRuntime, instructions: string, prompt: string, maxCards: number): Promise<DeviceCard[]>;
 }
 
 export type DeviceRunOutcome = 'submitted' | 'failed' | 'stale' | 'error';
@@ -27,7 +28,8 @@ export function pendingDeviceGenerations(generations: CardGeneration[]): CardGen
 }
 
 /**
- * Runs one on-device generation and reports the result to the server. A failure of the model is
+ * Runs one Apple Intelligence generation (on the device or on Private Cloud Compute, as the
+ * server's card source says) and reports the result to the server. A failure of the model is
  * reported as a FAILED job (the inbox then offers "Thử lại"); a network failure leaves the job
  * open so the next poll tries again.
  */
@@ -35,17 +37,20 @@ export async function runDeviceGeneration(deps: DeviceRunnerDeps, generation: Ca
   try {
     const source = await deps.getCardSource(generation.captureId);
     if (source.jobId !== generation.jobId) return 'stale';
-    const availability = await deps.availability();
+    // Servers from before Private Cloud Compute send no runtime: they only know the on-device model.
+    const runtime = source.runtime ?? 'ON_DEVICE';
+    const availability = await deps.availability(runtime);
     let body: SubmitDeviceDrafts;
     if (!availability.available) {
-      body = { jobId: generation.jobId, errorCode: 'APPLE_AI_UNAVAILABLE', message: unavailableReasonMessage(availability.reason) };
+      body = { jobId: generation.jobId, runtime, errorCode: 'APPLE_AI_UNAVAILABLE', message: unavailableReasonMessage(availability.reason, runtime) };
     } else {
       try {
-        const cards = await deps.generate(DEVICE_INSTRUCTIONS, buildDevicePrompt(source), source.maxCards);
-        body = { jobId: generation.jobId, cards: cleanDeviceCards(cards, source.maxCards) };
+        const cards = await deps.generate(runtime, DEVICE_INSTRUCTIONS, buildDevicePrompt(source, runtime), source.maxCards);
+        body = { jobId: generation.jobId, runtime, cards: cleanDeviceCards(cards, source.maxCards) };
       } catch (cause) {
         body = {
           jobId: generation.jobId,
+          runtime,
           errorCode: deviceErrorCode(errorCode(cause)),
           message: (cause instanceof Error ? cause.message : String(cause)).slice(0, 500)
         };

@@ -67,7 +67,9 @@ export default function CardsScreen() {
     <Text numberOfLines={1} style={[styles.footerText, !active && { color: colors.danger }]}>
       {active
         ? active.onDevice
-          ? t('Tạo thẻ bằng Apple Intelligence · trên máy')
+          ? active.model === 'Private Cloud'
+            ? t('Tạo thẻ bằng Apple Intelligence · Private Cloud')
+            : t('Tạo thẻ bằng Apple Intelligence · trên máy')
           : t('Tạo thẻ bằng {name} · {model} ({source})', {
             name: t(active.name), model: active.model,
             source: active.source === 'USER' ? t('key của bạn') : t('mặc định của máy chủ')

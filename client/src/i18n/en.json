@@ -481,5 +481,18 @@
   "Apple Intelligence chưa hỗ trợ ngôn ngữ của slide này (tiếng Việt cần iOS 26.1).": "Apple Intelligence does not support this slide's language yet (Vietnamese requires iOS 26.1).",
   "Nội dung slide quá dài cho Apple Intelligence. Thử provider khác.": "The slide is too long for Apple Intelligence. Try another provider.",
   "Apple Intelligence từ chối tạo thẻ cho nội dung này.": "Apple Intelligence declined to create cards for this content.",
-  "Apple Intelligence không tạo được thẻ. Thử lại.": "Apple Intelligence could not create cards. Try again."
+  "Apple Intelligence không tạo được thẻ. Thử lại.": "Apple Intelligence could not create cards. Try again.",
+  "Apple Private Cloud": "Apple Private Cloud",
+  "Apple Intelligence (Private Cloud)": "Apple Intelligence (Private Cloud)",
+  "Chữ trên slide và chữ nhận dạng từ ảnh được gửi tới máy chủ DeepSeek (đặt tại Trung Quốc). Không dùng cho tài liệu nhạy cảm.": "Slide text and text recognised from photos are sent to DeepSeek servers (located in China). Do not use it for sensitive material.",
+  "Không cần API key, miễn phí trong hạn mức hằng ngày của Apple. Chữ trên slide và ảnh chụp được gửi tới Private Cloud Compute của Apple để tạo thẻ; theo Apple, dữ liệu không bị lưu lại. Máy chủ StudySnap chỉ nhận thẻ đã tạo.": "No API key, free within Apple's daily limits. Slide and photo text are sent to Apple's Private Cloud Compute to create the cards; Apple states the data is not retained. The StudySnap server only receives the finished cards.",
+  "Private Cloud Compute chưa báo hỗ trợ tiếng Việt. Slide tiếng Việt có thể không tạo được thẻ.": "Private Cloud Compute does not report Vietnamese support. Vietnamese slides may fail to produce cards.",
+  "Thẻ mới sẽ được tạo bằng Apple Intelligence qua Private Cloud Compute.": "New cards will be created with Apple Intelligence on Private Cloud Compute.",
+  "Tạo thẻ bằng Apple Intelligence · Private Cloud": "Cards by Apple Intelligence · Private Cloud",
+  "Apple Intelligence chưa sẵn sàng. Thử lại sau ít phút.": "Apple Intelligence is not ready yet. Try again in a few minutes.",
+  "Cần iOS 27 trở lên để dùng Private Cloud Compute.": "Private Cloud Compute requires iOS 27 or later.",
+  "Private Cloud Compute chưa sẵn sàng. Thử lại sau ít phút.": "Private Cloud Compute is not ready yet. Try again in a few minutes.",
+  "Private Cloud Compute hiện không khả dụng (máy chưa hỗ trợ hoặc ứng dụng chưa được Apple cấp quyền).": "Private Cloud Compute is not available (the device is not supported or the app has not been granted access by Apple).",
+  "Đã dùng hết hạn mức Apple Intelligence (Private Cloud) hôm nay. Thử lại sau hoặc chọn chạy trên máy.": "Today's Apple Intelligence (Private Cloud) limit is used up. Try again later or switch to on-device.",
+  "Không kết nối được Private Cloud Compute của Apple. Kiểm tra mạng rồi thử lại.": "Could not reach Apple's Private Cloud Compute. Check your connection and try again."
 }
