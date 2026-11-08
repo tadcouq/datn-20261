@@ -20,7 +20,7 @@ describe('claude CLI version', () => {
 
 describe('claude CLI arguments', () => {
   const args = buildClaudeArgs({ model: 'sonnet', systemPromptFile: '/t/system.md', mcpConfigFile: '/t/mcp.json' });
-  const after = (flag: string) => args[args.indexOf(flag) + 1];
+  const after = (flag: string): string => args[args.indexOf(flag) + 1] ?? '';
 
   it('runs headless with stream-json in and out', () => {
     assert.ok(args.includes('-p'));
