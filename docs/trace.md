@@ -43,7 +43,7 @@ Các trạng thái trên là trạng thái triển khai, không phải kết lu�
 | FR-19 | Import Course Pack | Không có | Không có | Social/Course Pack nằm ngoài MVP | Sau MVP | DEFERRED |
 | FR-20 | Report/remove Pack | Có report/remove Share | Group/Admin/RBAC tái sử dụng được | Pack moderation nằm ngoài MVP | Sau MVP | DEFERRED |
 | FR-21 | v1 migration | Có Photo/Review SQLite | Có model Card/Course nhưng chưa migration client | Hoãn theo quyết định 31/10/2026; Photo v1 chạy song song | Sau MVP | DEFERRED |
-| FR-23 | Gia sư AI (Claude Agent server) | Chưa có, UI để đợt sau | Đợt 7: runtime `claude -p` stream-json chỉ cho admin, readiness `/ai/runtimes`, buổi học Probe → Plan → Teach qua tool MCP nội bộ, SSE; spec `docs/superpowers/specs/2026-11-08-claude-tutor-design.md` | Server + test với fake CLI, smoke với Claude thật, rồi UI | 10 | IN PROGRESS |
+| FR-23 | Gia sư AI (Claude Agent server) | Chưa có, UI để đợt sau | Đợt 7: runtime `claude -p` stream-json chỉ cho admin, readiness `/ai/runtimes`, buổi học Probe → Plan → Teach qua tool MCP nội bộ, SSE; spec `docs/superpowers/specs/2026-11-08-claude-tutor-design.md` | Server xong kèm test với fake CLI (`src/ai/claude-cli`, `src/tutor`), contract `/ai/runtimes` + `/tutor/sessions/*`, Docker + `docs/deployment.md` §6; còn build image, smoke với Claude thật, rồi UI | 10 | IMPLEMENTED (server), chờ smoke |
 | FR-22 | Deletion | Có local/account/share deletion; logout/xoá tài khoản xoá cache v5, queue và file upload (K3) | FK v2 cascade; xoá tài khoản xoá prefix `users/<id>/` trên MinIO (K12) | Xoá Course cascade object; UAT | 9 | PARTIAL |
 
 ## 3. Truy vết kiến trúc và API

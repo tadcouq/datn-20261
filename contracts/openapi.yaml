@@ -14,6 +14,8 @@ servers:
   - url: /v1
     description: Relative URL on the current StudySnap API host
 tags:
+  - name: Tutor
+    description: Gia sư Claude Agent chạy trên server, chỉ dành cho admin.
   - name: Auth
     description: Xác thực và quản lý phiên.
   - name: Groups
@@ -1802,6 +1804,265 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /ai/runtimes:
+    get:
+      tags: [AiProvider]
+      operationId: listAiRuntimes
+      summary: Runtime AI chạy trên server mà người gọi được chọn
+      description: >-
+        Chỉ admin (ADMIN_EMAILS) nhận claudeAgent; tài khoản khác nhận object rỗng. App chỉ hiện
+        lựa chọn "Claude Agent (server)" khi claudeAgent.status là ready. refresh=1 kiểm tra lại ngay
+        (chạy Claude CLI một lần), nếu không dùng kết quả cache 5 phút.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: refresh
+          in: query
+          required: false
+          schema: { type: string, enum: ["1"] }
+      responses:
+        "200":
+          description: Các runtime khả dụng
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AiRuntimes"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /tutor/sessions:
+    post:
+      tags: [Tutor]
+      operationId: createTutorSession
+      summary: Bắt đầu buổi học Probe → Plan → Teach với Claude Agent (admin)
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTutorSessionRequest"
+      responses:
+        "201":
+          description: Buổi học đã tạo, Claude bắt đầu thăm dò
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/TutorSession"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
+        "409":
+          description: CLAUDE_AGENT_NOT_READY hoặc TUTOR_SESSION_ACTIVE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          description: Lỗi validate hoặc TUTOR_WEEK_EMPTY (tuần chưa có slide hay ảnh đã xác nhận)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+    get:
+      tags: [Tutor]
+      operationId: listTutorSessions
+      summary: Các buổi học của admin, mới nhất trước
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: weekId
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Danh sách buổi học
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/TutorSession"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+  /tutor/sessions/{id}:
+    get:
+      tags: [Tutor]
+      operationId: getTutorSession
+      summary: Buổi học, kế hoạch và tối đa 200 event gần nhất
+      description: Event tool_call của quiz không bao giờ chứa answerKey.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TutorSessionId"
+      responses:
+        "200":
+          description: Chi tiết buổi học
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/TutorSessionDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "404":
+          description: TUTOR_SESSION_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /tutor/sessions/{id}/events:
+    get:
+      tags: [Tutor]
+      operationId: streamTutorEvents
+      summary: Server-sent events của buổi học
+      description: >-
+        `event: tutor` có `id` là seq và data là TutorEvent; gửi lại header Last-Event-ID để nhận
+        tiếp từ sau seq đó. `event: delta` (không có id) là chữ Claude đang soạn, không được lưu.
+        Comment `: ping` mỗi 15 giây.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TutorSessionId"
+        - name: Last-Event-ID
+          in: header
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: Luồng text/event-stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "404":
+          description: TUTOR_SESSION_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /tutor/sessions/{id}/answers:
+    post:
+      tags: [Tutor]
+      operationId: answerTutorCall
+      summary: Trả lời câu hỏi probe hoặc quiz đang chờ
+      description: >-
+        Mỗi toolCallId chỉ có một câu trả lời: gửi lại đúng nội dung trả 200, nội dung khác trả 409
+        TUTOR_CALL_NOT_PENDING. Nếu tiến trình Claude đã dừng, server mở lại và phát lại lịch sử.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TutorSessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TutorAnswerRequest"
+      responses:
+        "200":
+          description: Đã nhận câu trả lời
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [accepted]
+                        properties:
+                          accepted: { type: boolean, enum: [true] }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "404":
+          description: TUTOR_SESSION_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: TUTOR_CALL_NOT_PENDING hoặc TUTOR_SESSION_CLOSED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /tutor/sessions/{id}/end:
+    post:
+      tags: [Tutor]
+      operationId: endTutorSession
+      summary: Kết thúc buổi học và dừng tiến trình Claude
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TutorSessionId"
+      responses:
+        "200":
+          description: Buổi học đã kết thúc
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/TutorSession"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "404":
+          description: TUTOR_SESSION_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
   /health/live:
     get:
       tags: [Health]
@@ -1945,6 +2206,11 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
+    TutorSessionId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     GroupId:
       name: groupId
       in: path
@@ -2649,8 +2915,11 @@ components:
       description: DEEPSEEK gọi https://api.deepseek.com (định dạng OpenAI, JSON mode, tắt thinking).
     StoredAiProviderType:
       type: string
-      enum: [ANTHROPIC, OPENAI, OPENAI_COMPATIBLE, GEMINI, DEEPSEEK, APPLE_ON_DEVICE, APPLE_PCC]
+      enum: [ANTHROPIC, OPENAI, OPENAI_COMPATIBLE, GEMINI, DEEPSEEK, APPLE_ON_DEVICE, APPLE_PCC, CLAUDE_AGENT]
       description: >-
+        CLAUDE_AGENT chỉ admin chọn được khi GET /ai/runtimes báo ready; chạy `claude` CLI của owner
+        trên server, model sonnet, opus hoặc haiku (mặc định sonnet), không có key; Card vẫn sinh
+        bằng provider hệ thống.
         APPLE_ON_DEVICE là Apple Intelligence trên iPhone (FoundationModels, iOS 26+), model cố định
         apple-on-device. APPLE_PCC là Apple Intelligence trên Private Cloud Compute (iOS 27+, cần
         entitlement PCC của Apple), model cố định apple-pcc. Cả hai không có key, máy chủ không
@@ -2667,7 +2936,7 @@ components:
           type: string
           minLength: 1
           maxLength: 100
-          description: Bắt buộc trừ APPLE_ON_DEVICE và APPLE_PCC.
+          description: Bắt buộc trừ APPLE_ON_DEVICE, APPLE_PCC và CLAUDE_AGENT (tuỳ chọn, sonnet|opus|haiku).
         baseUrl:
           type: [string, "null"]
           format: uri
@@ -2985,6 +3254,93 @@ components:
           additionalProperties: true
         traceId:
           type: string
+    AiRuntimes:
+      type: object
+      additionalProperties: false
+      properties:
+        claudeAgent:
+          $ref: "#/components/schemas/ClaudeAgentReadiness"
+    ClaudeAgentReadiness:
+      type: object
+      additionalProperties: false
+      required: [status, version, minVersion, authSource, checkedAt, message]
+      properties:
+        status:
+          type: string
+          enum: [disabled, not-installed, update-required, not-authenticated, error, ready]
+        version: { type: [string, "null"] }
+        minVersion: { type: string }
+        authSource: { type: string, enum: [api-key, oauth-token, cli-login] }
+        checkedAt: { type: string, format: date-time }
+        message: { type: [string, "null"] }
+    CreateTutorSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [weekId, goal]
+      properties:
+        weekId: { type: string, format: uuid }
+        goal: { type: string, minLength: 1, maxLength: 500 }
+    TutorAnswerRequest:
+      type: object
+      additionalProperties: false
+      required: [toolCallId, answer]
+      properties:
+        toolCallId: { type: string, minLength: 1, maxLength: 100 }
+        answer: { type: string, minLength: 1, maxLength: 4000 }
+        confidence: { type: integer, minimum: 1, maximum: 4 }
+        thinking: { type: string, maxLength: 4000 }
+    TutorSession:
+      type: object
+      required: [id, weekId, goal, phase, status, model, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        weekId: { type: string, format: uuid }
+        goal: { type: string }
+        phase: { type: string, enum: [PROBE, PLAN, TEACH, DONE] }
+        status: { type: string, enum: [RUNNING, WAITING_LEARNER, IDLE, FAILED, ENDED] }
+        model: { type: string }
+        cliVersion: { type: [string, "null"] }
+        inputTokens: { type: integer }
+        outputTokens: { type: integer }
+        costUsd: { type: [number, "null"] }
+        lastError: { type: [string, "null"] }
+        createdAt: { type: string, format: date-time }
+        endedAt: { type: [string, "null"], format: date-time }
+    TutorPlanNode:
+      type: object
+      required: [key, title, dependsOn, status]
+      properties:
+        key: { type: string }
+        title: { type: string }
+        dependsOn: { type: array, items: { type: string } }
+        status: { type: string, enum: [UNKNOWN, SHAKY, KNOWN, TAUGHT, CHECKED] }
+        note: { type: [string, "null"] }
+    TutorEvent:
+      type: object
+      required: [seq, kind, payload]
+      description: >-
+        kind: goal (payload.refs ánh xạ slide:N/capture:N sang slideId/deckId/index/captureId),
+        assistant_text, tool_call ({toolCallId, name, args, waits}; waits=true là câu hỏi chờ trả lời),
+        tool_result, learner_answer, phase_change, error, ended.
+      properties:
+        seq: { type: integer, minimum: 1 }
+        kind: { type: string }
+        payload: {}
+        createdAt: { type: string, format: date-time }
+    TutorSessionDetail:
+      type: object
+      required: [session, nodes, events]
+      properties:
+        session:
+          $ref: "#/components/schemas/TutorSession"
+        nodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/TutorPlanNode"
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/TutorEvent"
     ErrorEnvelope:
       type: object
       additionalProperties: false

@@ -95,6 +95,14 @@ services:
       AI_SYSTEM_MODEL: ${AI_SYSTEM_MODEL:-}
       AI_SYSTEM_API_KEY: ${AI_SYSTEM_API_KEY:-}
       AI_SYSTEM_BASE_URL: ${AI_SYSTEM_BASE_URL:-}
+      # Claude Agent (server): bật để admin dùng gia sư qua `claude` CLI trong container.
+      # Đăng nhập một lần bằng `docker compose exec api claude`, hoặc đặt CLAUDE_CODE_OAUTH_TOKEN.
+      CLAUDE_AGENT_ENABLED: ${CLAUDE_AGENT_ENABLED:-false}
+      CLAUDE_CLI_MODEL: ${CLAUDE_CLI_MODEL:-sonnet}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - claude_home:/home/node/.claude
     ports:
       - "3000:3000"
     depends_on:
@@ -122,3 +130,4 @@ volumes:
   postgres_data:
   redis_data:
   minio_data:
+  claude_home:
