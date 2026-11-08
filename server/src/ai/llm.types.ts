@@ -1,5 +1,12 @@
 export type AiProviderKind = 'ANTHROPIC' | 'OPENAI' | 'OPENAI_COMPATIBLE' | 'GEMINI' | 'DEEPSEEK';
-export type LlmProviderKind = AiProviderKind | 'FAKE';
+export type LlmProviderKind = AiProviderKind | ServerRunProvider | 'FAKE';
+
+/** Stored provider kind that runs on the server through the owner's `claude` CLI (tutor only). */
+export type ServerRunProvider = 'CLAUDE_AGENT';
+
+export function isServerRunProvider(provider: string | null | undefined): provider is ServerRunProvider {
+  return provider === 'CLAUDE_AGENT';
+}
 
 /**
  * Stored provider kinds that never run on the server: the iPhone generates the drafts with

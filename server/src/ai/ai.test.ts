@@ -222,3 +222,12 @@ describe('adapters', () => {
     assert.ok(new LlmError('AI_OUTPUT_INVALID', 'x').retryable);
   });
 });
+
+describe('server-run providers', () => {
+  it('refuses to build a card LLM for CLAUDE_AGENT', () => {
+    assert.throws(
+      () => createLlm({ provider: 'CLAUDE_AGENT', model: 'sonnet', apiKey: '' }, { timeoutMs: 1000, maxBytes: 1000, allowPrivateBaseUrl: false }),
+      (error: unknown) => error instanceof LlmError && error.code === 'AI_PROVIDER_BAD_REQUEST'
+    );
+  });
+});

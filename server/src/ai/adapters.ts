@@ -187,5 +187,7 @@ export function createLlm(config: LlmConfig, limits: AdapterLimits, post?: PostJ
       return new GeminiAdapter(config, send);
     case 'FAKE':
       return new FakeAdapter();
+    case 'CLAUDE_AGENT':
+      throw new LlmError('AI_PROVIDER_BAD_REQUEST', 'Claude Agent chỉ dùng cho gia sư.');
   }
 }

@@ -29,6 +29,18 @@ describe('validateEnvironment', () => {
     assert.equal(environment.MAX_COURSE_WEEKS, 20);
   });
 
+  it('keeps the Claude Agent runtime off with safe defaults', () => {
+    const environment = validateEnvironment(validEnvironment);
+    assert.equal(environment.CLAUDE_AGENT_ENABLED, false);
+    assert.equal(environment.CLAUDE_BIN, 'claude');
+    assert.equal(environment.CLAUDE_CLI_MIN_VERSION, '2.1.300');
+    assert.equal(environment.CLAUDE_CLI_MODEL, 'sonnet');
+    assert.equal(environment.CLAUDE_PROBE_TIMEOUT_MS, 30_000);
+    assert.equal(environment.CLAUDE_TURN_TIMEOUT_MS, 300_000);
+    assert.equal(environment.CLAUDE_IDLE_MS, 600_000);
+    assert.equal(environment.TUTOR_CONTEXT_MAX_CHARS, 60_000);
+  });
+
   it('treats an empty STATUS_PAGE_TOKEN as unset and rejects short tokens', () => {
     assert.equal(validateEnvironment({ ...validEnvironment, STATUS_PAGE_TOKEN: '' }).STATUS_PAGE_TOKEN, undefined);
     assert.throws(() => validateEnvironment({ ...validEnvironment, STATUS_PAGE_TOKEN: 'short' }), /STATUS_PAGE_TOKEN/);
