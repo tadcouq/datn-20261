@@ -62,6 +62,15 @@ export const envSchema = z.object({
   // Lets OPENAI_COMPATIBLE point at a LAN host (e.g. a local model server) in
   // development. Never enable in production: it disables the SSRF guard.
   AI_ALLOW_PRIVATE_BASE_URL: z.stringbool().default(false),
+  // Claude Agent (server): the API spawns the owner's `claude` CLI for the admin-only tutor.
+  CLAUDE_AGENT_ENABLED: z.stringbool().default(false),
+  CLAUDE_BIN: z.string().min(1).default('claude'),
+  CLAUDE_CLI_MIN_VERSION: z.string().regex(/^\d+\.\d+\.\d+$/).default('2.1.300'),
+  CLAUDE_CLI_MODEL: z.enum(['sonnet', 'opus', 'haiku']).default('sonnet'),
+  CLAUDE_PROBE_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
+  CLAUDE_TURN_TIMEOUT_MS: z.coerce.number().int().positive().default(300_000),
+  CLAUDE_IDLE_MS: z.coerce.number().int().positive().default(600_000),
+  TUTOR_CONTEXT_MAX_CHARS: z.coerce.number().int().positive().default(60_000),
   // Guards GET /status. Unset in production hides the page; unset elsewhere leaves it open.
   STATUS_PAGE_TOKEN: z.preprocess(
     (value) => (value === '' ? undefined : value),

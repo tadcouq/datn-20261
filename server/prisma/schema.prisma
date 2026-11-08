@@ -84,6 +84,7 @@ model User {
   cards        Card[]
   processingJobs ProcessingJob[]
   aiProvider   UserAiProvider?
+  tutorSessions TutorSession[]
 
   @@map("users")
 }
@@ -118,6 +119,7 @@ model Week {
   decks     Deck[]
   captures  Capture[]
   cards     Card[]
+  tutorSessions TutorSession[]
 
   @@unique([courseId, index])
   @@index([courseId, startDate])
@@ -393,6 +395,86 @@ enum AiProviderKind {
   APPLE_ON_DEVICE
   // Apple Intelligence on Private Cloud Compute, started by the iPhone like APPLE_ON_DEVICE.
   APPLE_PCC
+  // The owner's `claude` CLI on the server (admin-only tutor runtime, no stored key).
+  CLAUDE_AGENT
+}
+
+enum TutorPhase {
+  PROBE
+  PLAN
+  TEACH
+  DONE
+}
+
+enum TutorStatus {
+  RUNNING
+  WAITING_LEARNER
+  IDLE
+  FAILED
+  ENDED
+}
+
+enum TutorNodeStatus {
+  UNKNOWN
+  SHAKY
+  KNOWN
+  TAUGHT
+  CHECKED
+}
+
+model TutorSession {
+  id           String       @id @default(uuid()) @db.Uuid
+  ownerId      String       @map("owner_id") @db.Uuid
+  weekId       String       @map("week_id") @db.Uuid
+  goal         String       @db.VarChar(500)
+  phase        TutorPhase   @default(PROBE)
+  status       TutorStatus  @default(RUNNING)
+  runtime      String       @default("CLAUDE_CLI") @db.VarChar(30)
+  model        String       @db.VarChar(40)
+  cliVersion   String?      @map("cli_version") @db.VarChar(40)
+  inputTokens  Int          @default(0) @map("input_tokens")
+  outputTokens Int          @default(0) @map("output_tokens")
+  costUsd      Decimal?     @map("cost_usd") @db.Decimal(10, 4)
+  lastError    String?      @map("last_error") @db.VarChar(500)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  endedAt      DateTime?    @map("ended_at") @db.Timestamptz(3)
+  owner        User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  week         Week         @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  events       TutorEvent[]
+  nodes        TutorPlanNode[]
+
+  @@index([ownerId, createdAt])
+  @@index([weekId])
+  @@map("tutor_sessions")
+}
+
+model TutorEvent {
+  id        BigInt       @id @default(autoincrement())
+  sessionId String       @map("session_id") @db.Uuid
+  seq       Int
+  kind      String       @db.VarChar(30)
+  payload   Json
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  session   TutorSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, seq])
+  @@map("tutor_events")
+}
+
+model TutorPlanNode {
+  id        String          @id @default(uuid()) @db.Uuid
+  sessionId String          @map("session_id") @db.Uuid
+  key       String          @db.VarChar(40)
+  title     String          @db.VarChar(200)
+  dependsOn String[]        @map("depends_on")
+  status    TutorNodeStatus @default(UNKNOWN)
+  note      String?         @db.VarChar(500)
+  updatedAt DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  session   TutorSession    @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, key])
+  @@map("tutor_plan_nodes")
 }
 
 // One BYOK configuration per user. The API key is write-only: stored as
