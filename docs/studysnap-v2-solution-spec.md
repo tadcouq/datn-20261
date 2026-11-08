@@ -222,6 +222,13 @@ Yêu cầu bắt buộc:
 - Consent chỉ rõ dữ liệu gửi đi (OCR text, slide text) và provider; MVP không gửi ảnh.
 - `costEstimate` nullable và gắn pricing snapshot/version.
 
+### 8.1 Runtime chạy trên server: Claude Agent (Đợt 7)
+
+- Server tự spawn `claude -p` (Claude Code CLI) ở chế độ stream-json, với mọi tool có sẵn của CLI bị tắt. Claude chỉ thấy các tool gia sư do API cung cấp qua một MCP server ở loopback, có bearer token riêng cho từng tiến trình.
+- **Chỉ admin** (`ADMIN_EMAILS`) mới thấy và dùng được, vì server là self-host cá nhân và xác thực dựa trên đăng nhập CLI của owner. Nếu muốn mở cho người khác thì phải chuyển sang `ANTHROPIC_API_KEY`.
+- App chỉ cho chọn runtime này khi `GET /v1/ai/runtimes` trả `ready`. Điều kiện `ready`: có binary, đủ phiên bản tối thiểu, gọi thử thành công.
+- Chức năng đầu tiên chạy trên runtime là buổi học Probe → Plan → Teach theo tài liệu của Tuần. Chi tiết trong `docs/superpowers/specs/2026-11-08-claude-tutor-design.md`.
+
 ## 9. API mục tiêu
 
 Giữ Auth, Group, Invite, Report, Admin, Health, response envelope và trace ID hiện có. Bổ sung:
