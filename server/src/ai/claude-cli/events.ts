@@ -8,7 +8,9 @@ export type CliEvent =
 
 type Line = Record<string, any>;
 
-const AUTH_STATUSES = new Set([401, 403]);
+const AUTH_STATUSES = new Set([401]);
+/** Wording of a logged-out or expired CLI login when no structured status is attached. */
+export const AUTH_FAILURE_TEXT = /not logged in|please run \/login|invalid api key|authentication[ _]failed|oauth token (?:has )?expired|token (?:has )?expired|\b401\b/i;
 
 /**
  * Maps stream-json lines from `claude -p` to the events the tutor cares about. Stateful only to
@@ -52,12 +54,14 @@ export function createEventMapper(): (line: unknown) => CliEvent[] {
           return [];
         });
       case 'result': {
-        const authError = sawAuthRetry || AUTH_STATUSES.has(line.api_error_status);
+        const ok = line.subtype === 'success' && line.is_error !== true;
+        const text = typeof line.result === 'string' ? line.result : '';
+        const authError = !ok && (sawAuthRetry || AUTH_STATUSES.has(line.api_error_status) || AUTH_FAILURE_TEXT.test(text));
         sawAuthRetry = false;
         return [{
           kind: 'result',
-          ok: line.subtype === 'success' && line.is_error !== true,
-          text: typeof line.result === 'string' ? line.result : '',
+          ok,
+          text,
           inputTokens: Number(line.usage?.input_tokens ?? 0),
           outputTokens: Number(line.usage?.output_tokens ?? 0),
           costUsd: typeof line.total_cost_usd === 'number' ? line.total_cost_usd : null,

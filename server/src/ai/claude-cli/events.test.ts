@@ -57,6 +57,14 @@ describe('stream-json event mapping', () => {
     assert.equal(result?.kind === 'result' && result.authError, true);
   });
 
+  it('recognises a logged-out CLI from the result text alone, but not a bare 403', () => {
+    const map = createEventMapper();
+    const loggedOut = map({ type: 'result', subtype: 'success', is_error: true, result: 'Not logged in · Please run /login' });
+    assert.equal(loggedOut[0]?.kind === 'result' && loggedOut[0].authError, true);
+    const forbidden = createEventMapper()({ type: 'result', subtype: 'success', is_error: true, api_error_status: 403, result: 'Model not allowed for this organization' });
+    assert.equal(forbidden[0]?.kind === 'result' && forbidden[0].authError, false);
+  });
+
   it('ignores unknown shapes', () => {
     const map = createEventMapper();
     assert.deepEqual(map({ type: 'system', subtype: 'hook_started' }), []);

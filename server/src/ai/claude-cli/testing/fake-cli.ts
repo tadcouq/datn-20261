@@ -9,6 +9,7 @@ export type FakeStep =
   | { result: { text?: string } }
   | { authFail: true }
   | { exit: number }
+  | { stderr: string }
   | { hang: true };
 
 /** `bin` + `binArgs` that run fake-claude.mjs with the given script; `stdinLog` collects what it received. */

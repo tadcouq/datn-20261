@@ -9,7 +9,7 @@ const OWNER = { id: '00000000-0000-4000-8000-000000000001', email: 'owner@studys
 const WEEK = '00000000-0000-4000-8000-0000000000aa';
 
 /** In-memory stand-in for the Prisma calls the tutor makes. */
-function fakePrisma(options: { emptyWeek?: boolean } = {}) {
+function fakePrisma(options: { emptyWeek?: boolean; slowPhaseUpdate?: boolean } = {}) {
   const sessions: any[] = [];
   const events: any[] = [];
   const nodes: any[] = [];
@@ -36,6 +36,7 @@ function fakePrisma(options: { emptyWeek?: boolean } = {}) {
       findFirst: async ({ where }: any) => sessions.find((s) => match(s, where)) ?? null,
       findMany: async ({ where }: any) => sessions.filter((s) => match(s, where)),
       update: async ({ where, data }: any) => {
+        if (options.slowPhaseUpdate && data.phase) await new Promise((resolve) => setTimeout(resolve, 100));
         const row = sessions.find((s) => s.id === where.id);
         for (const [k, v] of Object.entries(data)) row[k] = v && typeof v === 'object' && 'increment' in (v as any) ? row[k] + (v as any).increment : v;
         return row;
@@ -60,7 +61,7 @@ function fakePrisma(options: { emptyWeek?: boolean } = {}) {
   return { prisma, sessions, events, nodes, audits };
 }
 
-function harness(scripts: FakeStep[][], options: { admin?: boolean; ready?: boolean; emptyWeek?: boolean } = {}) {
+function harness(scripts: FakeStep[][], options: { admin?: boolean; ready?: boolean; emptyWeek?: boolean; slowPhaseUpdate?: boolean } = {}) {
   const db = fakePrisma(options);
   const logs: string[] = [];
   let invalidated = 0;
@@ -180,6 +181,84 @@ describe('TutorService', () => {
     await until(() => db.sessions[0].status === 'FAILED');
     assert.equal(invalidated(), 1);
     assert.match(db.sessions[0].lastError, /đăng nhập/);
+  });
+
+  it('ignores the exit of a child that has already been replaced', async () => {
+    const { service, db } = harness([[{ expectUser: true }, { call: { name: 'probe', args: { question: 'Q?', format: 'free' } } }, { hang: true }]]);
+    const session = await service.create(OWNER, { weekId: WEEK, goal: 'g' });
+    await until(() => db.sessions[0].status === 'WAITING_LEARNER');
+    await (service as any).onExit(session.id, { stale: true }, { code: 0, reason: 'idle' });
+    assert.equal(service.isLive(session.id), true);
+    assert.equal((service as any).lives.get(session.id).pending.size, 1);
+    assert.equal(db.sessions[0].status, 'WAITING_LEARNER');
+    service.abortLive(session.id);
+  });
+
+  it('delivers an answer sent the instant the question appears to the same child', async () => {
+    // The quiz moves PLAN → TEACH, so the service writes the phase (slow, like Postgres) between
+    // announcing the question and registering its resolver.
+    const { service, db, logs } = harness([[
+      { expectUser: true },
+      { call: { name: 'probe_done', args: { summary: 's', known: [], gaps: [] } } },
+      { call: { name: 'plan_init', args: PLAN } },
+      { call: { name: 'quiz', args: { nodeKey: 'mse', kind: 'predict', question: 'Đoán?', format: 'free' } } },
+      { result: {} },
+      { hang: true }
+    ]], { slowPhaseUpdate: true });
+    const session = await service.create(OWNER, { weekId: WEEK, goal: 'g' });
+    let answered: Promise<unknown> | null = null;
+    const stop = await service.subscribe(OWNER, session.id, 0, (message) => {
+      if (message.type === 'event' && message.event.kind === 'tool_call' && (message.event.payload as any).name === 'quiz' && !answered) {
+        answered = service.answer(OWNER, session.id, { toolCallId: (message.event.payload as any).toolCallId, answer: 'ngay' });
+      }
+    });
+    await until(() => answered !== null);
+    await answered;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(logs.length, 1);
+    assert.equal(db.events.filter((e) => e.kind === 'learner_answer').length, 1);
+    stop();
+    service.abortLive(session.id);
+  });
+
+  it('resumes an idle session that has no question waiting', async () => {
+    const { service, db, logs } = harness([
+      [{ expectUser: true }, { say: 'x' }, { result: {} }, { exit: 0 }],
+      [{ expectUser: true }, { hang: true }]
+    ]);
+    const session = await service.create(OWNER, { weekId: WEEK, goal: 'Hiểu MSE' });
+    await until(() => db.sessions[0].status === 'IDLE' && !service.isLive(session.id));
+    assert.deepEqual(await service.resume(OWNER, session.id), { accepted: true });
+    await until(() => logs.length === 2 && readFileSync(logs[1]!, 'utf8').length > 0);
+    assert.match(readFileSync(logs[1]!, 'utf8'), /Hiểu MSE/);
+    assert.equal(db.sessions[0].status, 'RUNNING');
+    service.abortLive(session.id);
+  });
+
+  it('fails the session when the CLI exits complaining it is logged out', async () => {
+    const { service, db, invalidated } = harness([[{ expectUser: true }, { stderr: 'Not logged in · Please run /login' }, { exit: 1 }]]);
+    await service.create(OWNER, { weekId: WEEK, goal: 'g' });
+    await until(() => db.sessions[0].status === 'FAILED');
+    assert.equal(invalidated(), 1);
+    assert.match(db.sessions[0].lastError, /đăng nhập/);
+  });
+
+  it('runs parallel tool calls of one session one after another', async () => {
+    const { service, db } = harness([[{ expectUser: true }, { hang: true }]]);
+    const session = await service.create(OWNER, { weekId: WEEK, goal: 'g' });
+    await until(() => service.isLive(session.id));
+    db.sessions[0].phase = 'PLAN';
+    const tools = (service as any).bridgeTools(session.id);
+    const plan = tools.find((t: any) => t.name === 'plan_init');
+    const explain = tools.find((t: any) => t.name === 'explain');
+    const [planned, explained] = await Promise.all([
+      plan.handle(PLAN, { toolUseId: null }),
+      explain.handle({ nodeKey: 'mse', markdown: 'MSE', sources: ['slide:2'] }, { toolUseId: null })
+    ]);
+    assert.notEqual(planned.isError, true, planned.text);
+    assert.notEqual(explained.isError, true, explained.text);
+    assert.equal(db.sessions[0].phase, 'TEACH');
+    service.abortLive(session.id);
   });
 
   it('streams stored events after the given sequence to a subscriber', async () => {

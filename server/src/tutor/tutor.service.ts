@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { TutorPhase, TutorSession, TutorStatus } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { CLAUDE_AGENT_GATE, type ClaudeAgentGate } from '../ai/claude-cli/claude-agent.module';
-import type { CliEvent } from '../ai/claude-cli/events';
+import { AUTH_FAILURE_TEXT, type CliEvent } from '../ai/claude-cli/events';
 import type { BridgeTool } from '../ai/claude-cli/mcp-bridge';
 import { ClaudeCliProcess, type ClaudeCliStartOptions, type ExitInfo } from '../ai/claude-cli/process';
 import { ClaudeReadinessService } from '../ai/claude-cli/readiness.service';
@@ -32,6 +32,7 @@ interface Live {
   listeners: Set<Listener>;
   appendChain: Promise<unknown>;
   cliChain: Promise<unknown>;
+  toolChain: Promise<unknown>;
   nextSeq: number;
   toolErrors: number;
   nudges: number;
@@ -130,6 +131,21 @@ export class TutorService implements OnModuleDestroy {
     return this.sessionView(await this.owned(actor, sessionId));
   }
 
+  /** Continues a session whose child is gone and that has no question waiting (after an error, timeout or restart). */
+  async resume(actor: TutorActor, sessionId: string): Promise<{ accepted: true }> {
+    const previous = this.answerLocks.get(sessionId) ?? Promise.resolve();
+    const run = previous.catch(() => undefined).then(async () => {
+      const session = await this.owned(actor, sessionId);
+      if (CLOSED.includes(session.status)) throw new DomainException(HttpStatus.CONFLICT, 'TUTOR_SESSION_CLOSED', 'Buổi học đã kết thúc.');
+      if (this.isLive(sessionId)) return { accepted: true as const };
+      await this.prisma.tutorSession.update({ where: { id: sessionId }, data: { status: 'RUNNING' } });
+      await this.respawn(session);
+      return { accepted: true as const };
+    });
+    this.answerLocks.set(sessionId, run);
+    return run;
+  }
+
   /** Sends stored events after `afterSeq`, then live ones; returns the unsubscribe function. */
   async subscribe(actor: TutorActor, sessionId: string, afterSeq: number, send: Listener): Promise<() => void> {
     await this.owned(actor, sessionId);
@@ -184,14 +200,17 @@ export class TutorService implements OnModuleDestroy {
     if (resolve && live.process?.alive) {
       live.pending.delete(input.toolCallId);
       resolve(text);
+    } else if (live.process?.alive) {
+      // The child is running but no longer holds this call open: hand it the answer as a message.
+      live.process.sendUser(`[Người học trả lời câu hỏi ${input.toolCallId}] ${text}`);
     } else {
-      await this.resume(session);
+      await this.respawn(session);
     }
     return { accepted: true };
   }
 
   /** A fresh child after the previous one exited: the whole event log is replayed as labelled text. */
-  private async resume(session: TutorSession): Promise<void> {
+  private async respawn(session: TutorSession): Promise<void> {
     const live = await this.ensureLive(session.id);
     if (!live.pack) {
       const week = await this.prisma.week.findFirst({ where: { id: session.weekId, course: { ownerId: session.ownerId } }, include: { course: true } });
@@ -224,6 +243,7 @@ export class TutorService implements OnModuleDestroy {
 
   private async spawn(session: TutorSession, opener: string): Promise<void> {
     const live = await this.ensureLive(session.id);
+    const owner: { child: ClaudeCliProcess | null } = { child: null };
     try {
       const child = await this.startProcessFn({
         model: session.model,
@@ -233,8 +253,9 @@ export class TutorService implements OnModuleDestroy {
         turnTimeoutMs: this.config.get('CLAUDE_TURN_TIMEOUT_MS', { infer: true }),
         idleMs: this.config.get('CLAUDE_IDLE_MS', { infer: true }),
         onEvent: (event) => this.queueCli(session.id, () => this.onCliEvent(session.id, event)),
-        onExit: (info) => this.queueCli(session.id, () => this.onExit(session.id, info))
+        onExit: (info) => this.queueCli(session.id, () => this.onExit(session.id, owner.child, info))
       });
+      owner.child = child;
       live.process = child;
       child.sendUser(opener);
     } catch (error) {
@@ -251,7 +272,16 @@ export class TutorService implements OnModuleDestroy {
     }));
   }
 
+  /** Tool calls of one session are prepared one at a time; only the wait for the learner runs outside the queue. */
   private async handleTool(sessionId: string, tool: TutorTool, args: unknown, toolUseId: string | null): Promise<{ text: string; isError?: boolean }> {
+    const live = await this.ensureLive(sessionId);
+    const prepared = live.toolChain.catch(() => undefined).then(() => this.prepareTool(sessionId, tool, args, toolUseId));
+    live.toolChain = prepared;
+    const outcome = await prepared;
+    return 'wait' in outcome ? { text: await outcome.wait } : outcome;
+  }
+
+  private async prepareTool(sessionId: string, tool: TutorTool, args: unknown, toolUseId: string | null): Promise<{ text: string; isError?: boolean } | { wait: Promise<string> }> {
     const live = await this.ensureLive(sessionId);
     const session = await this.prisma.tutorSession.findFirst({ where: { id: sessionId } });
     if (!session || CLOSED.includes(session.status)) return { text: 'Buổi học đã kết thúc.', isError: true };
@@ -278,6 +308,8 @@ export class TutorService implements OnModuleDestroy {
 
     live.toolErrors = 0;
     const toolCallId = toolUseId ?? randomUUID();
+    // Registered before the call is announced, so an instant answer always finds it.
+    const answered = tool.waits ? new Promise<string>((resolve) => live.pending.set(toolCallId, resolve)) : null;
     await this.append(sessionId, 'tool_call', { toolCallId, name: tool.name, args: value, waits: tool.waits });
     if (step.phase !== session.phase) {
       await this.prisma.tutorSession.update({ where: { id: sessionId }, data: { phase: step.phase } });
@@ -287,11 +319,13 @@ export class TutorService implements OnModuleDestroy {
       await this.prisma.tutorSession.update({ where: { id: sessionId }, data: { status: 'ENDED', endedAt: new Date() } });
       await this.append(sessionId, 'ended', { by: 'tutor', recap: value.recap, nextSteps: value.nextSteps });
     }
-    if (!tool.waits) return { text: JSON.stringify({ ok: true }) };
-
-    const answered = new Promise<string>((resolve) => live.pending.set(toolCallId, resolve));
-    await this.prisma.tutorSession.update({ where: { id: sessionId }, data: { status: 'WAITING_LEARNER' } });
-    return { text: await answered };
+    if (!answered) return { text: JSON.stringify({ ok: true }) };
+    if (live.pending.has(toolCallId)) {
+      await this.prisma.tutorSession.update({ where: { id: sessionId }, data: { status: 'WAITING_LEARNER' } });
+      // An answer that landed during the write already set RUNNING; do not leave the session waiting.
+      if (!live.pending.has(toolCallId)) await this.prisma.tutorSession.update({ where: { id: sessionId }, data: { status: 'RUNNING' } });
+    }
+    return { wait: answered };
   }
 
   private async toolError(sessionId: string, message: string): Promise<{ text: string; isError: true }> {
@@ -345,14 +379,23 @@ export class TutorService implements OnModuleDestroy {
     }
   }
 
-  private async onExit(sessionId: string, info: ExitInfo): Promise<void> {
+  private async onExit(sessionId: string, child: ClaudeCliProcess | null, info: ExitInfo): Promise<void> {
     const live = await this.ensureLive(sessionId);
+    // A child that was already replaced by a respawn must not detach the new one.
+    if (live.process && live.process !== child) return;
     live.process = null;
     live.pending.clear();
     const session = await this.prisma.tutorSession.findFirst({ where: { id: sessionId } });
-    if (!session || CLOSED.includes(session.status) || session.status === 'WAITING_LEARNER') return;
+    if (!session || CLOSED.includes(session.status)) return;
+    const stderr = (child?.stderrTail ?? '').trim();
+    if (info.reason === 'exit' && info.code !== 0 && AUTH_FAILURE_TEXT.test(stderr)) {
+      this.readiness.invalidate();
+      return this.fail(sessionId, 'Server mất đăng nhập Claude, cần đăng nhập lại.');
+    }
+    if (session.status === 'WAITING_LEARNER') return;
     if (info.reason === 'turn-timeout' || (info.reason === 'exit' && info.code !== 0)) {
-      await this.append(sessionId, 'error', { message: info.reason === 'turn-timeout' ? 'Claude quá thời gian trả lời.' : `Claude CLI dừng (mã ${info.code}).` });
+      const detail = stderr ? `: ${stderr.slice(-200)}` : '';
+      await this.append(sessionId, 'error', { message: info.reason === 'turn-timeout' ? 'Claude quá thời gian trả lời.' : `Claude CLI dừng (mã ${info.code})${detail}` });
     }
     await this.prisma.tutorSession.update({ where: { id: sessionId }, data: { status: 'IDLE' } });
   }
@@ -393,7 +436,7 @@ export class TutorService implements OnModuleDestroy {
     if (!pending) {
       pending = this.prisma.tutorEvent.aggregate({ where: { sessionId }, _max: { seq: true } }).then((agg) => {
         const live: Live = {
-          process: null, pending: new Map(), listeners: new Set(), appendChain: Promise.resolve(), cliChain: Promise.resolve(),
+          process: null, pending: new Map(), listeners: new Set(), appendChain: Promise.resolve(), cliChain: Promise.resolve(), toolChain: Promise.resolve(),
           nextSeq: agg._max.seq ?? 0, toolErrors: 0, nudges: 0, pack: null
         };
         this.lives.set(sessionId, live);
