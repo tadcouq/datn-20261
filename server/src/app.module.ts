@@ -17,6 +17,7 @@ import { DecksModule } from './decks/decks.module';
 import { JobsModule } from './jobs/jobs.module';
 import { SlidesModule } from './slides/slides.module';
 import { StatusModule } from './status/status.module';
+import { TutorModule } from './tutor/tutor.module';
 import type { Environment } from './config/env';
 
 @Module({
@@ -42,7 +43,8 @@ import type { Environment } from './config/env';
     CapturesModule,
     CardsModule,
     AiProviderModule,
-    StatusModule
+    StatusModule,
+    TutorModule
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }]
 })

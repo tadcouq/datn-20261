@@ -1,0 +1,197 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { describe, it } from 'node:test';
+import { ClaudeCliProcess } from '../ai/claude-cli/process';
+import { fakeCli, type FakeStep } from '../ai/claude-cli/testing/fake-cli';
+import { TutorService, type TutorProcessFactory } from './tutor.service';
+
+const OWNER = { id: '00000000-0000-4000-8000-000000000001', email: 'owner@studysnap.local' };
+const WEEK = '00000000-0000-4000-8000-0000000000aa';
+
+/** In-memory stand-in for the Prisma calls the tutor makes. */
+function fakePrisma(options: { emptyWeek?: boolean } = {}) {
+  const sessions: any[] = [];
+  const events: any[] = [];
+  const nodes: any[] = [];
+  const audits: any[] = [];
+  let id = 0;
+  const match = (row: any, where: any = {}) => Object.entries(where).every(([k, v]: [string, any]) =>
+    v && typeof v === 'object' && 'in' in v ? v.in.includes(row[k]) : row[k] === v);
+  const prisma: any = {
+    week: {
+      findFirst: async ({ where }: any) => where.id === WEEK && where.course.ownerId === OWNER.id
+        ? { id: WEEK, title: 'Tuần 1', course: { title: 'Học máy' } } : null
+    },
+    deck: {
+      findMany: async () => options.emptyWeek ? [] : [{ id: 'd1', fileName: 'bai1.pdf', slides: [
+        { id: 's1', index: 1, text: 'Hồi quy tuyến tính dự đoán biến liên tục.' },
+        { id: 's2', index: 2, text: 'Hàm mất mát MSE đo sai số bình phương trung bình.' }
+      ] }]
+    },
+    capture: { findMany: async () => [] },
+    userAiProvider: { findUnique: async () => null },
+    auditLog: { create: async ({ data }: any) => audits.push(data) },
+    tutorSession: {
+      create: async ({ data }: any) => { const row = { id: `00000000-0000-4000-8000-${String(++id).padStart(12, '0')}`, phase: 'PROBE', status: 'RUNNING', inputTokens: 0, outputTokens: 0, costUsd: null, lastError: null, cliVersion: null, endedAt: null, createdAt: new Date(), ...data }; sessions.push(row); return row; },
+      findFirst: async ({ where }: any) => sessions.find((s) => match(s, where)) ?? null,
+      findMany: async ({ where }: any) => sessions.filter((s) => match(s, where)),
+      update: async ({ where, data }: any) => {
+        const row = sessions.find((s) => s.id === where.id);
+        for (const [k, v] of Object.entries(data)) row[k] = v && typeof v === 'object' && 'increment' in (v as any) ? row[k] + (v as any).increment : v;
+        return row;
+      }
+    },
+    tutorEvent: {
+      create: async ({ data }: any) => { if (events.some((e) => e.sessionId === data.sessionId && e.seq === data.seq)) throw new Error('unique seq'); events.push({ ...data, createdAt: new Date() }); return data; },
+      findMany: async ({ where, orderBy, take }: any) => {
+        let rows = events.filter((e) => e.sessionId === where.sessionId && (!where.seq || e.seq > where.seq.gt));
+        rows = rows.sort((a, b) => (orderBy?.seq === 'desc' ? b.seq - a.seq : a.seq - b.seq));
+        return take ? rows.slice(0, take) : rows;
+      },
+      aggregate: async ({ where }: any) => ({ _max: { seq: Math.max(0, ...events.filter((e) => e.sessionId === where.sessionId).map((e) => e.seq)) || null } })
+    },
+    tutorPlanNode: {
+      deleteMany: async ({ where }: any) => { for (let i = nodes.length - 1; i >= 0; i--) if (nodes[i].sessionId === where.sessionId) nodes.splice(i, 1); },
+      createMany: async ({ data }: any) => { nodes.push(...data.map((n: any) => ({ status: 'UNKNOWN', note: null, ...n }))); },
+      updateMany: async ({ where, data }: any) => { nodes.filter((n) => match(n, where)).forEach((n) => Object.assign(n, data)); },
+      findMany: async ({ where }: any) => nodes.filter((n) => match(n, where))
+    }
+  };
+  return { prisma, sessions, events, nodes, audits };
+}
+
+function harness(scripts: FakeStep[][], options: { admin?: boolean; ready?: boolean; emptyWeek?: boolean } = {}) {
+  const db = fakePrisma(options);
+  const logs: string[] = [];
+  let invalidated = 0;
+  const factory: TutorProcessFactory = (start) => {
+    const fake = fakeCli(scripts.shift() ?? [{ hang: true }]);
+    logs.push(fake.stdinLog);
+    return ClaudeCliProcess.start({ ...start, bin: fake.bin, binArgs: fake.binArgs });
+  };
+  const gate = {
+    isAdmin: (email: string | null | undefined) => options.admin !== false && email === OWNER.email,
+    readiness: async () => ({ status: options.ready === false ? 'not-authenticated' : 'ready' }) as any
+  };
+  const readiness = { invalidate: () => { invalidated++; } } as any;
+  const env: Record<string, unknown> = { CLAUDE_CLI_MODEL: 'sonnet', CLAUDE_TURN_TIMEOUT_MS: 10_000, CLAUDE_IDLE_MS: 10_000, TUTOR_CONTEXT_MAX_CHARS: 60_000 };
+  const config = { get: (name: string) => env[name] } as any;
+  const service = new TutorService(db.prisma, config, gate, readiness, factory);
+  return { service, db, logs, invalidated: () => invalidated };
+}
+
+async function until(check: () => boolean, ms = 8000) {
+  const started = Date.now();
+  while (!check()) {
+    if (Date.now() - started > ms) throw new Error('timed out waiting');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+const kinds = (db: ReturnType<typeof fakePrisma>) => db.events.map((e) => e.kind);
+const pendingCall = (db: ReturnType<typeof fakePrisma>) => [...db.events].reverse().find((e) => e.kind === 'tool_call' && e.payload.waits);
+
+const PLAN = { nodes: [{ key: 'mse', title: 'MSE', dependsOn: [] }], goalKey: 'mse' };
+const HAPPY: FakeStep[] = [
+  { expectUser: true },
+  { say: 'Bắt đầu nhé.' },
+  { call: { name: 'probe', args: { question: 'MSE đo gì?', format: 'free' } } },
+  { call: { name: 'probe_done', args: { summary: 'Biết sơ', known: [], gaps: ['mse'] } } },
+  { call: { name: 'plan_init', args: PLAN } },
+  { call: { name: 'explain', args: { nodeKey: 'mse', markdown: 'MSE là trung bình bình phương sai số.', sources: ['slide:2'] } } },
+  { call: { name: 'quiz', args: { nodeKey: 'mse', kind: 'check', question: 'Sai số 2 thì bình phương?', format: 'free', answerKey: '4' } } },
+  { call: { name: 'mark_node', args: { nodeKey: 'mse', status: 'CHECKED' } } },
+  { call: { name: 'finish', args: { recap: 'Xong MSE.', nextSteps: [] } } },
+  { result: { text: 'Hết.' } }
+];
+
+describe('TutorService', () => {
+  it('runs probe → plan → teach → finish and never exposes the answer key', async () => {
+    const { service, db } = harness([HAPPY]);
+    const session = await service.create(OWNER, { weekId: WEEK, goal: 'Hiểu MSE' });
+    assert.equal(db.audits[0].action, 'TUTOR_SESSION_CREATE');
+    await until(() => db.sessions[0].status === 'WAITING_LEARNER');
+    await service.answer(OWNER, session.id, { toolCallId: pendingCall(db).payload.toolCallId, answer: 'sai số', confidence: 2 });
+    await until(() => pendingCall(db)?.payload.name === 'quiz' && db.sessions[0].status === 'WAITING_LEARNER');
+    await service.answer(OWNER, session.id, { toolCallId: pendingCall(db).payload.toolCallId, answer: '4', thinking: '2 nhân 2' });
+    await until(() => db.sessions[0].phase === 'DONE' && db.sessions[0].status === 'ENDED');
+    const seqs = db.events.map((e) => e.seq);
+    assert.deepEqual(seqs, [...seqs].sort((a, b) => a - b));
+    assert.equal(new Set(seqs).size, seqs.length);
+    assert.deepEqual(db.nodes.map((n) => [n.key, n.status]), [['mse', 'CHECKED']]);
+    assert.ok(kinds(db).includes('phase_change'));
+    const view = await service.get(OWNER, session.id);
+    assert.ok(!JSON.stringify(view).includes('answerKey'));
+    assert.equal(view.session.phase, 'DONE');
+  });
+
+  it('replays the history into a fresh CLI when the learner answers after the child exited', async () => {
+    const first: FakeStep[] = [{ expectUser: true }, { call: { name: 'probe', args: { question: 'Q?', format: 'free' } } }];
+    const second: FakeStep[] = [{ expectUser: true }, { result: { text: 'ok' } }, { hang: true }];
+    const { service, db, logs } = harness([first, second]);
+    const session = await service.create(OWNER, { weekId: WEEK, goal: 'Hiểu MSE' });
+    await until(() => db.sessions[0].status === 'WAITING_LEARNER');
+    service.abortLive(session.id);
+    await until(() => !service.isLive(session.id));
+    await service.answer(OWNER, session.id, { toolCallId: pendingCall(db).payload.toolCallId, answer: 'Câu trả lời mới' });
+    await until(() => logs.length === 2 && readFileSync(logs[1]!, 'utf8').length > 0);
+    const replay = readFileSync(logs[1]!, 'utf8');
+    assert.match(replay, /\[Người học\]/);
+    assert.match(replay, /Câu trả lời mới/);
+    assert.match(replay, /Hiểu MSE/);
+    service.abortLive(session.id);
+  });
+
+  it('accepts a retried answer once and refuses a different second answer', async () => {
+    const { service, db } = harness([[{ expectUser: true }, { call: { name: 'probe', args: { question: 'Q?', format: 'free' } } }, { hang: true }]]);
+    const session = await service.create(OWNER, { weekId: WEEK, goal: 'g' });
+    await until(() => db.sessions[0].status === 'WAITING_LEARNER');
+    const toolCallId = pendingCall(db).payload.toolCallId;
+    const answer = { toolCallId, answer: 'A' };
+    assert.deepEqual(await service.answer(OWNER, session.id, answer), { accepted: true });
+    assert.deepEqual(await service.answer(OWNER, session.id, answer), { accepted: true });
+    assert.equal(db.events.filter((e) => e.kind === 'learner_answer').length, 1);
+    await assert.rejects(service.answer(OWNER, session.id, { toolCallId, answer: 'B' }), (e: any) => e.response?.code === 'TUTOR_CALL_NOT_PENDING');
+    service.abortLive(session.id);
+  });
+
+  it('refuses a second active session, non-admins, an unready CLI and an empty week', async () => {
+    const { service } = harness([[{ hang: true }]]);
+    const first = await service.create(OWNER, { weekId: WEEK, goal: 'g' });
+    await assert.rejects(service.create(OWNER, { weekId: WEEK, goal: 'g' }), (e: any) => e.response?.code === 'TUTOR_SESSION_ACTIVE');
+    service.abortLive(first.id);
+    await assert.rejects(harness([], { admin: false }).service.create(OWNER, { weekId: WEEK, goal: 'g' }), (e: any) => e.response?.code === 'ADMIN_REQUIRED');
+    await assert.rejects(harness([], { ready: false }).service.create(OWNER, { weekId: WEEK, goal: 'g' }), (e: any) => e.response?.code === 'CLAUDE_AGENT_NOT_READY');
+    await assert.rejects(harness([], { emptyWeek: true }).service.create(OWNER, { weekId: WEEK, goal: 'g' }), (e: any) => e.response?.code === 'TUTOR_WEEK_EMPTY');
+    await assert.rejects(harness([]).service.create(OWNER, { weekId: '00000000-0000-4000-8000-0000000000bb', goal: 'g' }), (e: any) => e.response?.code === 'WEEK_NOT_FOUND');
+  });
+
+  it('fails the session after three bad tool calls in a row', async () => {
+    const bad = { call: { name: 'quiz', args: { nodeKey: 'x', kind: 'check', question: 'q', format: 'free' } } } as FakeStep;
+    const { service, db } = harness([[{ expectUser: true }, bad, bad, bad, { hang: true }]]);
+    await service.create(OWNER, { weekId: WEEK, goal: 'g' });
+    await until(() => db.sessions[0].status === 'FAILED');
+    assert.ok(db.sessions[0].lastError);
+  });
+
+  it('marks the session failed and invalidates readiness on an auth error', async () => {
+    const { service, db, invalidated } = harness([[{ expectUser: true }, { authFail: true }, { hang: true }]]);
+    await service.create(OWNER, { weekId: WEEK, goal: 'g' });
+    await until(() => db.sessions[0].status === 'FAILED');
+    assert.equal(invalidated(), 1);
+    assert.match(db.sessions[0].lastError, /đăng nhập/);
+  });
+
+  it('streams stored events after the given sequence to a subscriber', async () => {
+    const { service, db } = harness([[{ expectUser: true }, { call: { name: 'probe', args: { question: 'Q?', format: 'free' } } }, { hang: true }]]);
+    const session = await service.create(OWNER, { weekId: WEEK, goal: 'g' });
+    await until(() => db.sessions[0].status === 'WAITING_LEARNER');
+    const got: any[] = [];
+    const stop = await service.subscribe(OWNER, session.id, 1, (message) => got.push(message));
+    assert.ok(got.length >= 1);
+    assert.ok(got.every((m) => m.type !== 'event' || m.event.seq > 1));
+    assert.ok(got.some((m) => m.type === 'event' && m.event.kind === 'tool_call'));
+    stop();
+    service.abortLive(session.id);
+  });
+});
