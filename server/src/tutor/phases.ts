@@ -1,0 +1,29 @@
+import type { TutorPhase } from '@prisma/client';
+
+const PROBE_TOOLS = new Set(['probe', 'probe_done']);
+const NODE_TOOLS = new Set(['explain', 'quiz', 'mark_node']);
+
+/**
+ * Phase after a tool call, or an error telling Claude what to do instead. PROBE → PLAN on
+ * `probe_done`; PLAN → TEACH on the first explain/quiz tagged with a planned node; DONE on `finish`.
+ */
+export function nextPhase(current: TutorPhase, toolName: string, args: unknown, knownNodeKeys: Set<string>): { phase: TutorPhase; error: string | null } {
+  const stay = { phase: current, error: null };
+  const refuse = (error: string) => ({ phase: current, error });
+  const nodeKey = (args as { nodeKey?: unknown } | null)?.nodeKey;
+
+  if (current === 'DONE') return refuse('Buổi học đã kết thúc.');
+  if (current === 'PROBE') {
+    if (toolName === 'probe_done') return { phase: 'PLAN', error: null };
+    return PROBE_TOOLS.has(toolName) ? stay : refuse('Đang thăm dò: dùng probe, rồi probe_done trước khi lập kế hoạch.');
+  }
+  if (PROBE_TOOLS.has(toolName)) return refuse('Đã qua pha thăm dò.');
+  if (toolName === 'finish') return current === 'TEACH' ? { phase: 'DONE', error: null } : refuse('Chưa dạy bước nào, chưa thể kết thúc.');
+  if (toolName === 'plan_init') return current === 'PLAN' ? stay : refuse('Kế hoạch đã được lập.');
+  if (NODE_TOOLS.has(toolName)) {
+    if (!knownNodeKeys.size) return refuse('Cần plan_init trước khi giảng.');
+    if (typeof nodeKey !== 'string' || !knownNodeKeys.has(nodeKey)) return refuse(`Bước "${String(nodeKey)}" không có trong kế hoạch.`);
+    return current === 'PLAN' && toolName !== 'mark_node' ? { phase: 'TEACH', error: null } : stay;
+  }
+  return refuse(`Không có công cụ ${toolName}.`);
+}
