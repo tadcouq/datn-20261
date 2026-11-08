@@ -17,7 +17,7 @@ export class AiProviderController {
 
   @Put()
   save(@CurrentUser() user: Express.Request['user'], @Body() input: SaveAiProviderDto) {
-    return this.aiProvider.save(user.id, input);
+    return this.aiProvider.save(user.id, input, { email: user.email });
   }
 
   @Delete()

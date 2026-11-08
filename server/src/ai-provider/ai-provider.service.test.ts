@@ -7,7 +7,7 @@ import { AiProviderService } from './ai-provider.service';
 
 const masterKey = randomBytes(32).toString('base64');
 
-function harness(options: { masterKey?: string; system?: Record<string, string>; llmError?: Error } = {}) {
+function harness(options: { masterKey?: string; system?: Record<string, string>; llmError?: Error; gate?: any } = {}) {
   let row: any = null;
   const env: Record<string, unknown> = {
     AI_KEY_ENCRYPTION_KEY: options.masterKey === undefined ? masterKey : options.masterKey,
@@ -39,7 +39,8 @@ function harness(options: { masterKey?: string; system?: Record<string, string>;
       }
     };
   }) as any;
-  return { service: new AiProviderService(prisma, ai), ai, used, row: () => row };
+  const gate = options.gate ?? { isAdmin: () => false, readiness: async () => ({ status: 'disabled' }) };
+  return { service: new AiProviderService(prisma, ai, gate), ai, used, row: () => row };
 }
 
 describe('AiProviderService', () => {
@@ -145,6 +146,51 @@ describe('AiProviderService', () => {
     assert.equal(current.source, 'USER');
     assert.equal(current.provider, 'APPLE_ON_DEVICE');
     assert.equal(current.keysEnabled, false);
+  });
+
+  describe('Claude Agent (server)', () => {
+    const gate = (status: string) => ({
+      isAdmin: (email: string) => email === 'owner@studysnap.local',
+      readiness: async () => ({ status }) as any
+    });
+    const owner = { email: 'owner@studysnap.local' };
+
+    it('is refused to non-admin accounts', async () => {
+      const { service } = harness({ gate: gate('ready') });
+      await assert.rejects(
+        service.save('owner', { provider: 'CLAUDE_AGENT' }, { email: 'someone@example.com' }),
+        (error: any) => error.response?.code === 'ADMIN_REQUIRED'
+      );
+    });
+
+    it('is refused while the server CLI is not ready', async () => {
+      const { service } = harness({ gate: gate('not-authenticated') });
+      await assert.rejects(
+        service.save('owner', { provider: 'CLAUDE_AGENT' }, owner),
+        (error: any) => error.response?.code === 'CLAUDE_AGENT_NOT_READY'
+      );
+    });
+
+    it('is stored keyless with the default model once ready, and stays visible without key storage', async () => {
+      const { service, ai, row } = harness({ masterKey: '', system: { provider: 'FAKE' }, gate: gate('ready') });
+      const saved = await service.save('owner', { provider: 'CLAUDE_AGENT' }, owner);
+      assert.equal(saved.provider, 'CLAUDE_AGENT');
+      assert.equal(saved.model, 'sonnet');
+      assert.equal(saved.keyLast4, null);
+      assert.equal(row().keyCiphertext, null);
+      assert.equal((await service.get('owner')).provider, 'CLAUDE_AGENT');
+      // Card generation keeps using the system provider.
+      assert.equal((await ai.resolve('owner'))?.source, 'SYSTEM');
+    });
+
+    it('accepts opus and haiku and rejects other models', async () => {
+      const { service } = harness({ gate: gate('ready') });
+      assert.equal((await service.save('owner', { provider: 'CLAUDE_AGENT', model: 'opus' }, owner)).model, 'opus');
+      await assert.rejects(
+        service.save('owner', { provider: 'CLAUDE_AGENT', model: 'gpt-5' }, owner),
+        (error: any) => error.response?.code === 'AI_MODEL_INVALID'
+      );
+    });
   });
 
   it('returns provider failures as a result instead of an HTTP error', async () => {

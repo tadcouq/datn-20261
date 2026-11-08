@@ -1,17 +1,21 @@
-import { isClientRunProvider } from '../ai/llm.types';
+import { isClientRunProvider, isServerRunProvider } from '../ai/llm.types';
 import { IsIn, IsOptional, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
 
 export const AI_PROVIDERS = ['ANTHROPIC', 'OPENAI', 'OPENAI_COMPATIBLE', 'GEMINI', 'DEEPSEEK'] as const;
 export type AiProviderName = typeof AI_PROVIDERS[number];
-/** Providers a user can store; the Apple choices need no key or model and cannot be tested from the server. */
-export const STORABLE_PROVIDERS = [...AI_PROVIDERS, 'APPLE_ON_DEVICE', 'APPLE_PCC'] as const;
+/**
+ * Providers a user can store. The Apple choices need no key or model and cannot be tested from the
+ * server; CLAUDE_AGENT (admin only) runs the owner's `claude` CLI and takes an optional model alias.
+ */
+export const STORABLE_PROVIDERS = [...AI_PROVIDERS, 'APPLE_ON_DEVICE', 'APPLE_PCC', 'CLAUDE_AGENT'] as const;
+export const CLAUDE_AGENT_MODELS = ['sonnet', 'opus', 'haiku'] as const;
 export type StorableProviderName = typeof STORABLE_PROVIDERS[number];
 
 export class SaveAiProviderDto {
   @IsIn(STORABLE_PROVIDERS)
   provider!: StorableProviderName;
 
-  @ValidateIf((dto: SaveAiProviderDto) => !isClientRunProvider(dto.provider))
+  @ValidateIf((dto: SaveAiProviderDto) => !isClientRunProvider(dto.provider) && !(isServerRunProvider(dto.provider) && dto.model === undefined))
   @IsString()
   @MinLength(1)
   @MaxLength(100)

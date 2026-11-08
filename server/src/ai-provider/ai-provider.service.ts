@@ -1,13 +1,14 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { UserAiProvider } from '@prisma/client';
 import { AiConfigService } from '../ai/ai-config.service';
 import { buildCardRequest, parseCardReply } from '../ai/card-prompt';
 import { last4 } from '../ai/key-cipher';
-import { CLIENT_RUN_PROVIDERS, isClientRunProvider, LlmError, type ClientRunProvider, type LlmConfig } from '../ai/llm.types';
+import { CLAUDE_AGENT_GATE, type ClaudeAgentGate } from '../ai/claude-cli/claude-agent.module';
+import { CLIENT_RUN_PROVIDERS, isClientRunProvider, isServerRunProvider, LlmError, type ClientRunProvider, type LlmConfig } from '../ai/llm.types';
 import { assertPublicHost, parseBaseUrl, UnsafeUrlError } from '../ai/url-guard';
 import { DomainException } from '../common/domain.exception';
 import { PrismaService } from '../prisma/prisma.service';
-import type { SaveAiProviderDto, TestAiProviderDto } from './ai-provider.dto';
+import { CLAUDE_AGENT_MODELS, type SaveAiProviderDto, type TestAiProviderDto } from './ai-provider.dto';
 
 const TEST_SOURCE = {
   slideText: 'Quang hợp là quá trình thực vật dùng năng lượng ánh sáng để tổng hợp glucose từ CO2 và nước, giải phóng oxy.',
@@ -18,14 +19,15 @@ const TEST_SOURCE = {
 export class AiProviderService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly ai: AiConfigService
+    private readonly ai: AiConfigService,
+    @Inject(CLAUDE_AGENT_GATE) private readonly claude: ClaudeAgentGate
   ) {}
 
   async get(ownerId: string) {
     const stored = await this.prisma.userAiProvider.findUnique({ where: { ownerId } });
     const keysEnabled = this.ai.cipher !== null;
-    // The Apple choices store no key, so they stay valid without the master key.
-    if (stored && (keysEnabled || isClientRunProvider(stored.provider))) return { ...this.toResponse(stored), keysEnabled };
+    // Keyless choices (Apple, Claude Agent) stay valid without the master key.
+    if (stored && (keysEnabled || isClientRunProvider(stored.provider) || isServerRunProvider(stored.provider))) return { ...this.toResponse(stored), keysEnabled };
     const system = this.ai.systemConfig();
     return {
       source: system ? 'SYSTEM' as const : 'NONE' as const,
@@ -38,8 +40,9 @@ export class AiProviderService {
     };
   }
 
-  async save(ownerId: string, input: SaveAiProviderDto) {
+  async save(ownerId: string, input: SaveAiProviderDto, actor?: { email: string }) {
     if (isClientRunProvider(input.provider)) return this.saveClientRun(ownerId, input.provider);
+    if (isServerRunProvider(input.provider)) return this.saveServerRun(ownerId, input.model, actor?.email);
     const cipher = this.requireCipher();
     const existing = await this.prisma.userAiProvider.findUnique({ where: { ownerId } });
     const apiKey = input.apiKey?.trim();
@@ -92,6 +95,24 @@ export class AiProviderService {
       create: { ownerId, ...data },
       update: data
     });
+    return { ...this.toResponse(saved), keysEnabled: this.ai.cipher !== null };
+  }
+
+  /** Claude Agent runs on the server through the owner's CLI login: admin only, and only once the CLI answers. */
+  private async saveServerRun(ownerId: string, model: string | undefined, email: string | undefined) {
+    if (!this.claude.isAdmin(email)) {
+      throw new DomainException(HttpStatus.FORBIDDEN, 'ADMIN_REQUIRED', 'Chỉ quản trị hệ thống được dùng Claude Agent.');
+    }
+    const alias = (model ?? 'sonnet').trim();
+    if (!(CLAUDE_AGENT_MODELS as readonly string[]).includes(alias)) {
+      throw new DomainException(HttpStatus.UNPROCESSABLE_ENTITY, 'AI_MODEL_INVALID', 'Claude Agent chỉ nhận sonnet, opus hoặc haiku.', [{ field: 'model', reason: 'invalid' }]);
+    }
+    const readiness = await this.claude.readiness();
+    if (readiness.status !== 'ready') {
+      throw new DomainException(HttpStatus.CONFLICT, 'CLAUDE_AGENT_NOT_READY', readiness.message ?? 'Claude Agent trên server chưa sẵn sàng.');
+    }
+    const data = { provider: 'CLAUDE_AGENT' as const, model: alias, baseUrl: null, keyCiphertext: null, keyIv: null, keyTag: null, keyLast4: null };
+    const saved = await this.prisma.userAiProvider.upsert({ where: { ownerId }, create: { ownerId, ...data }, update: data });
     return { ...this.toResponse(saved), keysEnabled: this.ai.cipher !== null };
   }
 
