@@ -2031,6 +2031,50 @@ paths:
                 $ref: "#/components/schemas/ErrorEnvelope"
         "422":
           $ref: "#/components/responses/ValidationError"
+  /tutor/sessions/{id}/resume:
+    post:
+      tags: [Tutor]
+      operationId: resumeTutorSession
+      summary: Tiếp tục buổi học IDLE không có câu hỏi đang chờ
+      description: >-
+        Dùng sau lỗi, quá thời gian hoặc server khởi động lại: mở lại tiến trình Claude và phát lại
+        lịch sử. Tiến trình còn chạy thì trả 200 mà không làm gì.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TutorSessionId"
+      responses:
+        "200":
+          description: Đã tiếp tục
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [accepted]
+                        properties:
+                          accepted: { type: boolean, enum: [true] }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "404":
+          description: TUTOR_SESSION_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: TUTOR_SESSION_CLOSED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
   /tutor/sessions/{id}/end:
     post:
       tags: [Tutor]

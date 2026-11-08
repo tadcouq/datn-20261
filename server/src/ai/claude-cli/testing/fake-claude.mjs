@@ -51,6 +51,8 @@ for (const step of steps) {
   } else if (step.authFail) {
     emit({ type: 'system', subtype: 'api_retry', attempt: 1, max_retries: 1, retry_delay_ms: 1, error_status: 401, error: 'authentication_failed' });
     emit({ type: 'result', subtype: 'success', is_error: true, api_error_status: 401, result: 'Please run /login', num_turns: 0, total_cost_usd: 0, usage: { input_tokens: 0, output_tokens: 0 }, permission_denials: [] });
+  } else if (step.stderr !== undefined) {
+    process.stderr.write(step.stderr + '\n');
   } else if (step.exit !== undefined) {
     process.exit(step.exit);
   } else if (step.hang) {

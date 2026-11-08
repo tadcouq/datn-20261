@@ -33,6 +33,13 @@ export class TutorController {
     return this.tutor.answer(user, id, input);
   }
 
+  /** Continues a session left IDLE (error, timeout, restart) when no question is waiting. */
+  @Post(':id/resume')
+  @HttpCode(HttpStatus.OK)
+  resume(@CurrentUser() user: Express.Request['user'], @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.tutor.resume(user, id);
+  }
+
   @Post(':id/end')
   @HttpCode(HttpStatus.OK)
   end(@CurrentUser() user: Express.Request['user'], @Param('id', new ParseUUIDPipe()) id: string) {
@@ -53,18 +60,33 @@ export class TutorController {
       if (message.type === 'delta') res.write(`event: delta\ndata: ${JSON.stringify({ text: message.text })}\n\n`);
       else res.write(`id: ${message.event.seq}\nevent: tutor\ndata: ${JSON.stringify(message.event)}\n\n`);
     };
+    // Listen for the disconnect first: a mobile client can drop while the replay is still loading.
+    let closed = false;
+    let cleanup: () => void = () => undefined;
+    req.on('close', () => {
+      closed = true;
+      cleanup();
+    });
     // Ownership and admin checks throw before any SSE header is sent.
     const pending: TutorStreamMessage[] = [];
     let open = false;
-    const unsubscribe = await this.tutor.subscribe(user, id, after, (message) => (open ? write(message) : pending.push(message)));
+    const unsubscribe = await this.tutor.subscribe(user, id, after, (message) => {
+      if (closed) return;
+      if (open) write(message);
+      else pending.push(message);
+    });
+    if (closed) {
+      unsubscribe();
+      return;
+    }
     res.status(200).set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     res.flushHeaders();
     open = true;
     for (const message of pending) write(message);
     const heartbeat = setInterval(() => res.write(': ping\n\n'), HEARTBEAT_MS);
-    req.on('close', () => {
+    cleanup = () => {
       clearInterval(heartbeat);
       unsubscribe();
-    });
+    };
   }
 }
