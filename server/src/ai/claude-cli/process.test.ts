@@ -76,10 +76,11 @@ describe('ClaudeCliProcess', () => {
   });
 
   it('does not count time spent waiting for the learner against the turn timeout', async () => {
-    const slow = probeTool(() => new Promise((resolve) => setTimeout(() => resolve('A'), 400)));
+    // The tool wait outlasts the turn timeout; the headroom covers spawning the fake CLI under a loaded test run.
+    const slow = probeTool(() => new Promise((resolve) => setTimeout(() => resolve('A'), 1000)));
     const { exited, events } = await run(
       [{ expectUser: true }, { call: { name: 'probe', args: {} } }, { result: {} }],
-      { tools: [slow], turnTimeoutMs: 250, send: 'hi' }
+      { tools: [slow], turnTimeoutMs: 600, send: 'hi' }
     );
     assert.equal((await exited).reason, 'exit');
     assert.ok(events.some((e) => e.kind === 'result' && e.ok));
