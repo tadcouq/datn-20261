@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+import { GUARDS_METADATA } from '@nestjs/common/constants';
+import { AccessTokenGuard } from '../auth/access-token.guard';
+import { AdminConsoleController } from './admin-console.controller';
+import { AdminConsoleService } from './admin-console.service';
+import { AdminGuard } from './admin.guard';
+import { ADMIN_WEB_CSP, AdminWebController } from './web/admin-web.controller';
+
+function response() {
+  const res: any = { headers: {} as Record<string, string>, statusCode: 0, body: '', contentType: '' };
+  res.status = (code: number) => { res.statusCode = code; return res; };
+  res.setHeader = (name: string, value: string) => { res.headers[name] = value; return res; };
+  res.type = (type: string) => { res.contentType = type; return res; };
+  res.send = (body: string) => { res.body = body; return res; };
+  return res;
+}
+
+describe('AdminWebController', () => {
+  const web = new AdminWebController({ get: () => 'v1' } as any);
+
+  it('serves the console page with a strict CSP and the API prefix filled in', () => {
+    const res = response();
+    web.page(res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.contentType, 'html');
+    assert.equal(res.headers['Content-Security-Policy'], ADMIN_WEB_CSP);
+    assert.equal(res.headers['Cache-Control'], 'no-store');
+    assert.match(res.body, /data-api="\/v1"/);
+    assert.doesNotMatch(res.body, /\{\{API_BASE\}\}/);
+    assert.doesNotMatch(ADMIN_WEB_CSP, /unsafe-inline/);
+  });
+
+  it('serves the script and stylesheet', () => {
+    const script = response();
+    web.script(script);
+    assert.equal(script.contentType, 'application/javascript');
+    assert.match(script.body, /\/admin\/claude/);
+    const style = response();
+    web.style(style);
+    assert.equal(style.contentType, 'css');
+  });
+
+  it('never renders server data as HTML or inline styles (CSP-safe)', () => {
+    const script = readFileSync(join(__dirname, 'web/assets/app.js'), 'utf8');
+    assert.doesNotMatch(script, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|style:/);
+  });
+});
+
+describe('AdminConsoleController', () => {
+  it('requires a valid access token and an admin email', () => {
+    const guards = Reflect.getMetadata(GUARDS_METADATA, AdminConsoleController);
+    assert.deepEqual(guards, [AccessTokenGuard, AdminGuard]);
+  });
+});
+
+describe('AdminConsoleService', () => {
+  function setup(login: Record<string, unknown>) {
+    const audits: { action: string; metadata?: unknown }[] = [];
+    let invalidated = 0;
+    const service = new AdminConsoleService(
+      { get: (key: string) => (key === 'CLAUDE_AGENT_ENABLED' ? true : 'sonnet') } as any,
+      { auditLog: { create: async ({ data }: any) => { audits.push({ action: data.action, metadata: data.metadata }); } } } as any,
+      {} as any,
+      { get: async () => ({ status: 'ready' }), invalidate: () => { invalidated++; } } as any,
+      login as any
+    );
+    return { service, audits, invalidated: () => invalidated };
+  }
+
+  it('reports readiness, CLI login and any login in progress together', async () => {
+    const { service } = setup({ authStatus: async () => ({ loggedIn: true, email: 'o@x' }), current: () => null });
+    const result = await service.claude();
+    assert.equal(result.enabled, true);
+    assert.equal(result.readiness.status, 'ready');
+    assert.equal(result.auth?.email, 'o@x');
+    assert.equal(result.login, null);
+  });
+
+  it('audits a completed login and forces a fresh readiness check', async () => {
+    const { service, audits, invalidated } = setup({ submitCode: async () => ({ loggedIn: true, email: 'o@x' }) });
+    const result = await service.submitLoginCode('admin', 'id', 'good');
+    assert.equal(result.auth.loggedIn, true);
+    assert.deepEqual(audits, [{ action: 'CLAUDE_LOGIN_COMPLETED', metadata: { email: 'o@x' } }]);
+    assert.equal(invalidated(), 1);
+  });
+
+  it('audits a failed login and rethrows', async () => {
+    const { service, audits, invalidated } = setup({ submitCode: async () => { throw new Error('bad code'); } });
+    await assert.rejects(service.submitLoginCode('admin', 'id', 'bad'), /bad code/);
+    assert.deepEqual(audits.map((audit) => audit.action), ['CLAUDE_LOGIN_FAILED']);
+    assert.equal(invalidated(), 1);
+  });
+
+  it('audits logout and invalidates readiness', async () => {
+    const { service, audits, invalidated } = setup({ logout: async () => undefined });
+    assert.deepEqual(await service.logout('admin'), { loggedOut: true });
+    assert.deepEqual(audits.map((audit) => audit.action), ['CLAUDE_LOGOUT']);
+    assert.equal(invalidated(), 1);
+  });
+});

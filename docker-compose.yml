@@ -96,7 +96,7 @@ services:
       AI_SYSTEM_API_KEY: ${AI_SYSTEM_API_KEY:-}
       AI_SYSTEM_BASE_URL: ${AI_SYSTEM_BASE_URL:-}
       # Claude Agent (server): bật để admin dùng gia sư qua `claude` CLI trong container.
-      # Đăng nhập một lần bằng `docker compose exec api claude`, hoặc đặt CLAUDE_CODE_OAUTH_TOKEN.
+      # Đăng nhập một lần ở http://localhost:3000/admin (tab Claude Agent), hoặc đặt CLAUDE_CODE_OAUTH_TOKEN.
       CLAUDE_AGENT_ENABLED: ${CLAUDE_AGENT_ENABLED:-false}
       CLAUDE_CLI_MODEL: ${CLAUDE_CLI_MODEL:-sonnet}
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}

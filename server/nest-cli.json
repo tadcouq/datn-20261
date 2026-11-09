@@ -3,6 +3,9 @@
   "collection": "@nestjs/schematics",
   "sourceRoot": "src",
   "compilerOptions": {
-    "assets": [{ "include": "tutor/prompts/*.md", "watchAssets": true }]
+    "assets": [
+      { "include": "tutor/prompts/*.md", "watchAssets": true },
+      { "include": "admin/web/assets/*", "watchAssets": true }
+    ]
   }
 }

@@ -74,9 +74,11 @@ describe('claude child environment', () => {
       JWT_ACCESS_SECRET: 's',
       AI_KEY_ENCRYPTION_KEY: 'k',
       S3_SECRET_KEY: 's3',
-      CLAUDE_CODE_OAUTH_TOKEN: 't'
+      CLAUDE_CODE_OAUTH_TOKEN: 't',
+      CLAUDE_CONFIG_DIR: '/home/node/.claude'
     });
     assert.equal(env.PATH, '/x');
+    assert.equal(env.CLAUDE_CONFIG_DIR, '/home/node/.claude');
     assert.equal(env.HOME, '/home/node');
     assert.equal(env.CLAUDE_CODE_OAUTH_TOKEN, 't');
     assert.equal(env.CLAUDE_CODE_DISABLE_CLAUDE_MDS, '1');

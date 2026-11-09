@@ -85,7 +85,7 @@ services:
       RATE_LIMIT_MAX: 100
       # Empty hides https://API_DOMAIN/status (404); set ≥16 chars to open it with ?token=.
       STATUS_PAGE_TOKEN: ${STATUS_PAGE_TOKEN:-}
-      # Claude Agent (server, admin only). See docs/deployment.md "Claude Agent (server)".
+      # Claude Agent (server, admin only): sign in at https://API_DOMAIN/admin. See docs/deployment.md "Claude Agent (server)".
       CLAUDE_AGENT_ENABLED: ${CLAUDE_AGENT_ENABLED:-false}
       CLAUDE_CLI_MODEL: ${CLAUDE_CLI_MODEL:-sonnet}
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}

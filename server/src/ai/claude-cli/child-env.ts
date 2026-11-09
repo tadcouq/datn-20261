@@ -1,7 +1,7 @@
 export type ClaudeAuthSource = 'api-key' | 'oauth-token' | 'cli-login';
 
 // Only what the CLI needs to run and authenticate; server secrets never reach the child.
-const ALLOWED = ['PATH', 'HOME', 'LANG', 'ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY'];
+const ALLOWED = ['PATH', 'HOME', 'LANG', 'CLAUDE_CONFIG_DIR','ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY'];
 
 export function buildChildEnv(source: NodeJS.ProcessEnv): Record<string, string> {
   const env: Record<string, string> = {};
