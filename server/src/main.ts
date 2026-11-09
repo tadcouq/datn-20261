@@ -5,6 +5,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NextFunction, Request, Response } from 'express';
 import { ADMIN_WEB_PATHS } from './admin/web/admin-web.controller';
 import { AppModule } from './app.module';
+import { corsDelegate } from './common/cors';
 import { ApiExceptionFilter } from './common/http-exception.filter';
 import { DomainException } from './common/domain.exception';
 import { SuccessInterceptor } from './common/success.interceptor';
@@ -27,20 +28,7 @@ async function bootstrap(): Promise<void> {
     response.setHeader('X-Request-Id', request.id);
     next();
   });
-  app.enableCors({
-    origin(
-      origin: string | undefined,
-      callback: (error: Error | null, allow?: boolean) => void
-    ) {
-      if (!origin || origins.includes(origin)) return callback(null, true);
-      return callback(new Error(`CORS origin not allowed: ${origin}`), false);
-    },
-    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key', 'X-Request-Id'],
-    exposedHeaders: ['X-Request-Id'],
-    credentials: false,
-    maxAge: 600
-  });
+  app.enableCors(corsDelegate(origins));
   app.setGlobalPrefix(config.get('API_PREFIX', { infer: true }), {
     exclude: [
       { path: 'status', method: RequestMethod.GET },
