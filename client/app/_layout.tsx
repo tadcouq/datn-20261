@@ -106,6 +106,7 @@ function RootContent() {
             <Stack.Screen name="captures/new" />
             <Stack.Screen name="captures/[captureId]" />
             <Stack.Screen name="groups/[groupId]" />
+            <Stack.Screen name="tutor/[sessionId]" />
           </Stack.Protected>
           <Stack.Protected guard={state === 'unauthenticated'}>
             <Stack.Screen name="login" />

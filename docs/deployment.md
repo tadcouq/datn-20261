@@ -128,8 +128,21 @@ claude.ai/hạn mức subscription cho người dùng của sản phẩm). Muố
    `curl -H "Authorization: Bearer $TOKEN" "http://<host>:3000/v1/ai/runtimes?refresh=1"`.
    Kết quả phải là `ready`. Các trạng thái khác: `disabled`, `not-installed`,
    `update-required` (dưới `CLAUDE_CLI_MIN_VERSION`), `not-authenticated`, `error` (kèm `message`).
-4. Trên app, admin chọn **Claude Agent (server)** trong AI provider; mục này chỉ hiện khi bước 3 ra
-   `ready`. Việc sinh Card vẫn dùng provider hệ thống.
+4. Trên app (tài khoản admin), mở một môn học, chọn tuần có slide `READY` hoặc ảnh đã gắn slide.
+   Thẻ **Gia sư AI** chỉ hiện khi bước 3 ra `ready`; người dùng khác không thấy gì. Nhập mục tiêu (không
+   bắt buộc), bấm **Học với gia sư**. Mỗi tài khoản chỉ có một buổi đang chạy; **Tiếp tục buổi học** mở
+   lại buổi đó, còn **Bắt đầu buổi mới** sẽ kết thúc buổi cũ. Việc sinh Card vẫn dùng provider hệ thống.
+
+Trong buổi học, app theo dõi `GET /v1/tutor/sessions/:id/events` (SSE qua `expo/fetch`). Mất mạng thì
+app tự nối lại kèm `Last-Event-ID`, nên không mất hay lặp event. Câu hỏi thăm dò và quiz trả lời bằng lựa
+chọn hoặc tự gõ, kèm mức tự tin 1–4 (Đoán / Hơi chắc / Khá chắc / Chắc chắn) và phần suy nghĩ
+không bắt buộc. Bài giảng hiển thị markdown rút gọn; chip **Slide N**/**Ảnh N** mở slide được trích dẫn.
+Buổi tạm dừng (`IDLE`, ví dụ sau khi restart API) có nút **Tiếp tục**. Buổi đã kết thúc chỉ xem lại.
+
+Token và chi phí: mỗi lần gọi API, server cộng token (input gồm cả cache đọc/ghi) từ `message_delta`
+của CLI. Chi phí lấy từ `total_cost_usd` của CLI cộng dồn qua các tiến trình con. Phần chưa được CLI tính
+giá (khi người học kết thúc giữa lượt) được ước tính theo giá niêm yết trong
+`server/src/ai/claude-cli/pricing.ts`; đổi giá thì sửa file này.
 
 Cách CLI được chạy: mỗi buổi học một tiến trình `claude -p` stream-json trong thư mục tạm trống,
 tắt mọi tool có sẵn, hook, slash command, CLAUDE.md và việc lưu session; Claude chỉ thấy các tool

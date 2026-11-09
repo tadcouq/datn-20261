@@ -57,6 +57,10 @@ Các chức năng dưới đây là baseline đã có code, không phải covera
   dùng hàng đợi bền vững để gỡ bản server khi ảnh local bị xóa.
 - System Admin có hàng đợi report, xem media có audit và quyết định
   `REMOVE`/`DISMISS`; email admin được allowlist qua `ADMIN_EMAILS`.
+- Trang quản trị web `/admin` (không cần build): tình trạng server, đăng nhập
+  Claude Code cho container ngay trên trình duyệt, xử lý báo cáo, xem phiên gia sư.
+- Gia sư AI (chỉ admin, self-host): Claude Code CLI trong container hỏi thăm dò,
+  lập kế hoạch, giảng theo slide của tuần và kiểm tra lại; app mở từ màn tuần học.
 - API có rate limit toàn cục cấu hình được và trả mã ổn định `RATE_LIMITED`.
 - Bộ deploy production gồm server image, PostgreSQL/Redis/MinIO, Caddy HTTPS và
   script backup/restore có bước xác nhận an toàn.
@@ -97,7 +101,8 @@ scripts/setup-server.sh local        # http://<IP-LAN>:3000/v1 + /status
 scripts/setup-server.sh production   # sinh secret, Caddy TLS, https://<API_DOMAIN>/v1
 ```
 
-Chi tiết và trang trạng thái `/status`: [docs/deployment.md](docs/deployment.md).
+Chi tiết, trang trạng thái `/status`, trang quản trị `/admin` và cách bật gia sư
+Claude Agent: [docs/deployment.md](docs/deployment.md).
 
 Triển khai production thủ công sau khi DNS của `API_DOMAIN` và `MEDIA_DOMAIN` cùng trỏ về
 máy chủ:
