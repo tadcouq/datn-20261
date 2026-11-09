@@ -18,6 +18,7 @@ phát hiện thiếu tool.
 | Secret | Cố định, chỉ cho local | Script sinh bằng `openssl rand`, ghi `deploy/.env.production` (mode 600, git-ignored) |
 | Tài khoản test | `owner@studysnap.local` / `StudySnapDev123!` (seed) | Không seed; người dùng tự đăng ký trong app |
 | Trang trạng thái | `http://<IP-LAN>:3000/status` (mở) | `https://<API_DOMAIN>/status?token=<STATUS_PAGE_TOKEN>` |
+| Trang quản trị | `http://<IP-LAN>:3000/admin` | `https://<API_DOMAIN>/admin` (đăng nhập bằng email trong `ADMIN_EMAILS`) |
 
 `localhost` chỉ dùng được cho Simulator trên cùng máy Mac. iPhone thật phải dùng IP
 LAN (local) hoặc domain (production), vì presigned URL của thumbnail được ký bằng
@@ -80,6 +81,20 @@ Bảo vệ:
 Trang không đọc Docker socket. Trạng thái "container" được suy ra từ kết nối dịch vụ
 và heartbeat, nên không cấp quyền root trên host cho API.
 
+### Trang quản trị `/admin`
+
+Trang web tĩnh (không framework, không bước build), nằm ngoài prefix `/v1`. Đăng nhập bằng
+tài khoản StudySnap có email trong `ADMIN_EMAILS`; tài khoản khác bị từ chối. Token chỉ lưu trong
+`sessionStorage` của tab. Gồm bốn tab:
+
+- **Tổng quan**: cùng dữ liệu với `/status`, không cần `STATUS_PAGE_TOKEN`.
+- **Claude Agent**: trạng thái sẵn sàng, tài khoản Claude của CLI, nút Kiểm tra lại, Đăng nhập và Đăng xuất (xem §6).
+- **Báo cáo**: xem ảnh, gỡ nội dung hoặc bỏ qua các báo cáo đang mở.
+- **Phiên gia sư**: 50 phiên gần nhất kèm trạng thái, token và chi phí.
+
+API phía sau là `/v1/admin/*` (JWT + `ADMIN_EMAILS`). Đăng nhập, đăng xuất Claude và xử lý báo
+cáo đều ghi `audit_logs`.
+
 ## 5. Client trỏ tới server nào
 
 - Build: `EXPO_PUBLIC_API_BASE_URL=https://<API_DOMAIN>/v1` (production) hoặc
@@ -99,14 +114,19 @@ claude.ai/hạn mức subscription cho người dùng của sản phẩm). Muố
 
 1. Bật: đặt `CLAUDE_AGENT_ENABLED=true` (tuỳ chọn `CLAUDE_CLI_MODEL=sonnet|opus|haiku`) rồi
    `docker compose --profile app up -d --build api`. Image cài sẵn Claude Code CLI 2.1.311.
-2. Đăng nhập, chọn một trong hai cách:
-   - `docker compose exec api claude` rồi làm theo hướng dẫn đăng nhập, thoát bằng `/exit`.
-     Thông tin đăng nhập nằm trong volume `claude_home` (`/home/node/.claude`), giữ qua các lần
-     build lại.
+2. Đăng nhập (khuyến nghị dùng trình duyệt): mở `/admin`, vào tab **Claude Agent**, bấm **Đăng nhập Claude**.
+   Server chạy `claude auth login` trong container và đưa ra link đăng nhập Claude. Mở link,
+   cho phép, sao chép mã mà trang Claude hiện ra, dán vào ô rồi bấm **Xác nhận mã**. Phiên đăng nhập
+   hết hạn sau 10 phút. Có thể đăng nhập trước khi bật `CLAUDE_AGENT_ENABLED`.
+   Thông tin đăng nhập (credentials và `.claude.json`) nằm trong volume `claude_home`
+   (`CLAUDE_CONFIG_DIR=/home/node/.claude`), giữ qua các lần build lại và restart.
+   Cách khác:
+   - `docker compose exec api claude auth login`.
    - Chạy `claude setup-token` trên máy cá nhân, đặt kết quả vào `CLAUDE_CODE_OAUTH_TOKEN` trong `.env`.
-3. Kiểm tra (token của tài khoản admin):
-   `curl -H "Authorization: Bearer $TOKEN" "http://<host>:3000/v1/ai/runtimes?refresh=1"`
-   phải trả `data.claudeAgent.status = "ready"`. Các trạng thái khác: `disabled`, `not-installed`,
+     Khi biến này (hoặc `ANTHROPIC_API_KEY`) có giá trị thì nó được ưu tiên hơn đăng nhập CLI; trang `/admin` sẽ cảnh báo.
+3. Kiểm tra: bấm **Kiểm tra lại** trong `/admin`, hoặc
+   `curl -H "Authorization: Bearer $TOKEN" "http://<host>:3000/v1/ai/runtimes?refresh=1"`.
+   Kết quả phải là `ready`. Các trạng thái khác: `disabled`, `not-installed`,
    `update-required` (dưới `CLAUDE_CLI_MIN_VERSION`), `not-authenticated`, `error` (kèm `message`).
 4. Trên app, admin chọn **Claude Agent (server)** trong AI provider; mục này chỉ hiện khi bước 3 ra
    `ready`. Việc sinh Card vẫn dùng provider hệ thống.
@@ -114,6 +134,6 @@ claude.ai/hạn mức subscription cho người dùng của sản phẩm). Muố
 Cách CLI được chạy: mỗi buổi học một tiến trình `claude -p` stream-json trong thư mục tạm trống,
 tắt mọi tool có sẵn, hook, slash command, CLAUDE.md và việc lưu session; Claude chỉ thấy các tool
 gia sư qua một MCP server ở `127.0.0.1` có bearer token riêng. Tiến trình con chỉ nhận `PATH`,
-`HOME`, `LANG`, proxy, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`; không nhận secret của
+`HOME`, `LANG`, `CLAUDE_CONFIG_DIR`, proxy, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`; không nhận secret của
 server. Tiến trình tự dừng sau `CLAUDE_IDLE_MS` (10 phút) không hoạt động; câu trả lời tiếp theo
 mở lại tiến trình và phát lại lịch sử từ database.

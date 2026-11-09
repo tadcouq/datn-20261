@@ -3,6 +3,7 @@ import { HttpStatus, RequestMethod, ValidationPipe, type ValidationError } from 
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import type { NextFunction, Request, Response } from 'express';
+import { ADMIN_WEB_PATHS } from './admin/web/admin-web.controller';
 import { AppModule } from './app.module';
 import { ApiExceptionFilter } from './common/http-exception.filter';
 import { DomainException } from './common/domain.exception';
@@ -43,7 +44,8 @@ async function bootstrap(): Promise<void> {
   app.setGlobalPrefix(config.get('API_PREFIX', { infer: true }), {
     exclude: [
       { path: 'status', method: RequestMethod.GET },
-      { path: 'status.json', method: RequestMethod.GET }
+      { path: 'status.json', method: RequestMethod.GET },
+      ...ADMIN_WEB_PATHS.map((path) => ({ path, method: RequestMethod.GET }))
     ]
   });
   app.useGlobalPipes(new ValidationPipe({

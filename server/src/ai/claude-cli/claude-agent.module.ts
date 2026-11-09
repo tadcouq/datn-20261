@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { isAdminEmail } from '../../admin/admin.guard';
 import type { Environment } from '../../config/env';
+import { ClaudeLoginService } from './login';
 import { ClaudeReadinessService, type Readiness } from './readiness.service';
 
 /** Admin check + readiness, the two conditions for using the Claude Agent runtime. */
@@ -27,6 +28,14 @@ export const CLAUDE_AGENT_GATE = Symbol('CLAUDE_AGENT_GATE');
       })
     },
     {
+      provide: ClaudeLoginService,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Environment, true>) => new ClaudeLoginService({
+        bin: config.get('CLAUDE_BIN', { infer: true }),
+        env: process.env
+      })
+    },
+    {
       provide: CLAUDE_AGENT_GATE,
       inject: [ConfigService, ClaudeReadinessService],
       useFactory: (config: ConfigService<Environment, true>, readiness: ClaudeReadinessService): ClaudeAgentGate => ({
@@ -35,6 +44,6 @@ export const CLAUDE_AGENT_GATE = Symbol('CLAUDE_AGENT_GATE');
       })
     }
   ],
-  exports: [ClaudeReadinessService, CLAUDE_AGENT_GATE]
+  exports: [ClaudeReadinessService, ClaudeLoginService, CLAUDE_AGENT_GATE]
 })
 export class ClaudeAgentModule {}

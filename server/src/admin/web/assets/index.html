@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="vi" data-api="{{API_BASE}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>StudySnap · Quản trị</title>
+  <link rel="stylesheet" href="/admin/app.css">
+  <script src="/admin/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <strong>StudySnap · Quản trị</strong>
+    <span id="who" class="muted"></span>
+    <button id="logout" class="ghost" hidden>Đăng xuất</button>
+  </header>
+
+  <main>
+    <section id="login-view" hidden>
+      <form id="login-form" class="card narrow">
+        <h1>Đăng nhập quản trị</h1>
+        <label>Email <input name="email" type="email" autocomplete="username" required></label>
+        <label>Mật khẩu <input name="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit">Đăng nhập</button>
+        <p id="login-error" class="error" hidden></p>
+      </form>
+    </section>
+
+    <section id="app-view" hidden>
+      <nav class="tabs">
+        <button data-tab="overview" class="active">Tổng quan</button>
+        <button data-tab="claude">Claude Agent</button>
+        <button data-tab="reports">Báo cáo</button>
+        <button data-tab="tutor">Phiên gia sư</button>
+      </nav>
+      <p id="flash" class="flash" hidden></p>
+      <div id="panel"></div>
+    </section>
+  </main>
+</body>
+</html>

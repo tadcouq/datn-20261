@@ -28,8 +28,10 @@ RUN for bin in soffice pdfinfo pdftoppm pdftotext; do \
     done \
     && soffice --version \
     && pdfinfo -v 2>&1 | head -n 1
-# Claude Agent (server, admin-only tutor): pinned Claude Code CLI. The login lives in the
-# claude-home volume mounted at /home/node/.claude; the runtime stays off unless CLAUDE_AGENT_ENABLED=true.
+# Claude Agent (server, admin-only tutor): pinned Claude Code CLI. The login (credentials and
+# .claude.json) lives in the claude-home volume at CLAUDE_CONFIG_DIR; sign in from /admin.
+# The runtime stays off unless CLAUDE_AGENT_ENABLED=true.
+ENV CLAUDE_CONFIG_DIR=/home/node/.claude
 RUN npm install -g @anthropic-ai/claude-code@2.1.311 \
     && claude --version \
     && mkdir -p /home/node/.claude \

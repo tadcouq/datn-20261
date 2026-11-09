@@ -1,0 +1,97 @@
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { authSourceOf } from '../ai/claude-cli/child-env';
+import { ClaudeLoginService } from '../ai/claude-cli/login';
+import { ClaudeReadinessService } from '../ai/claude-cli/readiness.service';
+import type { Environment } from '../config/env';
+import { PrismaService } from '../prisma/prisma.service';
+import { StatusService } from '../status/status.service';
+
+/** Backs the /admin web console: server overview, the Claude CLI login, tutor sessions. */
+@Injectable()
+export class AdminConsoleService {
+  constructor(
+    private readonly config: ConfigService<Environment, true>,
+    private readonly prisma: PrismaService,
+    private readonly status: StatusService,
+    private readonly readiness: ClaudeReadinessService,
+    private readonly login: ClaudeLoginService
+  ) {}
+
+  overview() {
+    return this.status.snapshot();
+  }
+
+  async claude(force = false) {
+    const [readiness, auth] = await Promise.all([this.readiness.get(force), this.login.authStatus()]);
+    return {
+      enabled: this.config.get('CLAUDE_AGENT_ENABLED', { infer: true }),
+      model: this.config.get('CLAUDE_CLI_MODEL', { infer: true }),
+      authSource: authSourceOf(process.env),
+      readiness,
+      auth,
+      login: this.login.current()
+    };
+  }
+
+  async startLogin(adminId: string) {
+    const ticket = await this.login.start();
+    await this.audit(adminId, 'CLAUDE_LOGIN_STARTED');
+    return ticket;
+  }
+
+  async submitLoginCode(adminId: string, loginId: string, code: string) {
+    try {
+      const auth = await this.login.submitCode(loginId, code);
+      await this.audit(adminId, 'CLAUDE_LOGIN_COMPLETED', { email: auth.email ?? null });
+      return { auth };
+    } catch (error) {
+      await this.audit(adminId, 'CLAUDE_LOGIN_FAILED');
+      throw error;
+    } finally {
+      this.readiness.invalidate();
+    }
+  }
+
+  cancelLogin(loginId: string) {
+    this.login.cancel(loginId);
+    return { cancelled: true };
+  }
+
+  async logout(adminId: string) {
+    try {
+      await this.login.logout();
+    } finally {
+      this.readiness.invalidate();
+    }
+    await this.audit(adminId, 'CLAUDE_LOGOUT');
+    return { loggedOut: true };
+  }
+
+  async tutorSessions() {
+    const rows = await this.prisma.tutorSession.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      include: { owner: { select: { email: true } }, week: { select: { title: true } } }
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      owner: row.owner.email,
+      week: row.week.title,
+      goal: row.goal,
+      phase: row.phase,
+      status: row.status,
+      model: row.model,
+      inputTokens: row.inputTokens,
+      outputTokens: row.outputTokens,
+      costUsd: row.costUsd === null ? null : Number(row.costUsd),
+      lastError: row.lastError,
+      createdAt: row.createdAt,
+      endedAt: row.endedAt
+    }));
+  }
+
+  private async audit(actorId: string, action: string, metadata?: Record<string, string | null>) {
+    await this.prisma.auditLog.create({ data: { actorId, action, resourceType: 'ClaudeAgent', ...(metadata ? { metadata } : {}) } });
+  }
+}

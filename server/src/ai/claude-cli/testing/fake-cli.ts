@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -20,4 +20,18 @@ export function fakeCli(steps: FakeStep[]): { bin: string; binArgs: string[]; st
   writeFileSync(script, JSON.stringify(steps));
   writeFileSync(stdinLog, '');
   return { bin: process.execPath, binArgs: [join(__dirname, 'fake-claude.mjs'), script, stdinLog], stdinLog };
+}
+
+export type FakeAuthState = { loggedIn: boolean; mode?: 'no-url' | 'reprompt'; sawToken?: boolean; browser?: string | null };
+
+/** `bin` + `binArgs` that run fake-claude-auth.mjs; `state()` reads back what the fake saw and stored. */
+export function fakeAuthCli(initial: FakeAuthState): { bin: string; binArgs: string[]; state: () => FakeAuthState } {
+  const dir = mkdtempSync(join(tmpdir(), 'ss-fake-claude-auth-'));
+  const statePath = join(dir, 'state.json');
+  writeFileSync(statePath, JSON.stringify(initial));
+  return {
+    bin: process.execPath,
+    binArgs: [join(__dirname, 'fake-claude-auth.mjs'), statePath],
+    state: () => JSON.parse(readFileSync(statePath, 'utf8')) as FakeAuthState
+  };
 }
