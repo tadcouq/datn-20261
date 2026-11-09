@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { CLAUDE_AGENT_GATE, type ClaudeAgentGate } from '../ai/claude-cli/claude-agent.module';
 import { AUTH_FAILURE_TEXT, type CliEvent } from '../ai/claude-cli/events';
 import type { BridgeTool } from '../ai/claude-cli/mcp-bridge';
+import { estimateCostUsd } from '../ai/claude-cli/pricing';
 import { ClaudeCliProcess, type ClaudeCliStartOptions, type ExitInfo } from '../ai/claude-cli/process';
 import { ClaudeReadinessService } from '../ai/claude-cli/readiness.service';
 import { DomainException } from '../common/domain.exception';
@@ -37,6 +38,10 @@ interface Live {
   toolErrors: number;
   nudges: number;
   pack: ContextPack | null;
+  /** Session cost before the current child: the CLI's total_cost_usd only covers its own process. */
+  costBase: number;
+  /** List-price estimate of usage the current child has not priced in a `result` yet. */
+  unbilledUsd: number;
 }
 
 const ACTIVE: TutorStatus[] = ['RUNNING', 'WAITING_LEARNER'];
@@ -125,6 +130,9 @@ export class TutorService implements OnModuleDestroy {
     const session = await this.owned(actor, sessionId);
     if (!CLOSED.includes(session.status)) {
       this.abortLive(sessionId);
+      // A lesson is usually one long turn, so ending it often leaves usage the CLI never priced.
+      const live = this.lives.get(sessionId);
+      if (live) await this.settleUnbilled(sessionId, live);
       await this.prisma.tutorSession.update({ where: { id: sessionId }, data: { status: 'ENDED', endedAt: new Date() } });
       await this.append(sessionId, 'ended', { by: 'learner' });
     }
@@ -244,6 +252,9 @@ export class TutorService implements OnModuleDestroy {
   private async spawn(session: TutorSession, opener: string): Promise<void> {
     const live = await this.ensureLive(session.id);
     const owner: { child: ClaudeCliProcess | null } = { child: null };
+    const stored = await this.prisma.tutorSession.findFirst({ where: { id: session.id } });
+    live.costBase = stored?.costUsd === null || stored?.costUsd === undefined ? 0 : Number(stored.costUsd);
+    live.unbilledUsd = 0;
     try {
       const child = await this.startProcessFn({
         model: session.model,
@@ -350,11 +361,25 @@ export class TutorService implements OnModuleDestroy {
       if (event.text.trim()) await this.append(sessionId, 'assistant_text', { text: event.text });
       return;
     }
+    if (event.kind === 'usage') {
+      // Counted per API call so a turn cut off before its `result` still shows what it used.
+      const session = await this.prisma.tutorSession.findFirst({ where: { id: sessionId } });
+      live.unbilledUsd += (session && estimateCostUsd(session.model, event)) ?? 0;
+      await this.prisma.tutorSession.update({
+        where: { id: sessionId },
+        data: {
+          inputTokens: { increment: event.inputTokens + event.cacheWrite5mTokens + event.cacheWrite1hTokens + event.cacheReadTokens },
+          outputTokens: { increment: event.outputTokens }
+        }
+      });
+      return;
+    }
     if (event.kind !== 'result') return;
-    await this.prisma.tutorSession.update({
-      where: { id: sessionId },
-      data: { inputTokens: { increment: event.inputTokens }, outputTokens: { increment: event.outputTokens }, ...(event.costUsd !== null ? { costUsd: event.costUsd } : {}) }
-    });
+    // total_cost_usd is cumulative for this process and already covers the estimated part.
+    if (event.costUsd !== null) {
+      live.unbilledUsd = 0;
+      await this.prisma.tutorSession.update({ where: { id: sessionId }, data: { costUsd: live.costBase + event.costUsd } });
+    }
     const session = await this.prisma.tutorSession.findFirst({ where: { id: sessionId } });
     if (!session || CLOSED.includes(session.status)) {
       live.process?.abort();
@@ -385,6 +410,7 @@ export class TutorService implements OnModuleDestroy {
     if (live.process && live.process !== child) return;
     live.process = null;
     live.pending.clear();
+    await this.settleUnbilled(sessionId, live);
     const session = await this.prisma.tutorSession.findFirst({ where: { id: sessionId } });
     if (!session || CLOSED.includes(session.status)) return;
     const stderr = (child?.stderrTail ?? '').trim();
@@ -398,6 +424,16 @@ export class TutorService implements OnModuleDestroy {
       await this.append(sessionId, 'error', { message: info.reason === 'turn-timeout' ? 'Claude quá thời gian trả lời.' : `Claude CLI dừng (mã ${info.code})${detail}` });
     }
     await this.prisma.tutorSession.update({ where: { id: sessionId }, data: { status: 'IDLE' } });
+  }
+
+  /** Books the estimate of usage no `result` priced, once: the child is gone or the session is ending. */
+  private async settleUnbilled(sessionId: string, live: Live): Promise<void> {
+    const amount = live.unbilledUsd;
+    if (amount <= 0) return;
+    live.unbilledUsd = 0;
+    const session = await this.prisma.tutorSession.findFirst({ where: { id: sessionId } });
+    const current = session?.costUsd === null || session?.costUsd === undefined ? 0 : Number(session.costUsd);
+    await this.prisma.tutorSession.update({ where: { id: sessionId }, data: { costUsd: current + amount } });
   }
 
   private async fail(sessionId: string, message: string): Promise<void> {
@@ -437,7 +473,7 @@ export class TutorService implements OnModuleDestroy {
       pending = this.prisma.tutorEvent.aggregate({ where: { sessionId }, _max: { seq: true } }).then((agg) => {
         const live: Live = {
           process: null, pending: new Map(), listeners: new Set(), appendChain: Promise.resolve(), cliChain: Promise.resolve(), toolChain: Promise.resolve(),
-          nextSeq: agg._max.seq ?? 0, toolErrors: 0, nudges: 0, pack: null
+          nextSeq: agg._max.seq ?? 0, toolErrors: 0, nudges: 0, pack: null, costBase: 0, unbilledUsd: 0
         };
         this.lives.set(sessionId, live);
         this.creating.delete(sessionId);

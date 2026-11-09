@@ -48,6 +48,27 @@ describe('stream-json event mapping', () => {
     assert.deepEqual(result, { kind: 'result', ok: true, text: 'Tốt lắm.', inputTokens: 120, outputTokens: 45, costUsd: 0.0123, authError: false });
   });
 
+  it('reports each API call’s final usage from message_start + message_delta, counting cached input', () => {
+    const map = createEventMapper();
+    const frame = (event: unknown, parent: string | null = null) => ({ type: 'stream_event', event, parent_tool_use_id: parent });
+    // Shapes copied from a real `claude -p --include-partial-messages` 2.1.311 run.
+    assert.deepEqual(map(frame({ type: 'message_start', message: { id: 'msg_1', usage: {
+      input_tokens: 2, cache_creation_input_tokens: 820, cache_read_input_tokens: 0,
+      cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 820 }, output_tokens: 2
+    } } })), []);
+    assert.deepEqual(map(frame({ type: 'message_delta', usage: { input_tokens: 2, cache_creation_input_tokens: 820, cache_read_input_tokens: 0, output_tokens: 3159 } })), [{
+      kind: 'usage', inputTokens: 2, cacheWrite5mTokens: 0, cacheWrite1hTokens: 820, cacheReadTokens: 0, outputTokens: 3159
+    }]);
+    // Subagent calls are not the tutor's own and are skipped.
+    assert.deepEqual(map(frame({ type: 'message_delta', usage: { input_tokens: 5, output_tokens: 5 } }, 'toolu_sub')), []);
+  });
+
+  it('treats cache writes without a TTL breakdown as 5-minute writes', () => {
+    const map = createEventMapper();
+    const events = map({ type: 'stream_event', event: { type: 'message_delta', usage: { input_tokens: 1, cache_creation_input_tokens: 100, cache_read_input_tokens: 50, output_tokens: 7 } }, parent_tool_use_id: null });
+    assert.deepEqual(events, [{ kind: 'usage', inputTokens: 1, cacheWrite5mTokens: 100, cacheWrite1hTokens: 0, cacheReadTokens: 50, outputTokens: 7 }]);
+  });
+
   it('flags an authentication failure', () => {
     const events = mapFixture('auth-error.ndjson');
     assert.ok(events.some((e) => e.kind === 'retry' && e.error === 'authentication_failed'));

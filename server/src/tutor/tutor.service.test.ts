@@ -143,6 +143,37 @@ describe('TutorService', () => {
     service.abortLive(session.id);
   });
 
+  it('keeps token usage and an estimated cost when the learner ends in the middle of a turn', async () => {
+    // A lesson is one long turn: the CLI only reports cost in `result`, which never comes if the learner leaves.
+    const script: FakeStep[] = [{ expectUser: true }, { usage: { input: 100, cacheWrite: 1000, output: 50 } }, { call: { name: 'probe', args: { question: 'Q?', format: 'free' } } }];
+    const { service, db } = harness([script]);
+    const session = await service.create(OWNER, { weekId: WEEK, goal: 'g' });
+    await until(() => db.sessions[0].status === 'WAITING_LEARNER');
+    const ended = await service.end(OWNER, session.id);
+    assert.equal(ended.inputTokens, 1100);
+    assert.equal(ended.outputTokens, 50);
+    // sonnet: 100 × $2/M + 1000 (1h write) × $4/M + 50 × $10/M
+    assert.ok(ended.costUsd !== null && Math.abs(ended.costUsd - 0.0047) < 1e-9, String(ended.costUsd));
+    await until(() => !service.isLive(session.id));
+    assert.equal(db.sessions[0].costUsd, ended.costUsd, 'the exit must not add the estimate a second time');
+  });
+
+  it('adds up the CLI’s per-process cost across respawned children', async () => {
+    const first: FakeStep[] = [{ expectUser: true }, { usage: { input: 10, output: 10 } }, { result: { costUsd: 0.002 } }, { expectUser: true }, { call: { name: 'probe', args: { question: 'Q?', format: 'free' } } }];
+    const second: FakeStep[] = [{ expectUser: true }, { usage: { input: 20, output: 20 } }, { result: { costUsd: 0.003 } }, { hang: true }];
+    const { service, db } = harness([first, second]);
+    const session = await service.create(OWNER, { weekId: WEEK, goal: 'g' });
+    await until(() => db.sessions[0].status === 'WAITING_LEARNER');
+    assert.equal(db.sessions[0].costUsd, 0.002);
+    service.abortLive(session.id);
+    await until(() => !service.isLive(session.id));
+    await service.answer(OWNER, session.id, { toolCallId: pendingCall(db).payload.toolCallId, answer: 'A' });
+    await until(() => Math.abs((db.sessions[0].costUsd ?? 0) - 0.005) < 1e-9);
+    assert.equal(db.sessions[0].inputTokens, 30);
+    assert.equal(db.sessions[0].outputTokens, 30);
+    service.abortLive(session.id);
+  });
+
   it('accepts a retried answer once and refuses a different second answer', async () => {
     const { service, db } = harness([[{ expectUser: true }, { call: { name: 'probe', args: { question: 'Q?', format: 'free' } } }, { hang: true }]]);
     const session = await service.create(OWNER, { weekId: WEEK, goal: 'g' });

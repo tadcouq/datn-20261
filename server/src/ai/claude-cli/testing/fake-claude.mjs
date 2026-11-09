@@ -46,8 +46,14 @@ for (const step of steps) {
     emit({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id, name, input: step.call.args }] }, parent_tool_use_id: null });
     const result = await (await mcp()).callTool({ name: step.call.name, arguments: step.call.args, _meta: { 'claudecode/toolUseId': id } }, undefined, { timeout: 600_000 });
     emit({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, is_error: result.isError === true, content: result.content }] }, parent_tool_use_id: null });
+  } else if (step.usage) {
+    // One API call's usage, as `--include-partial-messages` reports it: message_start, then the final message_delta.
+    const { input = 0, output = 0, cacheWrite = 0, cacheRead = 0 } = step.usage;
+    const start = { input_tokens: input, cache_creation_input_tokens: cacheWrite, cache_read_input_tokens: cacheRead, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: cacheWrite }, output_tokens: 1 };
+    emit({ type: 'stream_event', event: { type: 'message_start', message: { id: `msg_fake_${++callNo}`, usage: start } }, parent_tool_use_id: null });
+    emit({ type: 'stream_event', event: { type: 'message_delta', usage: { ...start, output_tokens: output } }, parent_tool_use_id: null });
   } else if (step.result) {
-    emit({ type: 'result', subtype: 'success', is_error: false, result: step.result.text ?? '', num_turns: 1, total_cost_usd: 0.001, usage: { input_tokens: 10, output_tokens: 5 }, permission_denials: [] });
+    emit({ type: 'result', subtype: 'success', is_error: false, result: step.result.text ?? '', num_turns: 1, total_cost_usd: step.result.costUsd ?? 0.001, usage: { input_tokens: 10, output_tokens: 5 }, permission_denials: [] });
   } else if (step.authFail) {
     emit({ type: 'system', subtype: 'api_retry', attempt: 1, max_retries: 1, retry_delay_ms: 1, error_status: 401, error: 'authentication_failed' });
     emit({ type: 'result', subtype: 'success', is_error: true, api_error_status: 401, result: 'Please run /login', num_turns: 0, total_cost_usd: 0, usage: { input_tokens: 0, output_tokens: 0 }, permission_denials: [] });

@@ -6,7 +6,8 @@ export type FakeStep =
   | { expectUser: true }
   | { say: string }
   | { call: { name: string; args: unknown } }
-  | { result: { text?: string } }
+  | { usage: { input?: number; output?: number; cacheWrite?: number; cacheRead?: number } }
+  | { result: { text?: string; costUsd?: number } }
   | { authFail: true }
   | { exit: number }
   | { stderr: string }
