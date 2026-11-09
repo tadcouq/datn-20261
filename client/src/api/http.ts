@@ -51,6 +51,14 @@ async function rotateSession(refreshToken: string): Promise<Session> {
   });
 }
 
+/** Rotates the stored session once, sharing an in-flight rotation; callers retry their own request. */
+export async function refreshAccessToken(refreshToken: string): Promise<Session> {
+  refreshPromise ??= rotateSession(refreshToken).finally(() => { refreshPromise = null; });
+  return refreshPromise;
+}
+
+export { parseError };
+
 export async function apiRequest<T>(
   path: string,
   init: RequestInit = {},
@@ -69,8 +77,7 @@ export async function apiRequest<T>(
 
     const error = await parseError(response);
     if (retry && session && error.status === 401 && error.code === 'AUTH_ACCESS_EXPIRED') {
-      refreshPromise ??= rotateSession(session.refreshToken).finally(() => { refreshPromise = null; });
-      await refreshPromise;
+      await refreshAccessToken(session.refreshToken);
       return apiRequest<T>(path, init, false);
     }
     throw error;

@@ -10,6 +10,7 @@ import { slidesOfDeck } from '@/domain/deck-slides';
 import { DataState } from '@/components/DataState';
 import { cacheCourseDetail, getCachedCourse, listCachedDecks, replaceDeckCache } from '@/db/course.repository';
 import { chooseWeekId } from '@/features/course-selection';
+import { TutorEntry } from '@/features/tutor/TutorEntry';
 import { t } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
 import { Alert } from '@/platform/alert';
@@ -205,6 +206,7 @@ export default function CourseDetailScreen() {
         <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/captures/new', params: { courseId, weekId: selectedWeek.id } })} style={styles.retryButton}>
           <Text style={styles.retryText}>{t('Chụp slide hoặc bảng trong tuần')}</Text>
         </Pressable>
+        <TutorEntry weekId={selectedWeek.id} />
       </> : null}
       {captures.length ? <Text style={styles.sectionTitle}>{t('Ảnh chụp trong tuần')}</Text> : null}
       {captures.map((capture) => <Pressable

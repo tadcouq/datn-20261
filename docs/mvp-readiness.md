@@ -13,7 +13,7 @@ Hai lớp hiện cùng tồn tại:
 1. **Baseline v1 photo-first:** camera, thư viện ảnh local, lịch ôn Photo, progress, reminder và Social/Group. Lớp này giữ nguyên, chạy song song.
 2. **Lát cắt v2 đang triển khai:** auth bắt buộc, Course/Week, Deck ingest server, Slide, text matcher, Capture + Vision OCR + xác nhận slide, Card AI nháp + BYOK.
 
-Course/Week/Deck/Slide và Capture/OCR/xác nhận slide (Đợt 2) đã có code và test tự động; các lỗi đã biết K1–K13 đã xử lý ở Đợt 0, còn chờ UAT thiết bị. Card AI nháp + BYOK (Đợt 3) đã có API, worker, màn Cài đặt AI provider và Draft inbox; còn chờ thử key thật và UAT. Ôn Card (Đợt 4) đã có `GET /cards/due`, `POST /reviews/sync`, cache + outbox SQLite v9 và màn ôn thẻ ở tab Ôn tập; còn chờ UAT offline. Apple Intelligence on-device (Đợt 5) đã có provider `APPLE_ON_DEVICE`, module Swift `apple-llm` và runner trên iPhone; còn chờ UAT trên iPhone hỗ trợ Apple Intelligence. Đợt 6 thêm `APPLE_PCC` (Apple Intelligence trên Private Cloud Compute, chờ Apple cấp entitlement) và `DEEPSEEK` (BYOK); app build bằng Xcode 27.2 và đã chuyển sang UIScene life cycle mà iOS 27 bắt buộc.
+Course/Week/Deck/Slide và Capture/OCR/xác nhận slide (Đợt 2) đã có code và test tự động; các lỗi đã biết K1–K13 đã xử lý ở Đợt 0, còn chờ UAT thiết bị. Card AI nháp + BYOK (Đợt 3) đã có API, worker, màn Cài đặt AI provider và Draft inbox; còn chờ thử key thật và UAT. Ôn Card (Đợt 4) đã có `GET /cards/due`, `POST /reviews/sync`, cache + outbox SQLite v9 và màn ôn thẻ ở tab Ôn tập; còn chờ UAT offline. Apple Intelligence on-device (Đợt 5) đã có provider `APPLE_ON_DEVICE`, module Swift `apple-llm` và runner trên iPhone; còn chờ UAT trên iPhone hỗ trợ Apple Intelligence. Đợt 6 thêm `APPLE_PCC` (Apple Intelligence trên Private Cloud Compute, chờ Apple cấp entitlement) và `DEEPSEEK` (BYOK); app build bằng Xcode 27.2 và đã chuyển sang UIScene life cycle mà iOS 27 bắt buộc. Đợt 7 thêm gia sư AI qua Claude Code CLI trên server (chỉ admin, self-host), trang quản trị web `/admin` có đăng nhập Claude trên trình duyệt, và màn gia sư trong app; đã smoke với Claude thật, còn chờ UAT trên thiết bị.
 
 ## Quyết định phạm vi (31/10/2026)
 
@@ -196,6 +196,32 @@ Kiểm chứng: client 95 test, server 143 test, typecheck sạch, redocly lint 
 
 Simulator (build Release bằng Xcode 27.2): trước khi chuyển sang UIScene, app crash ngay khi mở trên iOS 27.2 (`UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption`); sau khi thêm plugin, app mở tới màn đăng nhập trên iOS 27.2 và chạy bình thường trên iOS 18.6. Trên iOS 18.6, deep link `studysnap://ai-provider` mở đúng màn (qua scene delegate): có chip DeepSeek, hai chip Apple bị khoá với lý do “Cần iOS 26” và “Cần iOS 27”. Chưa kiểm được trạng thái chip trên iOS 27.2 vì Simulator chưa đăng nhập (không có công cụ chạm).
 
+**Đợt 7 — Gia sư AI qua Claude Agent và trang quản trị (08–09/11/2026).** Spec `docs/superpowers/specs/2026-11-08-claude-tutor-design.md`, plan `docs/superpowers/plans/2026-11-08-claude-tutor.md`; vận hành ở `docs/deployment.md` §4 (trang `/admin`) và §6 (Claude Agent).
+
+- Server chạy `claude -p` (stream-json, Claude Code CLI 2.1.311 cài trong image) cho mỗi buổi học. Tool của gia sư (`probe`, `probe_done`, `plan_init`, `explain`, `quiz`, `mark_node`, `finish`) đi qua một MCP server ở loopback. Pha PROBE → PLAN → TEACH → DONE; `probe`/`quiz` chờ người học trả lời ngay trong lượt của CLI. Lịch sử lưu ở `tutor_events`; tiến trình con chết thì câu trả lời kế tiếp mở lại tiến trình và phát lại lịch sử.
+- Chỉ admin (`ADMIN_EMAILS`), tắt mặc định (`CLAUDE_AGENT_ENABLED`). CLI dùng đăng nhập Claude của chính chủ server; không mở cho tài khoản khác nếu chưa chuyển sang `ANTHROPIC_API_KEY` (điều khoản của Anthropic).
+- Trang `/admin` (HTML/JS tĩnh, CSP chặt) gồm 4 tab: Tổng quan, Claude Agent, Báo cáo, Phiên gia sư. Đăng nhập Claude: server chạy `claude auth login` không TTY, đưa link OAuth lên trang, admin dán mã. Login lưu trong volume `claude_home` (`CLAUDE_CONFIG_DIR`), giữ được sau khi restart. Đăng nhập/đăng xuất ghi audit log.
+- Token và chi phí: tính theo từng lần gọi API (`message_delta`), chi phí lấy từ `total_cost_usd` của CLI cộng dồn qua các tiến trình con; phần bị cắt giữa lượt ước tính theo giá niêm yết (`pricing.ts`).
+- CORS: request cùng origin với server (trang `/admin`) luôn được chấp nhận; origin lạ không còn làm server trả 500.
+- App: thẻ **Gia sư AI** trên màn tuần học, chỉ hiện khi `/ai/runtimes` báo Claude Agent `ready` (tức chỉ admin). Màn `tutor/[sessionId]` đọc SSE bằng `expo/fetch`, tự nối lại kèm `Last-Event-ID`. Timeline gồm câu hỏi, câu trả lời, thẻ thăm dò, kế hoạch và bài giảng (markdown rút gọn, chip Slide/Ảnh mở slide được trích). Ô trả lời có lựa chọn hoặc ô tự gõ, mức tự tin 1–4 và phần suy nghĩ không bắt buộc; có nút Tiếp tục cho buổi tạm dừng và Kết thúc.
+
+Kiểm chứng: server 237 test, client 106 test, typecheck sạch, redocly lint hợp lệ (2 warning cũ). Docker local:
+- Đăng nhập Claude qua `/admin` (tài khoản pro): readiness `ready`; mã sai → CLI thoát mã 1 và báo lỗi rõ ràng; restart `api` vẫn `ready`; tài khoản thường → 403.
+- Smoke API với Claude thật (sonnet): đi đủ PROBE → PLAN → TEACH và mọi tool; giảng lại khi người học trả lời sai; ngắt SSE rồi nối lại không trùng event; kết thúc thì không còn tiến trình `claude`. Kết thúc giữa lượt vẫn ghi được 29 677 / 2 037 token và $0.0373.
+- Simulator iPhone 17 (iOS 27.2, build Release): thẻ Gia sư AI hiện cho admin. Màn gia sư (mở bằng deep link `studysnap://tutor/<id>`, trả lời qua API) nhận event trực tiếp qua SSE: câu thăm dò, lựa chọn, kế hoạch, bài giảng có chữ đậm/nghiêng/gạch đầu dòng và chip Slide 1, quiz kiểm tra, rồi thẻ "Bạn đã kết thúc buổi học"; buổi đó ghi 37 795 / 2 815 token, $0.051. Chưa chạm UI thật (không có công cụ chạm trên simulator).
+
+Còn hoãn (minor từ review, chưa thấy xảy ra khi smoke):
+- M1: `end()` lúc đang spawn có thể để tiến trình con sống tới hết thời gian chờ.
+- M2: bridge MCP rò rỉ nếu ghi file tạm hoặc spawn lỗi.
+- M3: map `lives`/`answerLocks` không dọn khi buổi học đã đóng.
+- M4: một slide quá dài làm dừng việc đóng gói ngữ cảnh.
+- M5: số `slide:N` có thể lệch sau respawn nếu deck thay đổi.
+- M7: chuyển sang `IDLE` không phát event SSE (app chỉ thấy khi tải lại).
+- M8: env của tiến trình con thiếu `TMPDIR`/`SSL_CERT_FILE`/`NODE_EXTRA_CA_CERTS`.
+- M10: throttle của `/ai/runtimes` chặn cả những lần đọc không refresh.
+- M11: câu trả lời đi vào kết nối MCP đã chết không có đường dự phòng.
+- M12: so sánh idempotency của câu trả lời dùng `JSON.stringify`.
+
 ## Gate tiếp theo
 
 - UAT các lỗi K2/K3/K4/K13 trên thiết bị.
@@ -204,6 +230,7 @@ Simulator (build Release bằng Xcode 27.2): trước khi chuyển sang UIScene,
 - Thử key thật cho 4 provider và UAT ôn Card offline → online trước khi dùng nhãn “MVP hoàn chỉnh”.
 - UAT Đợt 5 trên iPhone 15 Pro trở lên (iOS 26.1+): chọn Apple Intelligence, chụp → xác nhận → thẻ nháp; đo tỉ lệ Accept so với provider ngoài.
 - Đợt 6: xin entitlement PCC rồi UAT trên iPhone iOS 27; thử một key DeepSeek thật; UAT deep link và thông báo sau khi chuyển sang UIScene life cycle.
+- Đợt 7: UAT một buổi gia sư trọn vẹn trên app (tới `finish`), cả khi mất mạng giữa chừng và khi app vào nền; đo chất lượng giảng và trích dẫn slide; xử lý các lỗi nhỏ còn hoãn (mục Đợt 7 ở trên).
 - UAT ít nhất một iPhone cũ và một iPhone mới; kiểm tra dark mode, VoiceOver và màn hình nhỏ.
 - Đo ingest 30 trang, matching top-1/top-3 và chất lượng Card theo rubric trong `trace.md`.
 

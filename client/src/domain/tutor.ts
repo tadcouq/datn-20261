@@ -1,0 +1,189 @@
+// Pure tutor logic: server events → what the lesson screen shows. No React, no network.
+
+export type TutorStatus = 'RUNNING' | 'WAITING_LEARNER' | 'IDLE' | 'FAILED' | 'ENDED';
+export type TutorPhase = 'PROBE' | 'PLAN' | 'TEACH' | 'DONE';
+export type TutorNodeStatus = 'UNKNOWN' | 'SHAKY' | 'KNOWN' | 'TAUGHT' | 'CHECKED';
+
+export interface TutorEvent { seq: number; kind: string; payload: unknown; createdAt?: string }
+/** `slide:N` / `capture:N` → what the tutor cited; numbers follow the order the server packed the week. */
+export type TutorRefs = Record<string, { slideId?: string; deckId?: string; index?: number; captureId?: string }>;
+
+export type QuestionKind = 'probe' | 'predict' | 'check';
+export interface PendingQuestion { toolCallId: string; kind: QuestionKind; question: string; options: string[] | null; nodeTitle: string | null }
+export interface TutorNode { key: string; title: string; status: TutorNodeStatus; note: string | null }
+export interface TutorEnding { by: 'tutor' | 'learner'; recap: string | null; nextSteps: string[] }
+
+export type TimelineItem =
+  | { type: 'goal'; seq: number; goal: string }
+  | { type: 'tutor_text'; seq: number; text: string }
+  | { type: 'question'; seq: number; toolCallId: string; kind: QuestionKind; question: string; options: string[] | null; nodeTitle: string | null; answered: boolean }
+  | { type: 'answer'; seq: number; answer: string; confidence: number | null }
+  | { type: 'summary'; seq: number; summary: string; known: string[]; gaps: string[] }
+  | { type: 'plan'; seq: number; titles: string[] }
+  | { type: 'explain'; seq: number; nodeTitle: string | null; markdown: string; sources: string[] }
+  | { type: 'error'; seq: number; message: string };
+
+export interface TutorState {
+  goal: string | null;
+  refs: TutorRefs;
+  items: TimelineItem[];
+  nodes: TutorNode[];
+  pending: PendingQuestion | null;
+  ended: TutorEnding | null;
+}
+
+const ACTIVE: TutorStatus[] = ['RUNNING', 'WAITING_LEARNER', 'IDLE'];
+/** A session that can still continue: answering or resuming brings its CLI back. */
+export function isTutorActive(status: TutorStatus): boolean { return ACTIVE.includes(status); }
+
+const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
+
+export function mergeEvents(existing: TutorEvent[], incoming: TutorEvent[]): TutorEvent[] {
+  const bySeq = new Map(existing.map((event) => [event.seq, event]));
+  for (const event of incoming) bySeq.set(event.seq, event);
+  return [...bySeq.values()].sort((a, b) => a.seq - b.seq);
+}
+
+export function reduceTutor(events: TutorEvent[]): TutorState {
+  const state: TutorState = { goal: null, refs: {}, items: [], nodes: [], pending: null, ended: null };
+  const answered = new Set<string>();
+  const titleOf = (key: unknown) => state.nodes.find((node) => node.key === key)?.title ?? null;
+  for (const event of events) {
+    const p = (event.payload ?? {}) as Record<string, any>;
+    switch (event.kind) {
+      case 'goal':
+        state.goal = text(p.goal);
+        state.refs = (p.refs && typeof p.refs === 'object' ? p.refs : {}) as TutorRefs;
+        state.items.push({ type: 'goal', seq: event.seq, goal: state.goal });
+        break;
+      case 'assistant_text':
+        if (text(p.text).trim()) state.items.push({ type: 'tutor_text', seq: event.seq, text: text(p.text) });
+        break;
+      case 'learner_answer':
+        answered.add(text(p.toolCallId));
+        state.items.push({ type: 'answer', seq: event.seq, answer: text(p.answer), confidence: typeof p.confidence === 'number' ? p.confidence : null });
+        break;
+      case 'error':
+        state.items.push({ type: 'error', seq: event.seq, message: text(p.message) });
+        break;
+      case 'ended':
+        state.ended = { by: p.by === 'tutor' ? 'tutor' : 'learner', recap: text(p.recap) || null, nextSteps: strings(p.nextSteps) };
+        break;
+      case 'tool_call': {
+        const args = (p.args ?? {}) as Record<string, any>;
+        const toolCallId = text(p.toolCallId);
+        if (p.name === 'probe' || p.name === 'quiz') {
+          const kind: QuestionKind = p.name === 'probe' ? 'probe' : args.kind === 'predict' ? 'predict' : 'check';
+          const options = args.format === 'choice' ? strings(args.options) : null;
+          state.items.push({ type: 'question', seq: event.seq, toolCallId, kind, question: text(args.question), options, nodeTitle: titleOf(args.nodeKey), answered: false });
+        } else if (p.name === 'probe_done') {
+          state.items.push({ type: 'summary', seq: event.seq, summary: text(args.summary), known: strings(args.known), gaps: strings(args.gaps) });
+        } else if (p.name === 'plan_init') {
+          const nodes = Array.isArray(args.nodes) ? args.nodes : [];
+          state.nodes = nodes.map((node: any) => ({ key: text(node.key), title: text(node.title), status: 'UNKNOWN' as TutorNodeStatus, note: null }));
+          state.items.push({ type: 'plan', seq: event.seq, titles: state.nodes.map((node) => node.title) });
+        } else if (p.name === 'explain') {
+          state.items.push({ type: 'explain', seq: event.seq, nodeTitle: titleOf(args.nodeKey), markdown: text(args.markdown), sources: strings(args.sources) });
+        } else if (p.name === 'mark_node') {
+          const node = state.nodes.find((candidate) => candidate.key === args.nodeKey);
+          if (node) { node.status = args.status as TutorNodeStatus; node.note = text(args.note) || null; }
+        }
+        break;
+      }
+      default:
+        break; // tool_result, phase_change: bookkeeping the learner does not need to read
+    }
+  }
+  for (const item of state.items) if (item.type === 'question') item.answered = answered.has(item.toolCallId);
+  const open = [...state.items].reverse().find((item) => item.type === 'question' && !item.answered);
+  state.pending = !state.ended && open?.type === 'question'
+    ? { toolCallId: open.toolCallId, kind: open.kind, question: open.question, options: open.options, nodeTitle: open.nodeTitle }
+    : null;
+  return state;
+}
+
+export function sourceLabel(source: string, refs: TutorRefs): { kind: 'slide' | 'capture'; number: number } {
+  const [kind, raw] = source.split(':');
+  const n = Number(raw);
+  if (kind === 'capture') return { kind: 'capture', number: n };
+  return { kind: 'slide', number: refs[source]?.index ?? n };
+}
+
+// ---------- Server-sent events ----------
+export interface SseMessage { event: string; id: string | null; data: string }
+
+export function createSseParser(): { push(chunk: string): SseMessage[] } {
+  let buffer = '';
+  return {
+    push(chunk) {
+      buffer += chunk.replace(/\r\n/g, '\n');
+      const messages: SseMessage[] = [];
+      let index: number;
+      while ((index = buffer.indexOf('\n\n')) >= 0) {
+        const frame = buffer.slice(0, index);
+        buffer = buffer.slice(index + 2);
+        let event = 'message';
+        let id: string | null = null;
+        const data: string[] = [];
+        for (const line of frame.split('\n')) {
+          if (!line || line.startsWith(':')) continue;
+          const colon = line.indexOf(':');
+          const field = colon < 0 ? line : line.slice(0, colon);
+          const value = colon < 0 ? '' : line.slice(colon + 1).replace(/^ /, '');
+          if (field === 'event') event = value;
+          else if (field === 'id') id = value;
+          else if (field === 'data') data.push(value);
+        }
+        if (data.length) messages.push({ event, id, data: data.join('\n') });
+      }
+      return messages;
+    }
+  };
+}
+
+// ---------- Minimal markdown (what the tutor's explain tool writes) ----------
+export interface Span { text: string; bold?: true; italic?: true; code?: true }
+export type MarkdownBlock =
+  | { type: 'heading'; spans: Span[] }
+  | { type: 'paragraph'; spans: Span[] }
+  | { type: 'bullet'; marker: string; spans: Span[] };
+
+const INLINE = /(\*\*[^*\n]+\*\*|`[^`\n]+`|(?<![\w*])\*[^*\s][^*\n]*\*(?![\w*]))/g;
+
+export function parseInline(source: string): Span[] {
+  const spans: Span[] = [];
+  let last = 0;
+  for (const match of source.matchAll(INLINE)) {
+    const token = match[0];
+    if (match.index > last) spans.push({ text: source.slice(last, match.index) });
+    if (token.startsWith('**')) spans.push({ text: token.slice(2, -2), bold: true });
+    else if (token.startsWith('`')) spans.push({ text: token.slice(1, -1), code: true });
+    else spans.push({ text: token.slice(1, -1), italic: true });
+    last = match.index + token.length;
+  }
+  if (last < source.length) spans.push({ text: source.slice(last) });
+  return spans;
+}
+
+export function parseMarkdown(source: string): MarkdownBlock[] {
+  const blocks: MarkdownBlock[] = [];
+  let paragraph: string[] = [];
+  const flush = () => {
+    if (paragraph.length) blocks.push({ type: 'paragraph', spans: parseInline(paragraph.join(' ')) });
+    paragraph = [];
+  };
+  for (const raw of source.split('\n')) {
+    const line = raw.trim();
+    const heading = line.match(/^#{1,6}\s+(.*)$/);
+    const bullet = line.match(/^[-*•]\s+(.*)$/);
+    const numbered = line.match(/^(\d+[.)])\s+(.*)$/);
+    if (!line) flush();
+    else if (heading) { flush(); blocks.push({ type: 'heading', spans: parseInline(heading[1]!) }); }
+    else if (bullet) { flush(); blocks.push({ type: 'bullet', marker: '•', spans: parseInline(bullet[1]!) }); }
+    else if (numbered) { flush(); blocks.push({ type: 'bullet', marker: numbered[1]!.replace(')', '.'), spans: parseInline(numbered[2]!) }); }
+    else paragraph.push(line);
+  }
+  flush();
+  return blocks;
+}
