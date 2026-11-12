@@ -231,6 +231,7 @@ Còn hoãn (minor từ review, chưa thấy xảy ra khi smoke):
 - UAT Đợt 5 trên iPhone 15 Pro trở lên (iOS 26.1+): chọn Apple Intelligence, chụp → xác nhận → thẻ nháp; đo tỉ lệ Accept so với provider ngoài.
 - Đợt 6: xin entitlement PCC rồi UAT trên iPhone iOS 27; thử một key DeepSeek thật; UAT deep link và thông báo sau khi chuyển sang UIScene life cycle.
 - Đợt 7: UAT một buổi gia sư trọn vẹn trên app (tới `finish`), cả khi mất mạng giữa chừng và khi app vào nền; đo chất lượng giảng và trích dẫn slide; xử lý các lỗi nhỏ còn hoãn (mục Đợt 7 ở trên).
+- Đợt 8 (thiết kế 12/11/2026, `docs/superpowers/specs/2026-11-12-server-scoped-features-design.md`): gia sư do host mở và thành viên tự bật; loại môn học (gia sư tự do / ảnh chụp phụ trợ / đầy đủ); ảnh chụp luôn gắn với môn học; bỏ nhóm, thay bằng chia sẻ môn học với thành viên trong server.
 - UAT ít nhất một iPhone cũ và một iPhone mới; kiểm tra dark mode, VoiceOver và màn hình nhỏ.
 - Đo ingest 30 trang, matching top-1/top-3 và chất lượng Card theo rubric trong `trace.md`.
 
