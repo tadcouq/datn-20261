@@ -6,17 +6,17 @@ Tài liệu này đối chiếu [đặc tả v2](studysnap-v2-solution-spec.md) 
 
 | Khu vực | Hiện trạng |
 |---|---|
-| Client | Expo/React Native/Expo Router; SQLite và ảnh app-private; luồng photo-first; review, progress, notifications, Social và widget iOS |
-| Server | NestJS + Prisma/PostgreSQL; Auth, Group, Share, Report, Admin và Health |
-| Storage | MinIO cho ảnh chia sẻ và Deck/Slide; BullMQ deck-ingest worker đã chạy trên Redis |
+| Client | Expo/React Native/Expo Router; SQLite và ảnh app-private; luồng photo-first (chụp tự do đã bỏ ở Đợt 8.3); review, progress, notifications và widget iOS; Social đã gỡ ở Đợt 8.2 |
+| Server | NestJS + Prisma/PostgreSQL; Auth, Admin và Health; Group, Share và Report đã gỡ ở Đợt 8.2 |
+| Storage | MinIO cho Deck/Slide (object ảnh chia sẻ cũ dưới `groups/` dọn bằng script `cleanup:group-shares`, xem `docs/deployment.md`); BullMQ deck-ingest worker đã chạy trên Redis |
 | Deploy | Docker Compose production, Caddy HTTPS, backup/restore |
-| Contract | OpenAPI v0.2.0: auth/group/share v1, Course/Deck/Slide/Job (có code), Capture/Card/Review/AI provider (chưa có code) |
+| Contract | OpenAPI v0.3.0: Auth, Course/Deck/Slide/Job, Capture/Card/Review, AI provider, `/tutor/*`, `/shared/*` và `/admin/*`; Groups, Shares và admin reports đã gỡ ở Đợt 8.2 |
 
 V2 là target architecture. Không đổi tên vội các entity v1 rồi coi như hoàn tất: `Photo` khác `Capture/Card`, và `Share` khác snapshot `CoursePack`.
 
 ## 2. Những phần được tái sử dụng
 
-- Auth, refresh rotation, Group/Invite/RBAC, trace ID, response envelope, rate limit và Health.
+- Auth, refresh rotation, RBAC theo ownership, trace ID, response envelope, rate limit và Health (Group/Invite đã gỡ ở Đợt 8.2).
 - MinIO private object, signed URL và Caddy HTTPS.
 - SQLite migration framework, file ảnh app-private và durable queue pattern.
 - Review domain 1/3/7/14, confidence, tối thiểu 3 giây, local notifications và progress accessibility.
@@ -90,7 +90,7 @@ Thêm theo thứ tự phụ thuộc:
 
 Yêu cầu index tối thiểu: ownership, `updatedAt`, Week/Card state/due date, job status, provider priority, pack/group, unique device event/idempotency keys.
 
-Không bỏ `Share` ngay. Giữ compatibility trong migration window, chuyển Report sang target tổng quát hoặc thêm `coursePackId`, rồi mới deprecate photo-share API.
+Không bỏ `Share` ngay. Giữ compatibility trong migration window, chuyển Report sang target tổng quát hoặc thêm `coursePackId`, rồi mới deprecate photo-share API. (Đợt 8.2 đã bỏ hẳn Share và Report thay vì giữ compatibility.)
 
 ### 4.2 NestJS modules
 
@@ -188,7 +188,7 @@ Cần:
 - Nâng version và thêm schemas/endpoints v2 trước implementation mỗi phase.
 - Giữ envelope/trace ID/error code hiện có.
 - Định nghĩa upload multipart, job polling, pagination/cursor, idempotency header và error taxonomy.
-- Đánh dấu photo Share endpoints deprecated, không âm thầm đổi response shape.
+- Đánh dấu photo Share endpoints deprecated, không âm thầm đổi response shape. (Đợt 8.2 đã gỡ hẳn các endpoint photo Share.)
 - Sinh/kiểm tra client types từ contract nếu pipeline hiện tại cho phép.
 
 ## 7. Tài liệu cần duy trì
@@ -250,7 +250,7 @@ Cần:
 - [ ] Course Pack snapshot/version.
 - [ ] Publish/preview/import/fork.
 - [ ] Fingerprint mapping, report và remove.
-- [ ] Deprecate photo Share sau compatibility period.
+- [ ] Deprecate photo Share sau compatibility period. (Không còn cần: photo Share đã gỡ ở Đợt 8.2.)
 
 ### P6 — Pilot/operations
 

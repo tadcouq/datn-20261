@@ -33,11 +33,12 @@ docker compose ps
 Các chức năng dưới đây là baseline đã có code, không phải coverage của v2 (chi tiết tại
 [ghi chú baseline v1](docs/legacy-v1-notes.md) và [traceability v2](docs/trace.md)):
 
-- Expo mobile: camera, preview, lưu ảnh app-private, SQLite library.
+- Expo mobile: camera, preview, lưu ảnh app-private, SQLite library (từ Đợt 8.3, mọi ảnh mới
+  gắn một môn học đã tạo).
 - Phiên ôn local với confidence, thời gian nhớ lại tối thiểu 3 giây và lịch
   1/3/7/14 ngày.
-- Thư viện theo ngày/môn, tìm kiếm, xem chi tiết, sửa ghi chú và xóa ảnh cùng
-  lịch ôn liên quan.
+- Thư viện ảnh cũ (chỉ đọc, từ Photo v1): theo ngày/môn, tìm kiếm và xem chi tiết; ảnh cũ
+  vẫn nằm trong lịch ôn. Không còn sửa hay xóa từ thư viện này (Đợt 8.3).
 - Progress 8 tuần, số thẻ đến hạn, tỉ lệ nhớ, độ hiệu chỉnh và chuỗi ngày mềm.
 - Nhắc ôn cục bộ theo giờ chọn, xuất metadata JSON và xóa dữ liệu cá nhân trên
   thiết bị.
@@ -49,8 +50,10 @@ Các chức năng dưới đây là baseline đã có code, không phải covera
 - System Admin được allowlist qua `ADMIN_EMAILS`.
 - Trang quản trị web `/admin` (không cần build): tình trạng server, đăng nhập
   Claude Code cho container ngay trên trình duyệt, xem phiên gia sư.
-- Gia sư AI (chỉ admin, self-host): Claude Code CLI trong container hỏi thăm dò,
-  lập kế hoạch, giảng theo slide của tuần và kiểm tra lại; app mở từ màn tuần học.
+- Gia sư AI (self-host): Claude Code CLI trong container hỏi thăm dò, lập kế hoạch,
+  giảng theo tài liệu hoặc ảnh chụp của môn học và kiểm tra lại. Admin luôn dùng được;
+  thành viên dùng khi host bật công tắc trong `/admin` và tự bật trong Cài đặt. App mở từ
+  màn tuần học.
 - API có rate limit toàn cục cấu hình được và trả mã ổn định `RATE_LIMITED`.
 - Bộ deploy production gồm server image, PostgreSQL/Redis/MinIO, Caddy HTTPS và
   script backup/restore có bước xác nhận an toàn.

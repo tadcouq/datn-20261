@@ -16,7 +16,7 @@ StudySnap gồm hai tiến trình độc lập:
 | MinIO S3 API | Docker | `http://localhost:19000` |
 | MinIO Console | Docker | `http://localhost:19001` |
 
-Các màn hình Photo v1 vẫn có dữ liệu local, nhưng luồng học v2 bắt buộc đăng nhập và cần Server cho Course/Week, Deck, Capture matching và Card.
+Thư viện ảnh cũ (Photo v1) chỉ đọc dữ liệu local; luồng học v2 bắt buộc đăng nhập và cần Server cho Course/Week, Deck, Capture (luôn gắn môn học), matching và Card.
 
 ## 2. Yêu cầu chung và cài đặt lần đầu
 
