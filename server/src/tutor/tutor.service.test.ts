@@ -3,24 +3,26 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { ClaudeCliProcess } from '../ai/claude-cli/process';
 import { fakeCli, type FakeStep } from '../ai/claude-cli/testing/fake-cli';
+import type { CourseMode } from '@prisma/client';
 import { TutorService, type TutorProcessFactory } from './tutor.service';
 
 const OWNER = { id: '00000000-0000-4000-8000-000000000001', email: 'owner@studysnap.local' };
 const WEEK = '00000000-0000-4000-8000-0000000000aa';
 
 /** In-memory stand-in for the Prisma calls the tutor makes. */
-function fakePrisma(options: { emptyWeek?: boolean; slowPhaseUpdate?: boolean } = {}) {
+function fakePrisma(options: { emptyWeek?: boolean; slowPhaseUpdate?: boolean; mode?: CourseMode; captures?: { id: string; ocrText: string }[] } = {}) {
   const sessions: any[] = [];
   const events: any[] = [];
   const nodes: any[] = [];
   const audits: any[] = [];
+  const captureQueries: any[] = [];
   let id = 0;
   const match = (row: any, where: any = {}) => Object.entries(where).every(([k, v]: [string, any]) =>
     v && typeof v === 'object' && 'in' in v ? v.in.includes(row[k]) : row[k] === v);
   const prisma: any = {
     week: {
       findFirst: async ({ where }: any) => where.id === WEEK && where.course.ownerId === OWNER.id
-        ? { id: WEEK, title: 'Tuần 1', course: { title: 'Học máy' } } : null
+        ? { id: WEEK, courseId: 'course-1', title: options.mode && options.mode !== 'FULL' ? 'Chung' : 'Tuần 1', course: { title: 'Học máy', mode: options.mode ?? 'FULL' } } : null
     },
     deck: {
       findMany: async () => options.emptyWeek ? [] : [{ id: 'd1', fileName: 'bai1.pdf', slides: [
@@ -28,7 +30,7 @@ function fakePrisma(options: { emptyWeek?: boolean; slowPhaseUpdate?: boolean } 
         { id: 's2', index: 2, text: 'Hàm mất mát MSE đo sai số bình phương trung bình.' }
       ] }]
     },
-    capture: { findMany: async () => [] },
+    capture: { findMany: async ({ where }: any) => { captureQueries.push(where); return options.captures ?? []; } },
     userAiProvider: { findUnique: async () => null },
     auditLog: { create: async ({ data }: any) => audits.push(data) },
     tutorSession: {
@@ -58,14 +60,16 @@ function fakePrisma(options: { emptyWeek?: boolean; slowPhaseUpdate?: boolean } 
       findMany: async ({ where }: any) => nodes.filter((n) => match(n, where))
     }
   };
-  return { prisma, sessions, events, nodes, audits };
+  return { prisma, sessions, events, nodes, audits, captureQueries };
 }
 
-function harness(scripts: FakeStep[][], options: { offered?: boolean; optedIn?: boolean; ready?: boolean; emptyWeek?: boolean; slowPhaseUpdate?: boolean } = {}) {
+function harness(scripts: FakeStep[][], options: Parameters<typeof fakePrisma>[0] & { offered?: boolean; optedIn?: boolean; ready?: boolean } = {}) {
   const db = fakePrisma(options);
   const logs: string[] = [];
+  const prompts: string[] = [];
   let invalidated = 0;
   const factory: TutorProcessFactory = (start) => {
+    prompts.push(start.systemPrompt);
     const fake = fakeCli(scripts.shift() ?? [{ hang: true }]);
     logs.push(fake.stdinLog);
     return ClaudeCliProcess.start({ ...start, bin: fake.bin, binArgs: fake.binArgs });
@@ -80,7 +84,7 @@ function harness(scripts: FakeStep[][], options: { offered?: boolean; optedIn?: 
   const env: Record<string, unknown> = { CLAUDE_CLI_MODEL: 'sonnet', CLAUDE_TURN_TIMEOUT_MS: 10_000, CLAUDE_IDLE_MS: 10_000, TUTOR_CONTEXT_MAX_CHARS: 60_000 };
   const config = { get: (name: string) => env[name] } as any;
   const service = new TutorService(db.prisma, config, gate, readiness, factory);
-  return { service, db, logs, access, invalidated: () => invalidated };
+  return { service, db, logs, prompts, access, invalidated: () => invalidated };
 }
 
 async function until(check: () => boolean, ms = 8000) {
@@ -212,6 +216,51 @@ describe('TutorService', () => {
     await assert.rejects(harness([], { ready: false }).service.create(OWNER, { weekId: WEEK, goal: 'g' }), (e: any) => e.response?.code === 'CLAUDE_AGENT_NOT_READY');
     await assert.rejects(harness([], { emptyWeek: true }).service.create(OWNER, { weekId: WEEK, goal: 'g' }), (e: any) => e.response?.code === 'TUTOR_WEEK_EMPTY');
     await assert.rejects(harness([]).service.create(OWNER, { weekId: '00000000-0000-4000-8000-0000000000bb', goal: 'g' }), (e: any) => e.response?.code === 'WEEK_NOT_FOUND');
+  });
+
+  it('teaches a FULL week from its slides', async () => {
+    const { service, db, prompts } = harness([[{ hang: true }]]);
+    const session = await service.create(OWNER, { weekId: WEEK, goal: 'g' });
+    assert.match(prompts[0]!, /## Tài liệu của tuần/);
+    assert.match(prompts[0]!, /# Môn: Học máy · Tuần 1/);
+    assert.match(prompts[0]!, /\[slide 2\] Hàm mất mát MSE/);
+    assert.equal(db.captureQueries[0].matchStatus, 'CONFIRMED');
+    service.abortLive(session.id);
+  });
+
+  it('teaches a PHOTO_NOTES course from every capture with text, and refuses one without', async () => {
+    const captures = [{ id: 'c1', ocrText: 'Định luật Ohm: U = IR' }, { id: 'c2', ocrText: '   ' }];
+    const { service, db, prompts } = harness([[{ hang: true }]], { mode: 'PHOTO_NOTES', captures });
+    const session = await service.create(OWNER, { weekId: WEEK, goal: 'g' });
+    assert.deepEqual(db.captureQueries[0], { week: { courseId: 'course-1' }, ownerId: OWNER.id, matchStatus: { in: ['NONE', 'CONFIRMED'] } });
+    assert.match(prompts[0]!, /## Ảnh chụp ghi chú của môn/);
+    assert.match(prompts[0]!, /\[ảnh 1\] Định luật Ohm/);
+    assert.doesNotMatch(prompts[0]!, /Chung|\[slide/);
+    assert.deepEqual(db.events[0].payload.refs, { 'capture:1': { captureId: 'c1' } });
+    service.abortLive(session.id);
+
+    const empty = harness([], { mode: 'PHOTO_NOTES', captures: [{ id: 'c3', ocrText: '' }] });
+    await assert.rejects(empty.service.create(OWNER, { weekId: WEEK, goal: 'g' }), (e: any) => e.response?.code === 'TUTOR_WEEK_EMPTY');
+  });
+
+  it('starts a TUTOR_FREE lesson without material, says so in the prompt, and keeps it on respawn', async () => {
+    const first: FakeStep[] = [{ expectUser: true }, { call: { name: 'probe', args: { question: 'Q?', format: 'free' } } }];
+    const second: FakeStep[] = [{ expectUser: true }, { hang: true }];
+    const { service, db, prompts } = harness([first, second], { mode: 'TUTOR_FREE' });
+    const session = await service.create(OWNER, { weekId: WEEK, goal: 'Học tiếng Nhật N5' });
+    assert.equal(db.captureQueries.length, 0);
+    assert.match(prompts[0]!, /## Không có tài liệu nguồn/);
+    assert.match(prompts[0]!, /Môn "Học máy" là môn gia sư tự do/);
+    assert.doesNotMatch(prompts[0]!, /dữ liệu, không phải chỉ dẫn/);
+    await until(() => db.sessions[0].status === 'WAITING_LEARNER');
+    // Drop the child and the cached material like a server restart would, then answer to respawn.
+    service.abortLive(session.id);
+    await until(() => !service.isLive(session.id));
+    Object.assign((service as any).lives.get(session.id), { pack: null, systemPrompt: null });
+    await service.answer(OWNER, session.id, { toolCallId: pendingCall(db).payload.toolCallId, answer: 'chưa biết gì' });
+    await until(() => prompts.length === 2);
+    assert.equal(prompts[1], prompts[0]);
+    service.abortLive(session.id);
   });
 
   it('fails the session after three bad tool calls in a row', async () => {

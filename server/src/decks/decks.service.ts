@@ -5,6 +5,7 @@ import { Prisma } from '@prisma/client';
 import { isUUID } from 'class-validator';
 import { DomainException } from '../common/domain.exception';
 import type { Environment } from '../config/env';
+import { assertCourseMode } from '../courses/course-mode';
 import { CoursesService } from '../courses/courses.service';
 import { ProcessingQueueService } from '../jobs/processing-queue.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -27,7 +28,8 @@ export class DecksService {
     idempotencyKey: string;
     file?: Express.Multer.File;
   }) {
-    await this.courses.assertWeekOwner(input.ownerId, input.weekId);
+    const week = await this.courses.assertWeekOwner(input.ownerId, input.weekId);
+    assertCourseMode(week.course.mode, ['FULL'], 'Chỉ môn học loại Đầy đủ mới có tài liệu slide.');
     if (!isUUID(input.idempotencyKey)) {
       throw new DomainException(
         HttpStatus.UNPROCESSABLE_ENTITY,

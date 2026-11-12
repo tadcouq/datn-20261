@@ -35,6 +35,12 @@ describe('context pack', () => {
     const empty = buildContextPack({ ...input, slides: [], captures: [{ n: 1, ocrText: '   ' }] }, 1000);
     assert.equal(empty.text, '');
   });
+
+  it('covers the whole course when there is no visible week', () => {
+    const course = buildContextPack({ ...input, week: null, slides: [] }, 1000);
+    assert.ok(course.text.startsWith('# Môn: Học máy\n'));
+    assert.match(course.text, /## Ảnh chụp ghi chú\n\[ảnh 1\] Ghi chú A/);
+  });
 });
 
 describe('plan graph', () => {

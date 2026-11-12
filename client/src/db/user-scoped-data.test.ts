@@ -86,6 +86,7 @@ it('v10 drops the group share tables and keeps device photos, reviews and settin
     CREATE TABLE photos (id TEXT PRIMARY KEY);
     CREATE TABLE review_logs (id TEXT PRIMARY KEY, photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE);
     CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE course_cache (id TEXT PRIMARY KEY);
     CREATE TABLE upload_jobs (id TEXT PRIMARY KEY, photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE);
     CREATE INDEX upload_jobs_ready_idx ON upload_jobs(id);
     CREATE TABLE shared_copies (photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE, share_id TEXT NOT NULL UNIQUE);
@@ -102,10 +103,29 @@ it('v10 drops the group share tables and keeps device photos, reviews and settin
 
   const objects = (sql.prepare("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all() as { name: string }[])
     .map((row) => row.name);
-  assert.deepEqual(objects, ['app_settings', 'photos', 'review_logs']);
+  assert.deepEqual(objects, ['app_settings', 'course_cache', 'photos', 'review_logs']);
   for (const table of ['photos', 'review_logs', 'app_settings']) {
     assert.equal((sql.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n, 1, table);
   }
+});
+
+it('v10 gives cached courses a mode, FULL for rows cached before, and rejects unknown modes', () => {
+  const sql = new DatabaseSync(':memory:');
+  // The v5 course_cache shape.
+  sql.exec(`
+    CREATE TABLE course_cache (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, code TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, cached_at TEXT NOT NULL);
+    INSERT INTO course_cache VALUES ('old', 'Học máy', NULL, 'now', 'now', 'now');
+  `);
+
+  for (const statement of SERVER_SCOPED_V10_SQL) sql.exec(statement);
+
+  assert.deepEqual({ ...(sql.prepare("SELECT mode FROM course_cache WHERE id = 'old'").get() as object) }, { mode: 'FULL' });
+  const insert = (id: string, mode: string) => sql.prepare(
+    "INSERT INTO course_cache (id, name, created_at, updated_at, cached_at, mode) VALUES (?, 'x', 'now', 'now', 'now', ?)"
+  ).run(id, mode);
+  insert('notes', 'PHOTO_NOTES');
+  insert('free', 'TUTOR_FREE');
+  assert.throws(() => insert('bad', 'GROUP'), /CHECK constraint failed/);
 });
 
 it('clears local account data whenever the signed-in user changes', () => {

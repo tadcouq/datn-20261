@@ -21,6 +21,8 @@ function harness(options: {
   existing?: ReturnType<typeof capture> | null;
   slide?: { id: string } | null;
   acceptedCards?: number;
+  mode?: 'FULL' | 'PHOTO_NOTES' | 'TUTOR_FREE';
+  failGeneration?: boolean;
 } = {}) {
   const created: any[] = [];
   const records: any[] = [];
@@ -42,17 +44,22 @@ function harness(options: {
     $transaction: async (action: any) => action(prisma)
   };
   const candidates = options.candidates ?? [];
+  let matched = 0;
   const slides = {
-    matchInWeek: async () => ({ confidence: candidates.length ? 'HIGH' : 'LOW', bestScore: candidates[0]?.score ?? null, candidates })
+    matchInWeek: async () => (matched++, { confidence: candidates.length ? 'HIGH' : 'LOW', bestScore: candidates[0]?.score ?? null, candidates })
   };
-  const cardGeneration = { regenerate: async (target: any) => { regenerated.push(target); return null; } };
+  const cardGeneration = { regenerate: async (target: any) => {
+    regenerated.push(target);
+    if (options.failGeneration) throw new Error('database down');
+    return null;
+  } };
   const service = new CapturesService(
     prisma,
-    { assertWeekOwner: async () => undefined } as any,
+    { assertWeekOwner: async () => ({ course: { mode: options.mode ?? 'FULL' } }) } as any,
     slides as any,
     cardGeneration as any
   );
-  return { service, created, records, updates, regenerated };
+  return { service, created, records, updates, regenerated, matched: () => matched };
 }
 
 describe('CapturesService.create', () => {
@@ -89,6 +96,45 @@ describe('CapturesService.create', () => {
       replay.service.create('owner', 'week', key, { ...input, ocrText: 'khác' }),
       (error: any) => error.getResponse().code === 'IDEMPOTENCY_KEY_REUSED'
     );
+  });
+});
+
+describe('CapturesService.create by course mode', () => {
+  it('stores a PHOTO_NOTES capture as NONE without matching and starts card generation', async () => {
+    const { service, created, regenerated, matched } = harness({ mode: 'PHOTO_NOTES', candidates: [candidate] });
+    const result = await service.create('owner', 'week', key, input);
+    assert.equal(created[0].matchStatus, 'NONE');
+    assert.equal(result.matchStatus, 'NONE');
+    assert.deepEqual(result.match.candidates, []);
+    assert.equal(matched(), 0);
+    assert.equal(regenerated.length, 1);
+    assert.equal(regenerated[0].id, 'capture-1');
+  });
+
+  it('keeps a PHOTO_NOTES capture without text, and one whose generation could not start', async () => {
+    const empty = harness({ mode: 'PHOTO_NOTES' });
+    const result = await empty.service.create('owner', 'week', key, { ...input, ocrText: '', ocrSource: 'NONE' });
+    assert.equal(result.matchStatus, 'NONE');
+    // regenerate() itself skips the job when there is no source text.
+    assert.equal(empty.regenerated[0].ocrText, '');
+
+    const failing = harness({ mode: 'PHOTO_NOTES', failGeneration: true });
+    assert.equal((await failing.service.create('owner', 'week', key, input)).id, 'capture-1');
+  });
+
+  it('refuses a capture in a TUTOR_FREE course', async () => {
+    const { service, created } = harness({ mode: 'TUTOR_FREE' });
+    await assert.rejects(
+      service.create('owner', 'week', key, input),
+      (error: any) => error.getStatus() === 409 && error.getResponse().code === 'COURSE_MODE_UNSUPPORTED'
+    );
+    assert.equal(created.length, 0);
+  });
+
+  it('leaves FULL captures to the slide confirmation step', async () => {
+    const { service, regenerated } = harness({ mode: 'FULL', candidates: [candidate] });
+    await service.create('owner', 'week', key, input);
+    assert.equal(regenerated.length, 0);
   });
 });
 

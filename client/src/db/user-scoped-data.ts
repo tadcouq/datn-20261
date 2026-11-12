@@ -115,12 +115,17 @@ export const CARD_REVIEW_V9_SQL = `
  * changes of the same release append an entry here.
  * - Invite groups and photo shares were removed: drop their upload/delete queues
  *   and the local share links created in v1.
+ * - Courses have a mode chosen at creation; cached rows from before are FULL.
  */
 export const SERVER_SCOPED_V10_SQL: readonly string[] = [
   `
   DROP TABLE IF EXISTS upload_jobs;
   DROP TABLE IF EXISTS shared_copies;
   DROP TABLE IF EXISTS remote_delete_jobs;
+  `,
+  `
+  ALTER TABLE course_cache ADD COLUMN mode TEXT NOT NULL DEFAULT 'FULL'
+    CHECK(mode IN ('TUTOR_FREE', 'PHOTO_NOTES', 'FULL'));
   `
 ];
 

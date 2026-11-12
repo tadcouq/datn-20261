@@ -141,7 +141,7 @@ export default function LibraryScreen() {
         ListEmptyComponent={
           <View style={styles.empty}>
             <Text style={styles.emptyTitle}>{photos.length ? t("Không tìm thấy ảnh") : t("Chưa có ảnh bài giảng")}</Text>
-            <Text style={styles.emptyBody}>{photos.length ? t("Thử từ khóa hoặc bộ lọc môn học khác.") : t("Mở tab Chụp để lưu nội dung đầu tiên. Ảnh gốc chỉ nằm trên thiết bị này.")}</Text>
+            <Text style={styles.emptyBody}>{photos.length ? t("Thử từ khóa hoặc bộ lọc môn học khác.") : t("Ảnh mới được lưu trong môn học. Thư viện này chỉ giữ ảnh chụp tự do từ trước.")}</Text>
           </View>
         }
         renderSectionHeader={({ section }) => <Text style={styles.sectionTitle}>{formatLocalDate(section.date)}</Text>}

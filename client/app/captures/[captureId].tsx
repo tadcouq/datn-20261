@@ -6,6 +6,7 @@ import { ApiError } from '@/api/http';
 import { DataState } from '@/components/DataState';
 import { PhotoFormLayout } from '@/components/PhotoFormLayout';
 import { useLocalResource } from '@/components/useLocalResource';
+import { getCachedCourse } from '@/db/course.repository';
 import { splitCaptureChoices, type MatchCandidate } from '@/domain/capture-match';
 import { t } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
@@ -26,6 +27,8 @@ interface ScreenData {
   capture: LocalCapture | null;
   detail: CaptureDetail | null;
   offline: boolean;
+  /** PHOTO_NOTES captures have no slide to pick: the screen only shows the photo, its text and sync state. */
+  notesOnly: boolean;
 }
 
 export default function ConfirmCaptureScreen() {
@@ -40,16 +43,18 @@ export default function ConfirmCaptureScreen() {
 
   const read = useCallback(async (): Promise<ScreenData> => {
     const capture = captureId ? await getLocalCapture(captureId) : null;
-    if (!capture?.serverCaptureId) return { capture, detail: null, offline: false };
+    const course = capture ? await getCachedCourse(capture.courseId).catch(() => null) : null;
+    const notesOnly = course?.mode === 'PHOTO_NOTES';
+    if (!capture?.serverCaptureId) return { capture, detail: null, offline: false, notesOnly };
     try {
       const detail = await getCapture(capture.serverCaptureId);
       await recordServerCapture(capture.id, detail);
-      return { capture: await getLocalCapture(capture.id), detail, offline: false };
+      return { capture: await getLocalCapture(capture.id), detail, offline: false, notesOnly };
     } catch {
-      return { capture, detail: null, offline: true };
+      return { capture, detail: null, offline: true, notesOnly };
     }
   }, [captureId]);
-  const { data, loading, error, reload } = useLocalResource<ScreenData>(read, { capture: null, detail: null, offline: false });
+  const { data, loading, error, reload } = useLocalResource<ScreenData>(read, { capture: null, detail: null, offline: false, notesOnly: false });
 
   if (loading && !data.capture) return <DataState loading message="" onRetry={() => void reload()} />;
   if (error || !data.capture) return <DataState loading={false} message={t('Không tìm thấy ảnh chụp.')} onRetry={() => void reload()} />;
@@ -101,11 +106,11 @@ export default function ConfirmCaptureScreen() {
   </Pressable>;
 
   return <>
-    <Stack.Screen options={{ headerShown: true, title: t('Xác nhận slide') }} />
+    <Stack.Screen options={{ headerShown: true, title: data.notesOnly ? t('Ảnh chụp ghi chú') : t('Xác nhận slide') }} />
     <PhotoFormLayout uri={capture.uri}>
       <View style={styles.container}>
         {capture.ocrText
-          ? <Text numberOfLines={4} style={styles.ocr}>{capture.ocrText}</Text>
+          ? <Text numberOfLines={data.notesOnly ? undefined : 4} style={styles.ocr}>{capture.ocrText}</Text>
           : <Text style={styles.hint}>{t('Không nhận dạng được chữ trong ảnh.')}</Text>}
 
         {!capture.serverCaptureId ? <View style={styles.notice}>
@@ -115,7 +120,7 @@ export default function ConfirmCaptureScreen() {
           </Pressable>
         </View> : null}
 
-        {data.offline ? <View style={styles.notice}>
+        {data.offline && !data.notesOnly ? <View style={styles.notice}>
           <Text style={styles.noticeText}>{t('Không tải được gợi ý slide. Kiểm tra kết nối và thử lại.')}</Text>
           <Pressable accessibilityRole="button" style={styles.outlineButton} onPress={() => void reload()}>
             <Text style={styles.outlineText}>{t('Thử lại')}</Text>
@@ -124,7 +129,16 @@ export default function ConfirmCaptureScreen() {
 
         {capture.confirmPending ? <Text style={styles.hint}>{t('Lựa chọn đang chờ đồng bộ lên máy chủ.')}</Text> : null}
 
-        {!loading ? <>
+        {data.notesOnly ? <>
+          <Text style={styles.hint}>{capture.ocrText
+            ? t('Thẻ AI được tạo từ chữ trong ảnh sau khi ảnh được đồng bộ. Duyệt thẻ ở tab Card.')
+            : t('Ảnh không có chữ nên không tạo được thẻ. Ảnh vẫn được lưu trong môn học.')}</Text>
+          {capture.ocrText && capture.serverCaptureId ? <Pressable accessibilityRole="button" style={styles.outlineButton} onPress={() => router.push('/(tabs)/cards')}>
+            <Text style={styles.outlineText}>{t('Mở tab Card')}</Text>
+          </Pressable> : null}
+        </> : null}
+
+        {!loading && !data.notesOnly ? <>
           {capture.matchStatus === 'CONFIRMED' || capture.matchStatus === 'NONE'
             ? <Text style={styles.hint}>{capture.matchStatus === 'NONE' ? t('Đã đánh dấu: không thuộc slide nào.') : t('Đã xác nhận slide. Bạn vẫn có thể đổi lựa chọn.')}</Text>
             : null}

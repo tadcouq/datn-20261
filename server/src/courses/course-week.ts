@@ -40,6 +40,11 @@ function calendarDateUtc(now: Date, timeZone: string): number {
   return Date.UTC(part('year'), part('month') - 1, part('day'));
 }
 
+/** Today's calendar date in `timeZone`, as the date-only value `parseDateOnly` returns. */
+export function todayDateOnly(now = new Date(), timeZone = DEFAULT_COURSE_TIME_ZONE): Date {
+  return new Date(calendarDateUtc(now, timeZone));
+}
+
 export function resolveCurrentWeekIndex(
   startDate: Date,
   totalWeeks: number,

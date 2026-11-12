@@ -1,5 +1,8 @@
 import { apiRequest } from './http';
 
+/** Chosen when the course is created and never changed. TUTOR_FREE and PHOTO_NOTES have one hidden week. */
+export type CourseMode = 'TUTOR_FREE' | 'PHOTO_NOTES' | 'FULL';
+
 export interface CourseWeek {
   id: string;
   index: number;
@@ -14,6 +17,7 @@ export interface CourseSummary {
   code: string | null;
   startDate: string;
   totalWeeks: number;
+  mode: CourseMode;
   currentWeekId: string | null;
   currentWeekIndex: number;
   weeks: CourseWeek[];
@@ -27,14 +31,17 @@ export function listCourses(): Promise<CourseSummary[]> {
   return apiRequest('/courses');
 }
 
-export function createCourse(input: { title: string; code?: string; startDate: string; totalWeeks: number }): Promise<CourseDetail> {
+export function createCourse(input: { title: string; code?: string; mode: CourseMode; startDate: string; totalWeeks: number }): Promise<CourseDetail> {
+  const full = input.mode === 'FULL';
   return apiRequest('/courses', {
     method: 'POST',
     body: JSON.stringify({
       title: input.title.trim(),
       code: input.code?.trim() || undefined,
-      startDate: input.startDate,
-      totalWeeks: input.totalWeeks
+      mode: input.mode,
+      // The server picks today and a single hidden week for the other modes.
+      startDate: full ? input.startDate : undefined,
+      totalWeeks: full ? input.totalWeeks : undefined
     })
   });
 }

@@ -1,6 +1,6 @@
 import { HttpStatus, Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { TutorPhase, TutorSession, TutorStatus } from '@prisma/client';
+import type { Course, TutorPhase, TutorSession, TutorStatus, Week } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { CLAUDE_AGENT_GATE, type ClaudeAgentGate } from '../ai/claude-cli/claude-agent.module';
 import { AUTH_FAILURE_TEXT, type CliEvent } from '../ai/claude-cli/events';
@@ -38,6 +38,8 @@ interface Live {
   toolErrors: number;
   nudges: number;
   pack: ContextPack | null;
+  /** Built with `pack` from the course mode, so a respawned child gets the same instructions. */
+  systemPrompt: string | null;
   /** Session cost before the current child: the CLI's total_cost_usd only covers its own process. */
   costBase: number;
   /** List-price estimate of usage the current child has not priced in a `result` yet. */
@@ -85,8 +87,13 @@ export class TutorService implements OnModuleDestroy {
     }
     const week = await this.prisma.week.findFirst({ where: { id: input.weekId, course: { ownerId: actor.id } }, include: { course: true } });
     if (!week) throw new DomainException(HttpStatus.NOT_FOUND, 'WEEK_NOT_FOUND', 'Không tìm thấy tuần học.');
-    const { pack, refs } = await this.buildPack(actor.id, week.id, week.course.title, week.title);
-    if (!pack.text) throw new DomainException(HttpStatus.UNPROCESSABLE_ENTITY, 'TUTOR_WEEK_EMPTY', 'Tuần này chưa có slide hay ảnh chụp đã xác nhận.');
+    const { pack, refs, systemPrompt } = await this.buildPack(actor.id, week);
+    // TUTOR_FREE teaches from the goal alone; the other modes need material to cite.
+    if (!pack.text && week.course.mode !== 'TUTOR_FREE') {
+      throw new DomainException(HttpStatus.UNPROCESSABLE_ENTITY, 'TUTOR_WEEK_EMPTY', week.course.mode === 'PHOTO_NOTES'
+        ? 'Môn này chưa có ảnh chụp nào có chữ.'
+        : 'Tuần này chưa có slide hay ảnh chụp đã xác nhận.');
+    }
 
     const stored = await this.prisma.userAiProvider.findUnique({ where: { ownerId: actor.id } });
     const model = stored?.provider === 'CLAUDE_AGENT' ? stored.model : this.config.get('CLAUDE_CLI_MODEL', { infer: true });
@@ -95,6 +102,7 @@ export class TutorService implements OnModuleDestroy {
 
     const live = await this.ensureLive(session.id);
     live.pack = pack;
+    live.systemPrompt = systemPrompt;
     await this.append(session.id, 'goal', { goal: session.goal, refs, truncated: pack.truncated });
     await this.spawn(session, `Mục tiêu của người học: ${session.goal}`);
     return this.sessionView(session);
@@ -219,10 +227,13 @@ export class TutorService implements OnModuleDestroy {
   /** A fresh child after the previous one exited: the whole event log is replayed as labelled text. */
   private async respawn(session: TutorSession): Promise<void> {
     const live = await this.ensureLive(session.id);
-    if (!live.pack) {
+    if (!live.pack || live.systemPrompt === null) {
       const week = await this.prisma.week.findFirst({ where: { id: session.weekId, course: { ownerId: session.ownerId } }, include: { course: true } });
       if (!week) return this.fail(session.id, 'Tuần học không còn tồn tại.');
-      live.pack = (await this.buildPack(session.ownerId, week.id, week.course.title, week.title)).pack;
+      // Same material and prompt as create(); an empty pack is not re-checked so a started lesson can go on.
+      const { pack, systemPrompt } = await this.buildPack(session.ownerId, week);
+      live.pack = pack;
+      live.systemPrompt = systemPrompt;
     }
     const events = await this.prisma.tutorEvent.findMany({ where: { sessionId: session.id }, orderBy: { seq: 'asc' } });
     const current = await this.prisma.tutorSession.findFirst({ where: { id: session.id } });
@@ -257,7 +268,7 @@ export class TutorService implements OnModuleDestroy {
     try {
       const child = await this.startProcessFn({
         model: session.model,
-        systemPrompt: loadSystemPrompt(live.pack?.text ?? ''),
+        systemPrompt: live.systemPrompt ?? loadSystemPrompt(live.pack?.text ?? ''),
         tools: this.bridgeTools(session.id),
         env: process.env,
         turnTimeoutMs: this.config.get('CLAUDE_TURN_TIMEOUT_MS', { infer: true }),
@@ -472,7 +483,7 @@ export class TutorService implements OnModuleDestroy {
       pending = this.prisma.tutorEvent.aggregate({ where: { sessionId }, _max: { seq: true } }).then((agg) => {
         const live: Live = {
           process: null, pending: new Map(), listeners: new Set(), appendChain: Promise.resolve(), cliChain: Promise.resolve(), toolChain: Promise.resolve(),
-          nextSeq: agg._max.seq ?? 0, toolErrors: 0, nudges: 0, pack: null, costBase: 0, unbilledUsd: 0
+          nextSeq: agg._max.seq ?? 0, toolErrors: 0, nudges: 0, pack: null, systemPrompt: null, costBase: 0, unbilledUsd: 0
         };
         this.lives.set(sessionId, live);
         this.creating.delete(sessionId);
@@ -483,10 +494,22 @@ export class TutorService implements OnModuleDestroy {
     return pending;
   }
 
-  private async buildPack(ownerId: string, weekId: string, course: string, week: string) {
-    const [decks, captures] = await Promise.all([
-      this.prisma.deck.findMany({ where: { weekId, status: 'READY' }, orderBy: { createdAt: 'asc' }, include: { slides: { orderBy: { index: 'asc' } } } }),
-      this.prisma.capture.findMany({ where: { weekId, ownerId, matchStatus: 'CONFIRMED' }, orderBy: { takenAt: 'asc' } })
+  /**
+   * Material by course mode: FULL uses the week's READY slides and confirmed captures; PHOTO_NOTES
+   * every capture of the course with OCR text (NONE or CONFIRMED); TUTOR_FREE has none.
+   */
+  private async buildPack(ownerId: string, week: Week & { course: Course }) {
+    const { mode } = week.course;
+    const [decks, captures] = mode === 'TUTOR_FREE' ? [[], []] : await Promise.all([
+      mode === 'FULL'
+        ? this.prisma.deck.findMany({ where: { weekId: week.id, status: 'READY' }, orderBy: { createdAt: 'asc' }, include: { slides: { orderBy: { index: 'asc' } } } })
+        : [],
+      this.prisma.capture.findMany({
+        where: mode === 'FULL'
+          ? { weekId: week.id, ownerId, matchStatus: 'CONFIRMED' }
+          : { week: { courseId: week.courseId }, ownerId, matchStatus: { in: ['NONE', 'CONFIRMED'] } },
+        orderBy: { takenAt: 'asc' }
+      })
     ]);
     const slides = decks.flatMap((deck) => deck.slides.filter((s) => s.text.trim()).map((s) => ({ deck, slide: s })));
     const shots = captures.filter((c) => c.ocrText.trim());
@@ -494,12 +517,12 @@ export class TutorService implements OnModuleDestroy {
     slides.forEach(({ deck, slide }, i) => { refs[`slide:${i + 1}`] = { slideId: slide.id, deckId: deck.id, index: slide.index }; });
     shots.forEach((capture, i) => { refs[`capture:${i + 1}`] = { captureId: capture.id }; });
     const pack = buildContextPack({
-      course,
-      week,
+      course: week.course.title,
+      week: mode === 'FULL' ? week.title : null,
       slides: slides.map(({ deck, slide }) => ({ deckTitle: deck.fileName, index: slide.index, text: slide.text })),
       captures: shots.map((capture, i) => ({ n: i + 1, ocrText: capture.ocrText }))
     }, this.config.get('TUTOR_CONTEXT_MAX_CHARS', { infer: true }));
-    return { pack, refs };
+    return { pack, refs, systemPrompt: loadSystemPrompt(pack.text, mode, week.course.title) };
   }
 
   private async owned(actor: TutorActor, sessionId: string): Promise<TutorSession> {

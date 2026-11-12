@@ -2,7 +2,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { getCourse, type CourseDetail } from '@/api/courses';
+import { getCourse, type CourseDetail, type CourseMode } from '@/api/courses';
 import { getDeck, listDecks, retryDeck, type DeckSummary } from '@/api/decks';
 import { getJob } from '@/api/jobs';
 import { listSlides, type SlideSummary } from '@/api/slides';
@@ -41,7 +41,8 @@ export default function CourseDetailScreen() {
   const [busy, setBusy] = useState(false);
   const [retryingDeckId, setRetryingDeckId] = useState<string | null>(null);
 
-  const refreshDecks = useCallback(async (targetWeekId: string, allowCache = true) => {
+  /** `withDecks` is false for TUTOR_FREE and PHOTO_NOTES courses, which never have decks. */
+  const refreshDecks = useCallback(async (targetWeekId: string, allowCache = true, withDecks = true) => {
     if (!courseId) return;
     const [cachedDecks, nextJobs, nextCaptures] = await Promise.all([
       allowCache ? listCachedDecks(courseId, targetWeekId).catch(() => []) : Promise.resolve([]),
@@ -51,6 +52,7 @@ export default function CourseDetailScreen() {
     if (allowCache && cachedDecks.length) setDecks(cachedDecks);
     setJobs(nextJobs);
     setCaptures(nextCaptures);
+    if (!withDecks) return;
     const remote = await listDecks(targetWeekId);
     await replaceDeckCache(courseId, targetWeekId, remote);
     setDecks(remote);
@@ -70,12 +72,12 @@ export default function CourseDetailScreen() {
       setCourse(remote);
       const selected = chooseWeekId(remote.weeks, requestedWeekId.current);
       setWeekId(selected);
-      if (selected) await refreshDecks(selected);
+      if (selected) await refreshDecks(selected, true, remote.mode === 'FULL');
     } catch {
       if (current === generation.current && !cached) setError(true);
       const selected = cached ? chooseWeekId(cached.weeks, requestedWeekId.current) : null;
       if (current === generation.current) setWeekId(selected);
-      if (selected) await refreshDecks(selected).catch(() => undefined);
+      if (selected) await refreshDecks(selected, true, cached?.mode === 'FULL').catch(() => undefined);
     } finally {
       if (current === generation.current) { setLoading(false); setRefreshing(false); }
     }
@@ -83,13 +85,15 @@ export default function CourseDetailScreen() {
 
   useEffect(() => { void load(); return () => { generation.current++; }; }, [load]);
 
+  const mode = course?.mode;
   useEffect(() => {
-    if (!weekId) return;
+    // A TUTOR_FREE course has neither decks nor captures to sync.
+    if (!weekId || !mode || mode === 'TUTOR_FREE') return;
     const timer = setInterval(() => {
-      void Promise.all([processDeckUploadQueue(), processCaptureQueue()]).then(() => refreshDecks(weekId, false)).catch(() => undefined);
+      void Promise.all([processDeckUploadQueue(), processCaptureQueue()]).then(() => refreshDecks(weekId, false, mode === 'FULL')).catch(() => undefined);
     }, POLL_DELAY_MS);
     return () => clearInterval(timer);
-  }, [refreshDecks, weekId]);
+  }, [refreshDecks, weekId, mode]);
 
   useEffect(() => {
     const pending = decks.filter((deck) => deck.status === 'PROCESSING' || deck.status === 'UPLOADED');
@@ -185,30 +189,42 @@ export default function CourseDetailScreen() {
         <Text style={styles.title}>{course.title}</Text>
         {course.code ? <Text style={styles.code}>{course.code}</Text> : null}
       </View>
-      <Text style={styles.sectionTitle}>{t('Chọn tuần')}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.weekRow}>
-        {course.weeks.map((week) => <Pressable
-          key={week.id}
-          accessibilityRole="button"
-          accessibilityState={{ selected: week.id === weekId }}
-          onPress={() => void selectWeek(week.id)}
-          style={[styles.weekChip, week.id === weekId && styles.weekChipSelected]}
-        >
-          <Text style={[styles.weekText, week.id === weekId && styles.weekTextSelected]}>{week.title}</Text>
-        </Pressable>)}
-      </ScrollView>
-      {course.weeks.length === 0 ? <Text style={styles.empty}>{t('Môn học chưa có tuần nào.')}</Text> : null}
-      {selectedWeek ? <>
-        <Pressable accessibilityRole="button" disabled={busy} onPress={() => void pickFile()} style={[styles.primaryButton, busy && styles.disabled]}>
-          {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>{t('Thêm PDF hoặc PowerPoint')}</Text>}
-        </Pressable>
-        <Text style={styles.hint}>{t('Tệp được lưu trong hàng đợi trên máy và tự gửi lại khi kết nối khả dụng.')}</Text>
-        <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/captures/new', params: { courseId, weekId: selectedWeek.id } })} style={styles.retryButton}>
-          <Text style={styles.retryText}>{t('Chụp slide hoặc bảng trong tuần')}</Text>
-        </Pressable>
-        <TutorEntry weekId={selectedWeek.id} />
+      {course.mode === 'FULL' ? <>
+        <Text style={styles.sectionTitle}>{t('Chọn tuần')}</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.weekRow}>
+          {course.weeks.map((week) => <Pressable
+            key={week.id}
+            accessibilityRole="button"
+            accessibilityState={{ selected: week.id === weekId }}
+            onPress={() => void selectWeek(week.id)}
+            style={[styles.weekChip, week.id === weekId && styles.weekChipSelected]}
+          >
+            <Text style={[styles.weekText, week.id === weekId && styles.weekTextSelected]}>{week.title}</Text>
+          </Pressable>)}
+        </ScrollView>
+        {course.weeks.length === 0 ? <Text style={styles.empty}>{t('Môn học chưa có tuần nào.')}</Text> : null}
+        {selectedWeek ? <>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void pickFile()} style={[styles.primaryButton, busy && styles.disabled]}>
+            {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>{t('Thêm PDF hoặc PowerPoint')}</Text>}
+          </Pressable>
+          <Text style={styles.hint}>{t('Tệp được lưu trong hàng đợi trên máy và tự gửi lại khi kết nối khả dụng.')}</Text>
+          <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/captures/new', params: { courseId, weekId: selectedWeek.id } })} style={styles.retryButton}>
+            <Text style={styles.retryText}>{t('Chụp slide hoặc bảng trong tuần')}</Text>
+          </Pressable>
+          <TutorEntry weekId={selectedWeek.id} courseTitle={course.title} />
+        </> : null}
       </> : null}
-      {captures.length ? <Text style={styles.sectionTitle}>{t('Ảnh chụp trong tuần')}</Text> : null}
+      {/* TUTOR_FREE and PHOTO_NOTES live in their single hidden week, which is never shown. */}
+      {course.mode === 'PHOTO_NOTES' && selectedWeek ? <>
+        <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/captures/new', params: { courseId, weekId: selectedWeek.id } })} style={styles.primaryButton}>
+          <Text style={styles.primaryText}>{t('Chụp vở hoặc bảng')}</Text>
+        </Pressable>
+        <Text style={styles.hint}>{t('Ảnh chỉ lưu trên máy; chữ nhận dạng được dùng để tạo thẻ và cho gia sư.')}</Text>
+        <TutorEntry weekId={selectedWeek.id} mode="PHOTO_NOTES" courseTitle={course.title} />
+      </> : null}
+      {course.mode === 'TUTOR_FREE' && selectedWeek ? <TutorEntry weekId={selectedWeek.id} mode="TUTOR_FREE" courseTitle={course.title} /> : null}
+      {captures.length ? <Text style={styles.sectionTitle}>{course.mode === 'FULL' ? t('Ảnh chụp trong tuần') : t('Ảnh chụp')}</Text> : null}
+      {course.mode === 'PHOTO_NOTES' && selectedWeek && captures.length === 0 ? <Text style={styles.empty}>{t('Chưa có ảnh chụp nào trong môn này.')}</Text> : null}
       {captures.map((capture) => <Pressable
         key={capture.id}
         accessibilityRole="button"
@@ -218,7 +234,7 @@ export default function CourseDetailScreen() {
         <Image source={{ uri: capture.uri }} style={styles.captureThumb} resizeMode="cover" />
         <View style={styles.flex}>
           <Text numberOfLines={1} style={styles.deckTitle}>{capture.ocrText.split('\n')[0] || t('Ảnh chưa có chữ')}</Text>
-          <Text style={styles.caption}>{captureStatusLabel(capture)}</Text>
+          <Text style={styles.caption}>{captureStatusLabel(capture, course.mode)}</Text>
         </View>
       </Pressable>)}
       {jobs.map((job) => <View key={job.id} style={styles.jobCard}>
@@ -230,8 +246,8 @@ export default function CourseDetailScreen() {
           <Text style={styles.retryText}>{t('Thử lại')}</Text>
         </Pressable> : null}
       </View>)}
-      {selectedWeek ? <Text style={styles.sectionTitle}>{t('Tài liệu trong tuần')}</Text> : null}
-      {selectedWeek && decks.length === 0 && jobs.length === 0 ? <Text style={styles.empty}>{t('Chưa có tài liệu trong tuần này.')}</Text> : null}
+      {course.mode === 'FULL' && selectedWeek ? <Text style={styles.sectionTitle}>{t('Tài liệu trong tuần')}</Text> : null}
+      {course.mode === 'FULL' && selectedWeek && decks.length === 0 && jobs.length === 0 ? <Text style={styles.empty}>{t('Chưa có tài liệu trong tuần này.')}</Text> : null}
       {decks.map((deck) => <View key={deck.id} style={styles.deckCard}>
         <View style={styles.deckHeader}>
           <View style={styles.flex}>
@@ -271,8 +287,9 @@ function uploadStatusLabel(job: DeckUploadJob): string {
   if (job.status === 'blocked') return t('Cần xử lý thủ công');
   return t('Đang chờ tải lên');
 }
-function captureStatusLabel(capture: LocalCapture): string {
+function captureStatusLabel(capture: LocalCapture, mode: CourseMode): string {
   if (capture.syncStatus !== 'synced') return capture.syncStatus === 'blocked' ? t('Cần xử lý thủ công') : t('Đang chờ đồng bộ');
+  if (mode === 'PHOTO_NOTES') return t('Đã đồng bộ');
   if (capture.confirmPending) return t('Lựa chọn đang chờ đồng bộ lên máy chủ.');
   if (capture.matchStatus === 'CONFIRMED') return t('Đã gắn slide');
   if (capture.matchStatus === 'NONE') return t('Không thuộc slide');

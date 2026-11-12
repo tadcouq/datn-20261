@@ -51,41 +51,6 @@ function mapPhoto(row: PhotoRow): PhotoRecord {
   };
 }
 
-export interface CreatePhotoInput {
-  id: string;
-  uri: string;
-  width: number;
-  height: number;
-  subjectName: string;
-  note?: string;
-  capturedAt: string;
-  capturedLocalDate: string;
-  deviceTimezone: string;
-  nextReviewAt: string;
-}
-
-export async function createPhoto(input: CreatePhotoInput): Promise<void> {
-  const database = await getDatabase();
-  await database.runAsync(
-    `INSERT INTO photos (
-      id, uri, width, height, subject_name, note, captured_at,
-      captured_local_date, device_timezone, next_review_at, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    input.id,
-    input.uri,
-    input.width,
-    input.height,
-    input.subjectName.trim() || 'Chưa phân loại',
-    input.note?.trim() || null,
-    input.capturedAt,
-    input.capturedLocalDate,
-    input.deviceTimezone,
-    input.nextReviewAt,
-    new Date().toISOString()
-  );
-  void refreshReviewWidget().catch(() => undefined);
-}
-
 export async function listPhotos(): Promise<PhotoRecord[]> {
   const database = await getDatabase();
   const rows = await database.getAllAsync<PhotoRow>(
