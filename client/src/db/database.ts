@@ -1,6 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 import { runMigrations, type DatabaseMigration } from './migrations';
-import { CAPTURE_CONFIRM_V8_SQL, CAPTURE_JOBS_V7_SQL, CARD_REVIEW_V9_SQL, DECK_CACHE_V6_SQL } from './user-scoped-data';
+import { CAPTURE_CONFIRM_V8_SQL, CAPTURE_JOBS_V7_SQL, CARD_REVIEW_V9_SQL, DECK_CACHE_V6_SQL, SERVER_SCOPED_V10_SQL } from './user-scoped-data';
 
 let databasePromise: Promise<SQLite.SQLiteDatabase> | undefined;
 
@@ -43,6 +43,7 @@ const migrations: readonly DatabaseMigration[] = [
         CREATE INDEX IF NOT EXISTS review_logs_photo_idx
           ON review_logs(photo_id, reviewed_at DESC);
 
+        -- upload_jobs, shared_copies and remote_delete_jobs (Group v1) are dropped in v10.
         CREATE TABLE IF NOT EXISTS upload_jobs (
           id TEXT PRIMARY KEY NOT NULL,
           photo_id TEXT NOT NULL,
@@ -184,6 +185,12 @@ const migrations: readonly DatabaseMigration[] = [
     version: 9,
     async up(database) {
       await database.execAsync(CARD_REVIEW_V9_SQL);
+    }
+  },
+  {
+    version: 10,
+    async up(database) {
+      for (const statement of SERVER_SCOPED_V10_SQL) await database.execAsync(statement);
     }
   }
 ];

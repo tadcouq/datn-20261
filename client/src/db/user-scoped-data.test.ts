@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { CAPTURE_JOBS_V7_SQL, CARD_REVIEW_V9_SQL, clearUserScopedRows, DECK_CACHE_V6_SQL, shouldClearForSessionOwner, type UserScopedDatabase } from './user-scoped-data';
+import { CAPTURE_JOBS_V7_SQL, CARD_REVIEW_V9_SQL, clearUserScopedRows, DECK_CACHE_V6_SQL, SERVER_SCOPED_V10_SQL, shouldClearForSessionOwner, type UserScopedDatabase } from './user-scoped-data';
 
 function openDatabase(): { sql: DatabaseSync; database: UserScopedDatabase } {
   const sql = new DatabaseSync(':memory:');
@@ -12,12 +12,10 @@ function openDatabase(): { sql: DatabaseSync; database: UserScopedDatabase } {
     CREATE TABLE course_week_cache (id TEXT PRIMARY KEY, course_id TEXT NOT NULL REFERENCES course_cache(id) ON DELETE CASCADE);
     CREATE TABLE deck_cache (id TEXT PRIMARY KEY, status TEXT NOT NULL CHECK(status IN ('UPLOADING')));
     CREATE TABLE deck_upload_jobs (id TEXT PRIMARY KEY, local_uri TEXT NOT NULL);
-    CREATE TABLE upload_jobs (id TEXT PRIMARY KEY);
-    CREATE TABLE shared_copies (share_id TEXT PRIMARY KEY);
-    CREATE TABLE remote_delete_jobs (id TEXT PRIMARY KEY);
   `);
   sql.exec(CAPTURE_JOBS_V7_SQL);
   sql.exec(CARD_REVIEW_V9_SQL);
+  for (const statement of SERVER_SCOPED_V10_SQL) sql.exec(statement);
   const database: UserScopedDatabase = {
     async getAllAsync<T>(source: string, ...params: unknown[]) {
       return sql.prepare(source).all(...(params as [])) as T[];
@@ -59,9 +57,6 @@ it('clears every account-scoped table, keeps device photos and returns deck and 
     INSERT INTO course_cache (id) VALUES ('course-1');
     INSERT INTO course_week_cache (id, course_id) VALUES ('week-1', 'course-1');
     INSERT INTO deck_upload_jobs (id, local_uri) VALUES ('job-1', 'file:///docs/deck-uploads/a.pdf');
-    INSERT INTO upload_jobs (id) VALUES ('upload-1');
-    INSERT INTO shared_copies (share_id) VALUES ('share-1');
-    INSERT INTO remote_delete_jobs (id) VALUES ('delete-1');
     INSERT INTO capture_jobs (id, course_id, week_id, local_uri, ocr_source, taken_at, idempotency_key, next_attempt_at, created_at, updated_at)
       VALUES ('capture-1', 'course-1', 'week-1', 'file:///docs/slide-captures/c.jpg', 'APPLE_VISION', 'now', 'key-1', 'now', 'now', 'now');
     INSERT INTO card_cache (id, week_id, course_title, week_title, front, back, next_review_at, cached_at)
@@ -77,10 +72,40 @@ it('clears every account-scoped table, keeps device photos and returns deck and 
     'file:///docs/slide-captures/c.jpg'
   ]);
 
-  for (const table of ['card_review_outbox', 'card_cache', 'capture_jobs', 'course_cache', 'course_week_cache', 'deck_cache', 'deck_upload_jobs', 'upload_jobs', 'shared_copies', 'remote_delete_jobs']) {
+  for (const table of ['card_review_outbox', 'card_cache', 'capture_jobs', 'course_cache', 'course_week_cache', 'deck_cache', 'deck_upload_jobs']) {
     assert.equal((sql.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n, 0, table);
   }
   assert.equal((sql.prepare('SELECT COUNT(*) AS n FROM photos').get() as { n: number }).n, 1);
+});
+
+it('v10 drops the group share tables and keeps device photos, reviews and settings', () => {
+  const sql = new DatabaseSync(':memory:');
+  // The v1 shapes that matter here: share rows point at photos.
+  sql.exec(`
+    PRAGMA foreign_keys = ON;
+    CREATE TABLE photos (id TEXT PRIMARY KEY);
+    CREATE TABLE review_logs (id TEXT PRIMARY KEY, photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE);
+    CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE upload_jobs (id TEXT PRIMARY KEY, photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE);
+    CREATE INDEX upload_jobs_ready_idx ON upload_jobs(id);
+    CREATE TABLE shared_copies (photo_id TEXT NOT NULL REFERENCES photos(id) ON DELETE CASCADE, share_id TEXT NOT NULL UNIQUE);
+    CREATE TABLE remote_delete_jobs (id TEXT PRIMARY KEY, share_id TEXT NOT NULL UNIQUE);
+    INSERT INTO photos (id) VALUES ('photo-1');
+    INSERT INTO review_logs (id, photo_id) VALUES ('log-1', 'photo-1');
+    INSERT INTO app_settings (key, value) VALUES ('language', 'vi');
+    INSERT INTO upload_jobs (id, photo_id) VALUES ('upload-1', 'photo-1');
+    INSERT INTO shared_copies (photo_id, share_id) VALUES ('photo-1', 'share-1');
+    INSERT INTO remote_delete_jobs (id, share_id) VALUES ('delete-1', 'share-2');
+  `);
+
+  for (const statement of SERVER_SCOPED_V10_SQL) sql.exec(statement);
+
+  const objects = (sql.prepare("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name").all() as { name: string }[])
+    .map((row) => row.name);
+  assert.deepEqual(objects, ['app_settings', 'photos', 'review_logs']);
+  for (const table of ['photos', 'review_logs', 'app_settings']) {
+    assert.equal((sql.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n, 1, table);
+  }
 });
 
 it('clears local account data whenever the signed-in user changes', () => {

@@ -16,7 +16,7 @@ StudySnap gồm hai tiến trình độc lập:
 | MinIO S3 API | Docker | `http://localhost:19000` |
 | MinIO Console | Docker | `http://localhost:19001` |
 
-Các màn hình Photo v1 vẫn có dữ liệu local, nhưng luồng học v2 bắt buộc đăng nhập và cần Server cho Course/Week, Deck, Capture matching và Card. Group/Share v1 cũng cần Server cùng hạ tầng Docker.
+Các màn hình Photo v1 vẫn có dữ liệu local, nhưng luồng học v2 bắt buộc đăng nhập và cần Server cho Course/Week, Deck, Capture matching và Card.
 
 ## 2. Yêu cầu chung và cài đặt lần đầu
 
@@ -113,7 +113,7 @@ member@studysnap.local / StudySnapDev123!
 ```
 
 `owner@studysnap.local` nằm trong `ADMIN_EMAILS` mặc định và có quyền System
-Admin. Đây là quyền hệ thống, độc lập với role owner của một group.
+Admin. Đây là quyền hệ thống của server.
 
 ### 3.4 Chạy NestJS ở watch mode
 
@@ -174,18 +174,11 @@ Ví dụ cho iPhone Simulator:
 ```env
 EXPO_PUBLIC_API_BASE_URL=http://localhost:3000/v1
 EXPO_PUBLIC_APP_ENV=development
-EXPO_PUBLIC_ENABLE_SOCIAL=true
 EXPO_PUBLIC_ENABLE_AI=false
 ```
 
 Sau khi đổi `.env`, dừng Metro và chạy lại. Biến `EXPO_PUBLIC_*` được đóng vào
 bundle và không được chứa secret.
-
-Nếu chỉ phát triển local-first mà chưa chạy Server:
-
-```env
-EXPO_PUBLIC_ENABLE_SOCIAL=false
-```
 
 ### 4.2 Development build và Metro
 
@@ -312,7 +305,7 @@ Có thể test trước trên Simulator:
 
 - khởi động app, routing và theme;
 - SQLite migrations, Library, Review, Progress và Settings;
-- đăng ký/login, refresh session, group/feed/report khi Server đang chạy;
+- đăng ký/login, refresh session, đăng xuất/xóa tài khoản khi Server đang chạy;
 - app restart, dữ liệu local, SecureStore và phần lớn local notifications;
 - trạng thái offline/online qua Network Link Conditioner hoặc tắt Server.
 
@@ -435,9 +428,8 @@ bản release, không phụ thuộc `__DEV__`. URL mặc định vẫn lấy t�
    hiện chỉ kiểm tra PostgreSQL qua backend, không xác nhận Redis/MinIO.
 3. Chọn **Lưu và áp dụng** (chỉ bật khi có thay đổi). Trang giữ nguyên, đọc lại
    cấu hình đã lưu và cập nhật dòng **Đang dùng**. Nếu URL thực tế đổi, ứng dụng yêu cầu xác nhận đăng
-   xuất, hủy hàng đợi upload/delete và bỏ liên kết `shared_copies` trên máy.
-   Ảnh gốc/lịch ôn không bị xóa; bản chia sẻ trên server cũ vẫn tồn tại, cần
-   quản lý từ bảng tin nhóm của server đó. Đang request/refresh token/đồng bộ
+   xuất. Ảnh gốc/lịch ôn không bị xóa; dữ liệu cache của tài khoản cũ bị xoá khi
+   một tài khoản khác đăng nhập. Đang request/refresh token/đồng bộ
    thì thao tác đổi server bị từ chối để tránh gửi nhầm tác vụ/token.
 4. Chọn **Mặc định**, rồi **Lưu và áp dụng** để quay về URL của bản build.
 
@@ -462,7 +454,7 @@ CORS ở backend và tránh mixed content HTTPS→HTTP.
 - URL trả HTML/JSON khác dù HTTP 200: thất bại, không báo kết nối giả.
 - Sửa URL sau khi đo: xóa kết quả cũ; hủy xác nhận: URL đang dùng không đổi.
 - Đổi server khi đã đăng nhập và có tác vụ chờ: không gửi token/job cũ sang
-  server mới; mở Nhóm yêu cầu đăng nhập lại. Đang đồng bộ: không cho đổi.
+  server mới; app quay về màn đăng nhập. Đang đồng bộ: không cho đổi.
 - Đóng/mở app: giữ lựa chọn; tắt Dev mode và lưu: trở về mặc định.
 - Xóa dữ liệu học tập: vẫn giữ cấu hình server, tránh đưa session sang host khác.
 - Thử trên iPhone và Android thật cùng LAN, sau đó thử API HTTPS trên internet.
@@ -482,7 +474,7 @@ Khi host bản export, cấu hình cả hai header trên static server, phục v
 với MIME `application/wasm`, và fallback route về `index.html`. Dùng HTTPS
 (hoặc localhost) cho các API trình duyệt yêu cầu secure context. Kiểm tra
 `crossOriginIsolated` trước khi đánh giá lỗi SQLite. Header cô lập origin
-có thể ảnh hưởng ảnh/tài nguyên từ server khác; cần QA social media riêng.
+có thể ảnh hưởng ảnh/tài nguyên từ server khác; cần QA riêng phần ảnh tải từ server.
 
 Web chưa đạt parity mobile: nhắc ôn nền chỉ hỗ trợ iOS/Android. Đã có adapter
 lưu ảnh vào SQLite, tải JSON, session theo tab và hộp xác nhận; còn cần QA

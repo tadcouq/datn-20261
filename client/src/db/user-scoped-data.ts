@@ -110,6 +110,20 @@ export const CARD_REVIEW_V9_SQL = `
     ON card_review_outbox(next_attempt_at, reviewed_at);
 `;
 
+/**
+ * Migration v10 (Đợt 8): one statement block per change, run in order, so later
+ * changes of the same release append an entry here.
+ * - Invite groups and photo shares were removed: drop their upload/delete queues
+ *   and the local share links created in v1.
+ */
+export const SERVER_SCOPED_V10_SQL: readonly string[] = [
+  `
+  DROP TABLE IF EXISTS upload_jobs;
+  DROP TABLE IF EXISTS shared_copies;
+  DROP TABLE IF EXISTS remote_delete_jobs;
+  `
+];
+
 export interface UserScopedDatabase {
   getAllAsync<T>(source: string, ...params: unknown[]): Promise<T[]>;
   runAsync(source: string, ...params: unknown[]): Promise<unknown>;
@@ -136,10 +150,7 @@ export async function clearUserScopedRows(database: UserScopedDatabase): Promise
       'deck_upload_jobs',
       'deck_cache',
       'course_week_cache',
-      'course_cache',
-      'upload_jobs',
-      'shared_copies',
-      'remote_delete_jobs'
+      'course_cache'
     ]) {
       await database.runAsync(`DELETE FROM ${table}`);
     }

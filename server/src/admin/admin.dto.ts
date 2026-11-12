@@ -1,9 +1,4 @@
-import { IsBoolean, IsIn, IsString, MaxLength } from 'class-validator';
-
-export class ResolveReportDto {
-  @IsIn(['REMOVE', 'DISMISS'])
-  action!: 'REMOVE' | 'DISMISS';
-}
+import { IsBoolean, IsString, MaxLength } from 'class-validator';
 
 export class ClaudeLoginCodeDto {
   @IsString()

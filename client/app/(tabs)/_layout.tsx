@@ -33,15 +33,6 @@ export default function TabsLayout() {
       <Tabs.Screen name="cards" options={{ title: t("Card"), tabBarLabel: t("Card"), tabBarIcon: tabIcon('rectangle.stack', 'rectangle.stack.fill') }} />
       <Tabs.Screen name="review" options={{ title: t("Ôn tập"), tabBarLabel: t("Ôn tập"), tabBarIcon: tabIcon('arrow.clockwise.circle', 'arrow.clockwise.circle.fill') }} />
       <Tabs.Screen name="progress" options={{ title: t("Tiến độ"), tabBarLabel: t("Tiến độ"), tabBarIcon: tabIcon('chart.bar', 'chart.bar.fill') }} />
-      <Tabs.Screen
-        name="groups"
-        options={{
-          title: t("Nhóm học"),
-          tabBarLabel: t("Nhóm"),
-          tabBarIcon: tabIcon('person.2', 'person.2.fill'),
-          href: process.env.EXPO_PUBLIC_ENABLE_SOCIAL === 'true' ? undefined : null
-        }}
-      />
     </Tabs>
   );
 }

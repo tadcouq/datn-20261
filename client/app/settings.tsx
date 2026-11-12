@@ -4,6 +4,7 @@ import { t, getLocale } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
 import { SettingsBackButton } from '@/components/SettingsBackButton';
 import { TimeSettings } from '@/components/TimeSettings';
+import { AccountSettings } from '@/components/AccountSettings';
 import { AppearanceSettings } from '@/components/AppearanceSettings';
 import { Card, ListRow } from '@/components/ui';
 import { TutorSetting } from '@/features/tutor/TutorSetting';
@@ -116,7 +117,7 @@ export default function SettingsScreen() {
   function confirmDeleteLocalData(): void {
     Alert.alert(
       t("Xóa toàn bộ dữ liệu trên máy?"),
-      t("Ảnh gốc, ghi chú và lịch ôn sẽ bị xóa vĩnh viễn. Bản đã chủ động chia sẻ lên nhóm không bị xóa bởi thao tác này."),
+      t("Ảnh gốc, ghi chú và lịch ôn sẽ bị xóa vĩnh viễn."),
       [
         { text: t("Hủy"), style: 'cancel' },
         {
@@ -187,6 +188,7 @@ export default function SettingsScreen() {
           <ListRow icon="photo.on.rectangle" title={t("Thư viện ảnh cũ")} subtitle={t("Ảnh chụp tự do, chưa gắn môn học và slide")} onPress={() => router.push('/library')} />
           <ListRow icon="wrench.and.screwdriver" title="Dev mode" subtitle={t("Máy chủ và kiểm tra kết nối")} onPress={() => router.push('/developer-settings')} />
         </Card>
+        <AccountSettings />
       </ScrollView>}
     </SafeAreaView>
   );

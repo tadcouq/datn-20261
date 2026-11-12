@@ -124,7 +124,7 @@ $('logout').addEventListener('click', async () => {
   signedOut();
 });
 
-const tabs = { overview: renderOverview, claude: renderClaude, reports: renderReports, tutor: renderTutor };
+const tabs = { overview: renderOverview, claude: renderClaude, tutor: renderTutor };
 let current = 'overview';
 
 async function show(tab) {
@@ -269,32 +269,6 @@ function loginCard(login) {
       el('li', {}, 'Sau khi cho phép, trang Claude hiện một mã. Sao chép mã đó.'),
       el('li', {}, 'Dán mã vào ô dưới rồi bấm “Xác nhận mã”.', form)),
     el('p', { class: 'muted', text: `Phiên đăng nhập hết hạn lúc ${when(login.expiresAt)}.` }));
-}
-
-// ---------- Báo cáo ----------
-async function renderReports() {
-  const reports = await api('GET', '/admin/reports');
-  const act = (report, action) => async (event) => {
-    const question = action === 'REMOVE' ? 'Gỡ nội dung này và đóng mọi báo cáo về nó?' : 'Bỏ qua báo cáo này?';
-    if (!confirm(question)) return;
-    event.target.disabled = true;
-    try { await api('POST', `/admin/reports/${report.id}/resolve`, { action }); flash(action === 'REMOVE' ? 'Đã gỡ nội dung.' : 'Đã bỏ qua báo cáo.'); } catch (error) { fail(error); }
-    reload();
-  };
-  const view = (report) => async () => {
-    try { const { url } = await api('GET', `/admin/reports/${report.id}/media`); window.open(url, '_blank', 'noopener'); } catch (error) { fail(error); }
-  };
-  return el('div', { class: 'card' },
-    el('div', { class: 'row bar' }, el('h2', { text: `Báo cáo đang mở (${reports.length})` }), el('button', { class: 'ghost', text: 'Làm mới', onclick: reload })),
-    table(['Thời gian', 'Lý do', 'Người báo cáo', 'Nhóm · chủ sở hữu', 'Ảnh', ''], reports.map((report) => [
-      when(report.createdAt), report.reason, report.reporter?.email ?? '—',
-      `${report.share.group?.name ?? '—'} · ${report.share.owner?.email ?? '—'}`,
-      report.share.thumbnailUrl ? el('img', { class: 'thumb', src: report.share.thumbnailUrl, alt: '' }) : '—',
-      el('div', { class: 'row' },
-        el('button', { class: 'ghost', text: 'Xem', onclick: view(report) }),
-        el('button', { class: 'danger', text: 'Gỡ', onclick: act(report, 'REMOVE') }),
-        el('button', { class: 'ghost', text: 'Bỏ qua', onclick: act(report, 'DISMISS') }))
-    ])));
 }
 
 // ---------- Phiên gia sư ----------

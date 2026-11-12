@@ -1,5 +1,4 @@
 import { getSetting, setSetting } from '../db/settings.repository';
-import { getDatabase } from '../db/database';
 import { clearSession } from '../auth/session';
 import { normalizeApiUrl } from './connection';
 import { withServerSwitch } from './server-runtime';
@@ -25,15 +24,9 @@ export async function saveDeveloperSettings(settings: DeveloperSettings): Promis
   return withServerSwitch(async () => {
     const changed = await getApiBaseUrl() !== (next.enabled ? next.apiUrl : DEFAULT_API_URL);
     if (changed) {
-      // The UI explicitly confirms losing pending sync and local remote-share links.
+      // The UI explicitly confirms signing out; another account's cache is dropped at its next sign-in.
       await clearSession();
-      const db = await getDatabase();
-      await db.withTransactionAsync(async () => {
-        await db.runAsync('DELETE FROM upload_jobs');
-        await db.runAsync('DELETE FROM remote_delete_jobs');
-        await db.runAsync('DELETE FROM shared_copies');
-        await setSetting('developerSettings', JSON.stringify(next));
-      });
+      await setSetting('developerSettings', JSON.stringify(next));
     } else await setSetting('developerSettings', JSON.stringify(next));
     return changed;
   });

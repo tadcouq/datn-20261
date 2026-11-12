@@ -1,5 +1,4 @@
 import { PhotoFormLayout } from '@/components/PhotoFormLayout';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { DataState } from '@/components/DataState';
 import { useLocalResource } from '@/components/useLocalResource';
 import { Alert } from '@/platform/alert';
@@ -21,10 +20,8 @@ import {
   TextInput,
   View
 } from 'react-native';
-import { listGroups, type GroupSummary } from '@/api/groups';
 import { listPhotos, updatePhoto, type PhotoRecord } from '@/db/photo.repository';
 import { deleteLocalPhoto } from '@/features/library/photo-actions';
-import { enqueueShare, processUploadQueue } from '@/queue/upload-queue';
 import { useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 
@@ -39,8 +36,6 @@ export default function LibraryScreen() {
   const [detail, setDetail] = useState<PhotoRecord | null>(null);
   const [editSubject, setEditSubject] = useState('');
   const [editNote, setEditNote] = useState('');
-  const [shareTarget, setShareTarget] = useState<PhotoRecord | null>(null);
-  const [groups, setGroups] = useState<GroupSummary[]>([]);
   const [busy, setBusy] = useState(false);
 
 
@@ -110,46 +105,6 @@ export default function LibraryScreen() {
     }
   }
 
-  async function openShare(photo: PhotoRecord): Promise<void> {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const memberships = await listGroups();
-      if (memberships.length === 0) {
-        Alert.alert(t("Chưa có nhóm"), t("Hãy tạo hoặc tham gia một nhóm trong tab Nhóm."));
-        return;
-      }
-      setGroups(memberships);
-      setShareTarget(photo);
-    } catch (error) {
-      Alert.alert(t("Không thể chia sẻ"), messageOf(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function shareTo(group: GroupSummary): Promise<void> {
-    if (!shareTarget) return;
-    setBusy(true);
-    try {
-      await enqueueShare(shareTarget.id, group.id);
-      const result = await processUploadQueue();
-      setShareTarget(null);
-      if (result.blocked > 0) {
-        Alert.alert(t("Không thể chia sẻ"), t("Request bị Server từ chối và sẽ không tự động thử lại."));
-        return;
-      }
-      Alert.alert(
-        result.sent > 0 ? t("Đã chia sẻ") : t("Đã xếp hàng"),
-        result.sent > 0 ? t("Ảnh đã được gửi vào {0}.", { 0: group.name }) : t("Ảnh sẽ tự gửi lại khi kết nối khả dụng.")
-      );
-    } catch (error) {
-      Alert.alert(t("Không thể xếp hàng chia sẻ"), messageOf(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   const header = <Stack.Screen options={{ headerShown: true, title: t("Thư viện ảnh cũ"), headerBackVisible: false, headerLeft: () => <SettingsBackButton fallback="/settings" /> }} />;
 
   if (loading || error) return <>{header}<DataState loading={loading} message={t("Không đọc được thư viện cục bộ.")} onRetry={() => void load()} /></>;
@@ -198,9 +153,6 @@ export default function LibraryScreen() {
               <Text numberOfLines={2} style={styles.note}>{item.note || t("Chưa có ghi chú")}</Text>
               <View style={styles.cardFooter}>
                 <Text style={styles.date}>{new Date(item.capturedAt).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' })}</Text>
-                {process.env.EXPO_PUBLIC_ENABLE_SOCIAL === 'true' ? (
-                  <Pressable accessibilityRole="button" accessibilityLabel={t("Chia sẻ")} style={styles.textButton} disabled={busy} onPress={(event) => { event.stopPropagation(); void openShare(item); }}><Text style={styles.shareLink}>{t("Chia sẻ")}</Text></Pressable>
-                ) : null}
               </View>
             </View>
           </Pressable>
@@ -222,28 +174,6 @@ export default function LibraryScreen() {
             </View>
           </View>
         </PhotoFormLayout>
-      </Modal>
-
-      <Modal visible={shareTarget !== null} transparent animationType="slide" onRequestClose={() => !busy && setShareTarget(null)}>
-        <View style={styles.backdrop}>
-          <Pressable accessible={false} style={StyleSheet.absoluteFill} disabled={busy} onPress={() => setShareTarget(null)} />
-          <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.sheetContainer}>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheet}>
-            <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy} style={styles.textButton} onPress={() => setShareTarget(null)}>
-              <Text style={styles.cancelText}>{t("Đóng")}</Text>
-            </Pressable>
-            <Text style={styles.sheetTitle}>{t("Chia sẻ vào nhóm")}</Text>
-            <Text style={styles.sheetDescription}>{t("Server chỉ nhận bản JPEG đã nén và loại bỏ metadata.")}</Text>
-            {groups.map((group) => (
-              <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} key={group.id} style={styles.groupOption} disabled={busy} onPress={() => void shareTo(group)}>
-                <Text style={styles.groupName}>{group.name}</Text>
-                <Text style={styles.groupMeta}>{t("{0} thành viên", { 0: group.memberCount })}</Text>
-              </Pressable>
-            ))}
-            {busy ? <ActivityIndicator color={colors.primary} /> : null}
-          </ScrollView>
-          </SafeAreaView>
-        </View>
       </Modal>
     </>
   );
@@ -289,7 +219,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   note: { color: colors.muted, fontSize: 14, lineHeight: 19 },
   cardFooter: { marginTop: 'auto', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   date: { color: colors.muted, fontSize: 12 },
-  shareLink: { color: colors.primary, fontWeight: '800' },
   detailForm: { gap: 10, padding: 16, paddingBottom: 28, backgroundColor: colors.surface },
   input: { minHeight: 46, paddingHorizontal: 14, paddingVertical: 11, borderRadius: 12, borderWidth: 1, borderColor: colors.border, color: colors.text },
   noteInput: { minHeight: 76, textAlignVertical: 'top' },
@@ -299,13 +228,5 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   cancelText: { color: colors.muted, fontWeight: '700' },
   saveButton: { minWidth: 82, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, borderRadius: 12, backgroundColor: colors.primary },
   saveText: { color: colors.onPrimary, fontWeight: '800' },
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.overlay },
-  textButton: { minHeight: 48, minWidth: 48, paddingHorizontal: 8, justifyContent: 'center', alignItems: 'center' },
-  sheetContainer: { maxHeight: '80%', borderTopLeftRadius: 22, borderTopRightRadius: 22, backgroundColor: colors.surface, overflow: 'hidden' },
-  sheet: { gap: 10, padding: 20, paddingBottom: 32, borderTopLeftRadius: 22, borderTopRightRadius: 22, backgroundColor: colors.surface },
-  sheetTitle: { color: colors.text, fontSize: 21, fontWeight: '800' },
-  sheetDescription: { color: colors.muted, lineHeight: 20 },
-  groupOption: { padding: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
-  groupName: { color: colors.text, fontSize: 16, fontWeight: '800' },
-  groupMeta: { color: colors.muted, fontSize: 13, marginTop: 3 }
+  textButton: { minHeight: 48, minWidth: 48, paddingHorizontal: 8, justifyContent: 'center', alignItems: 'center' }
 });
