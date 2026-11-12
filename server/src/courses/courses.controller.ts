@@ -4,13 +4,14 @@ import {
   Delete,
   Get,
   Param,
+  Patch,
   ParseUUIDPipe,
   Post,
   UseGuards
 } from '@nestjs/common';
 import { AccessTokenGuard } from '../auth/access-token.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
-import { CreateCourseDto } from './courses.dto';
+import { CreateCourseDto, UpdateCourseDto } from './courses.dto';
 import { CoursesService } from './courses.service';
 
 @Controller('courses')
@@ -34,6 +35,15 @@ export class CoursesController {
     @Param('courseId', new ParseUUIDPipe()) courseId: string
   ) {
     return this.courses.get(user.id, courseId);
+  }
+
+  @Patch(':courseId')
+  update(
+    @CurrentUser() user: Express.Request['user'],
+    @Param('courseId', new ParseUUIDPipe()) courseId: string,
+    @Body() input: UpdateCourseDto
+  ) {
+    return this.courses.update(user.id, courseId, input);
   }
 
   @Delete(':courseId')

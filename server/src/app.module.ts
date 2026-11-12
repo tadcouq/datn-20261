@@ -13,6 +13,7 @@ import { CapturesModule } from './captures/captures.module';
 import { CoursesModule } from './courses/courses.module';
 import { DecksModule } from './decks/decks.module';
 import { JobsModule } from './jobs/jobs.module';
+import { SharedModule } from './shared/shared.module';
 import { SlidesModule } from './slides/slides.module';
 import { StatusModule } from './status/status.module';
 import { TutorModule } from './tutor/tutor.module';
@@ -36,6 +37,7 @@ import type { Environment } from './config/env';
     DecksModule,
     JobsModule,
     SlidesModule,
+    SharedModule,
     CapturesModule,
     CardsModule,
     AiProviderModule,

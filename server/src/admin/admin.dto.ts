@@ -10,3 +10,8 @@ export class ClaudeAccessDto {
   @IsBoolean()
   tutorForMembers!: boolean;
 }
+
+export class CourseSharingDto {
+  @IsBoolean()
+  courseSharing!: boolean;
+}

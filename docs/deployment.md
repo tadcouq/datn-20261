@@ -107,12 +107,12 @@ Trang web tĩnh (không framework, không bước build), nằm ngoài prefix `/
 tài khoản StudySnap có email trong `ADMIN_EMAILS`; tài khoản khác bị từ chối. Token chỉ lưu trong
 `sessionStorage` của tab. Gồm ba tab:
 
-- **Tổng quan**: cùng dữ liệu với `/status`, không cần `STATUS_PAGE_TOKEN`.
+- **Tổng quan**: cùng dữ liệu với `/status`, không cần `STATUS_PAGE_TOKEN`; thêm thẻ **Chia sẻ môn học trong server** có công tắc tổng `courseSharing` (mặc định bật). Tắt thì mọi môn đã chia sẻ biến mất khỏi thành viên khác (`/v1/shared/*` rỗng hoặc 404), cài đặt chia sẻ của từng môn được giữ nguyên.
 - **Claude Agent**: trạng thái sẵn sàng, tài khoản Claude của CLI, công tắc cho thành viên dùng gia sư, nút Kiểm tra lại, Đăng nhập và Đăng xuất (xem §6).
 - **Phiên gia sư**: 50 phiên gần nhất kèm trạng thái, token và chi phí.
 
 API phía sau là `/v1/admin/*` (JWT + `ADMIN_EMAILS`). Đăng nhập, đăng xuất Claude và đổi công tắc gia sư
-cho thành viên đều ghi `audit_logs`.
+cho thành viên, công tắc chia sẻ môn học (`COURSE_SHARING_CHANGED`) đều ghi `audit_logs`.
 
 ## 5. Client trỏ tới server nào
 

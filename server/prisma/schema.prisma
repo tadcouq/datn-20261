@@ -78,6 +78,8 @@ model User {
 model ServerSetting {
   id              Int      @id @default(1)
   tutorForMembers Boolean  @default(false) @map("tutor_for_members")
+  /// Host switch for read-only course sharing; each course keeps its own flag.
+  courseSharing   Boolean  @default(true) @map("course_sharing")
   updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("server_settings")
@@ -92,6 +94,8 @@ model Course {
   totalWeeks Int        @map("total_weeks")
   /// Chosen at creation and never changed; non-FULL courses have one hidden week.
   mode       CourseMode @default(FULL)
+  /// Readable (read-only) by every other member of the server while the host allows sharing.
+  sharedWithServer Boolean @default(false) @map("shared_with_server")
   archivedAt DateTime?  @map("archived_at") @db.Timestamptz(3)
   createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)

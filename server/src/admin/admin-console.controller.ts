@@ -3,7 +3,7 @@ import { Throttle } from '@nestjs/throttler';
 import { AccessTokenGuard } from '../auth/access-token.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AdminConsoleService } from './admin-console.service';
-import { ClaudeAccessDto, ClaudeLoginCodeDto } from './admin.dto';
+import { ClaudeAccessDto, ClaudeLoginCodeDto, CourseSharingDto } from './admin.dto';
 import { AdminGuard } from './admin.guard';
 
 /** JSON API behind the /admin web console. */
@@ -26,6 +26,14 @@ export class AdminConsoleController {
   @Put('claude/access')
   setAccess(@CurrentUser() user: Express.Request['user'], @Body() input: ClaudeAccessDto) {
     return this.console.setTutorForMembers(user.id, input.tutorForMembers);
+  }
+
+  @Get('sharing')
+  sharing() { return this.console.sharing(); }
+
+  @Put('sharing')
+  setSharing(@CurrentUser() user: Express.Request['user'], @Body() input: CourseSharingDto) {
+    return this.console.setCourseSharing(user.id, input.courseSharing);
   }
 
   @Post('claude/login')

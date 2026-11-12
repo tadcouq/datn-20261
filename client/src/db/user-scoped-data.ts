@@ -126,6 +126,10 @@ export const SERVER_SCOPED_V10_SQL: readonly string[] = [
   `
   ALTER TABLE course_cache ADD COLUMN mode TEXT NOT NULL DEFAULT 'FULL'
     CHECK(mode IN ('TUTOR_FREE', 'PHOTO_NOTES', 'FULL'));
+  `,
+  `
+  ALTER TABLE course_cache ADD COLUMN shared_with_server INTEGER NOT NULL DEFAULT 0
+    CHECK(shared_with_server IN (0, 1));
   `
 ];
 

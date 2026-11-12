@@ -150,6 +150,23 @@ async function renderOverview() {
   const s = await api('GET', '/admin/overview');
   const overall = { ok: ['Hoạt động bình thường', 'ok'], degraded: ['Suy giảm', 'warn'], down: ['Ngừng hoạt động', 'bad'] }[s.overall] || [s.overall, 'warn'];
   const counts = (values) => Object.entries(values || {}).map(([key, value]) => `${key}: ${value}`).join(' · ') || '—';
+  const sharing = await api('GET', '/admin/sharing');
+  const sharingCard = el('div', { class: 'card' },
+    el('h2', { text: 'Chia sẻ môn học trong server' }),
+    kv([
+      ['Chia sẻ giữa thành viên', sharing.courseSharing ? badge('Đang bật', 'ok') : badge('Đã tắt', 'warn')],
+      ['Môn đang được chia sẻ', String(sharing.sharedCourses)]
+    ]),
+    el('p', { class: 'muted', text: 'Chủ môn tự bật chia sẻ cho từng môn; thành viên khác chỉ xem được tài liệu và thẻ đã duyệt. Tắt công tắc này sẽ ẩn mọi môn đã chia sẻ, cài đặt của từng môn được giữ nguyên.' }),
+    el('div', { class: 'row' },
+      el('button', { class: sharing.courseSharing ? 'ghost' : '', text: sharing.courseSharing ? 'Tắt chia sẻ' : 'Bật chia sẻ', onclick: async (event) => {
+        event.target.disabled = true;
+        try {
+          await api('PUT', '/admin/sharing', { courseSharing: !sharing.courseSharing });
+          flash(sharing.courseSharing ? 'Đã tắt chia sẻ môn học.' : 'Đã bật chia sẻ môn học.');
+        } catch (error) { fail(error); }
+        reload();
+      } })));
   return el('div', {},
     el('div', { class: 'row bar' }, badge(overall[0], overall[1]),
       el('span', { class: 'muted', text: `Cập nhật ${when(s.generatedAt)}` }), el('button', { class: 'ghost', text: 'Làm mới', onclick: reload })),
@@ -164,6 +181,7 @@ async function renderOverview() {
         ['Người dùng', s.data?.users], ['Khoá học', s.data?.courses], ['Capture', s.data?.captures],
         ['Deck', counts(s.data?.decks)], ['Job', counts(s.data?.jobs)], ['Hàng đợi', counts(s.queue)]
       ]))),
+    sharingCard,
     el('div', { class: 'card' }, el('h2', { text: 'Worker' }), table(['Máy', 'Heartbeat', 'Công cụ'],
       s.workers.map((worker) => [`${worker.hostname} (pid ${worker.pid})`, `${worker.ageSeconds}s trước`,
         el('div', { class: 'row' }, worker.tools.map((tool) => badge(tool.name, tool.ok ? 'ok' : 'bad')))]))));

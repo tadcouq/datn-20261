@@ -58,15 +58,16 @@ describe('AdminConsoleController', () => {
 
 describe('AdminConsoleService', () => {
   function setup(login: Record<string, unknown>) {
-    const audits: { action: string; metadata?: unknown }[] = [];
+    const audits: { action: string; metadata?: unknown; resourceType?: string }[] = [];
     let invalidated = 0;
-    const settings = { tutorForMembers: false };
+    const settings = { tutorForMembers: false, courseSharing: true };
     const service = new AdminConsoleService(
       { get: (key: string) => (key === 'CLAUDE_AGENT_ENABLED' ? true : 'sonnet') } as any,
       {
-        auditLog: { create: async ({ data }: any) => { audits.push({ action: data.action, metadata: data.metadata }); } },
-        serverSetting: { upsert: async ({ update }: any) => { settings.tutorForMembers = update.tutorForMembers ?? settings.tutorForMembers; return settings; } },
-        user: { count: async () => 3 }
+        auditLog: { create: async ({ data }: any) => { audits.push({ action: data.action, metadata: data.metadata, ...(data.resourceType === 'ClaudeAgent' ? {} : { resourceType: data.resourceType }) }); } },
+        serverSetting: { upsert: async ({ update }: any) => { Object.assign(settings, update); return settings; } },
+        user: { count: async () => 3 },
+        course: { count: async () => 2 }
       } as any,
       {} as any,
       { get: async () => ({ status: 'ready' }), invalidate: () => { invalidated++; } } as any,
@@ -95,6 +96,14 @@ describe('AdminConsoleService', () => {
       { action: 'CLAUDE_ACCESS_CHANGED', metadata: { tutorForMembers: 'true' } },
       { action: 'CLAUDE_ACCESS_CHANGED', metadata: { tutorForMembers: 'false' } }
     ]);
+  });
+
+  it('switches course sharing for the whole server and audits it', async () => {
+    const { service, audits } = setup({ authStatus: async () => null, current: () => null });
+    assert.deepEqual(await service.sharing(), { courseSharing: true, sharedCourses: 2 });
+    assert.deepEqual(await service.setCourseSharing('admin', false), { courseSharing: false });
+    assert.deepEqual(await service.sharing(), { courseSharing: false, sharedCourses: 2 });
+    assert.deepEqual(audits, [{ action: 'COURSE_SHARING_CHANGED', metadata: { courseSharing: 'false' }, resourceType: 'ServerSetting' }]);
   });
 
   it('audits a completed login and forces a fresh readiness check', async () => {
