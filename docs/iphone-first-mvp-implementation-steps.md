@@ -302,7 +302,7 @@ Người dùng luôn kiểm soát Card trước khi học; Card không có ngu�
 - [x] Tái sử dụng scheduler 1/3/7/14, confidence, chờ 3 giây và queue tối đa 10.
 - [x] Card cache (`card_cache`, SQLite v9) cho phép mở phiên ôn offline; thời gian mở phiên < 1 giây chưa đo trên thiết bị.
 - [x] CardReview là event append-only, có device event ID (`POST /reviews/sync` idempotent; outbox `card_review_outbox`).
-- [x] Photo v1 và lịch sử ôn giữ nguyên, chạy song song; không xoá bảng/luồng v1.
+- [x] Photo v1 và lịch sử ôn giữ nguyên, chạy song song; không xoá bảng/luồng v1. (Đợt 8.3 đã bỏ luồng chụp Photo v1 khỏi tab Chụp; ảnh cũ xem ở "Thư viện ảnh cũ" và vẫn được ôn.)
 - Migration Photo v1 thành Card `PHOTO`: hoãn post-MVP.
 
 ### Hoàn thành khi

@@ -9,6 +9,8 @@
 - **Hiện trạng v1:** xem [tổng quan implementation hiện tại](legacy-v1-notes.md)
 - **Phạm vi MVP:** xem [các bước iPhone-first](iphone-first-mvp-implementation-steps.md). Hạng mục ghi **Post-MVP** trong tài liệu này là kiến trúc đích, không phải yêu cầu nghiệm thu MVP.
 
+> **Cập nhật Đợt 8 (12/11/2026):** nhóm, mã mời, chia sẻ ảnh Photo v1 và báo cáo vi phạm đã gỡ; thay bằng chia sẻ môn học trong server, gia sư do host mở và loại môn học. Các mục nói về Group, Invite và Report bên dưới không còn hiệu lực; Course Pack vẫn là kế hoạch Post-MVP. Xem [spec Đợt 8](superpowers/specs/2026-11-12-server-scoped-features-design.md).
+
 ## 1. Mục tiêu và ranh giới
 
 StudySnap v2 biến ảnh chụp tại lớp và slide đã nạp thành điểm nhấn, tài liệu ôn và thẻ ôn có nguồn dẫn, sau đó đưa các thẻ đã được người học chấp nhận vào lịch ôn ngắt quãng.
@@ -60,8 +62,8 @@ Các giá trị giới hạn và ngưỡng là cấu hình ban đầu, phải đ
 | ID | Tác nhân | Trách nhiệm |
 |---|---|---|
 | A1 | Người học | Khoá học, slide, capture, thẻ, ôn, AI provider, Course Pack |
-| A2 | Thành viên nhóm | Xem trước và nhập Course Pack |
-| A3 | Chủ nhóm | Quản lý nhóm và gỡ pack khỏi nhóm |
+| A2 | Thành viên nhóm (nhóm đã gỡ ở Đợt 8.2) | Xem trước và nhập Course Pack |
+| A3 | Chủ nhóm (đã gỡ ở Đợt 8.2) | Quản lý nhóm và gỡ pack khỏi nhóm |
 | A4 | Quản trị | Vận hành, seed pilot, báo cáo, provider hệ thống |
 | A5 | Hệ điều hành | Camera, file, notification, widget hậu v2 |
 | A6 | Nhà cung cấp AI | Xử lý yêu cầu LLM bên ngoài |
@@ -71,7 +73,7 @@ Các giá trị giới hạn và ngưỡng là cấu hình ban đầu, phải đ
 | S | Spike OCR, matching và sinh thẻ trên dữ liệu cố định |
 | 1 | Course/Week, Deck/Slide, Capture theo ngữ cảnh, matching và chọn tay |
 | 2 | AI provider (một cấu hình/người), Cards, duyệt và ôn |
-| 3 (Post-MVP) | Course Pack trong Group, Highlights, StudyNote |
+| 3 (Post-MVP) | Course Pack trong Group (nhóm đã gỡ ở Đợt 8.2, cần thiết kế lại), Highlights, StudyNote |
 | 4 | Pilot, KPI, NFR và vận hành |
 | Sau | Widget mới, Share Extension, OCR server (fallback Capture và trang PDF scan), migration Photo v1, Android, embeddings, multi-device sync đầy đủ |
 
@@ -98,7 +100,7 @@ Các giá trị giới hạn và ngưỡng là cấu hình ban đầu, phải đ
 | FR-17 | Heatmap | Vàng nếu còn việc; xanh khi tất cả Capture/Card của ngày đã review; có accessible label. |
 | FR-18 | Publish Course Pack (Post-MVP) | Snapshot bất biến theo version; không chứa media gốc/key. |
 | FR-19 | Import Course Pack (Post-MVP) | Fork độc lập; card về bậc đầu; map slide bằng file/text fingerprint. |
-| FR-20 | Report/remove Pack (Post-MVP) | Gỡ khỏi feed; bản đã import vẫn tồn tại. |
+| FR-20 | Report/remove Pack (Post-MVP) | Gỡ khỏi feed; bản đã import vẫn tồn tại. Báo cáo vi phạm đã gỡ ở Đợt 8.2. |
 | FR-21 | Migration v1 (Post-MVP) | Mỗi ảnh cũ thành Card `PHOTO`, giữ lịch sử và đưa vào Course “Chưa phân loại”. |
 | FR-22 | Xoá dữ liệu | Cascade DB/object/key; xoá tài khoản yêu cầu mật khẩu. |
 
@@ -225,13 +227,13 @@ Yêu cầu bắt buộc:
 ### 8.1 Runtime chạy trên server: Claude Agent (Đợt 7)
 
 - Server tự spawn `claude -p` (Claude Code CLI) ở chế độ stream-json, với mọi tool có sẵn của CLI bị tắt. Claude chỉ thấy các tool gia sư do API cung cấp qua một MCP server ở loopback, có bearer token riêng cho từng tiến trình.
-- **Chỉ admin** (`ADMIN_EMAILS`) mới thấy và dùng được, vì server là self-host cá nhân và xác thực dựa trên đăng nhập CLI của owner. Nếu muốn mở cho người khác thì phải chuyển sang `ANTHROPIC_API_KEY`.
+- **Admin** (`ADMIN_EMAILS`) luôn dùng được. Thành viên chỉ dùng khi host bật công tắc trong `/admin` và họ tự bật trong Cài đặt (Đợt 8.1, thay cho "chỉ admin" của bản đầu). Server là self-host cá nhân và xác thực dựa trên đăng nhập CLI của owner; khi dùng đăng nhập gói Claude cho thành viên, `/admin` chỉ hiện cảnh báo về điều khoản của Anthropic. `ANTHROPIC_API_KEY`, nếu có, được ưu tiên hơn đăng nhập CLI.
 - App chỉ cho chọn runtime này khi `GET /v1/ai/runtimes` trả `ready`. Điều kiện `ready`: có binary, đủ phiên bản tối thiểu, gọi thử thành công.
-- Chức năng đầu tiên chạy trên runtime là buổi học Probe → Plan → Teach theo tài liệu của Tuần. Chi tiết trong `docs/superpowers/specs/2026-11-08-claude-tutor-design.md`.
+- Chức năng đầu tiên chạy trên runtime là buổi học Probe → Plan → Teach theo tài liệu của Tuần (môn `TUTOR_FREE` không có tài liệu, gia sư dạy theo mục tiêu; Đợt 8.3). Chi tiết trong `docs/superpowers/specs/2026-11-08-claude-tutor-design.md`.
 
 ## 9. API mục tiêu
 
-Giữ Auth, Group, Invite, Report, Admin, Health, response envelope và trace ID hiện có. Bổ sung:
+Giữ Auth, Admin, Health, response envelope và trace ID hiện có (Group, Invite và Report đã gỡ ở Đợt 8.2). Bổ sung:
 
 - `POST/GET /courses`, `GET/DELETE /courses/{id}` (Week sinh tự động khi tạo Course)
 - `POST /weeks/{id}/decks`, `GET /decks/{id}`, `GET /slides/{id}/image`

@@ -2,6 +2,7 @@
 
 - **Phiên bản:** 1.2 (iPhone-first MVP, đồng bộ quyết định 31/10/2026)
 - **Ngày rà soát:** 31/10/2026
+- **Cập nhật:** 12/11/2026 (Đợt 8.5): FR-18 và FR-20 (chia sẻ ảnh, báo cáo vi phạm) đổi sang `REPLACED`; xem [spec Đợt 8](superpowers/specs/2026-11-12-server-scoped-features-design.md).
 - **Nguồn:** [đặc tả v2](studysnap-v2-solution-spec.md)
 - **Kế hoạch triển khai:** [các bước iPhone-first MVP](iphone-first-mvp-implementation-steps.md) và [migration guide](studysnap-v2-repo-migration-guide.md)
 - **Baseline v1:** [tổng quan implementation hiện tại](legacy-v1-notes.md)
@@ -15,6 +16,7 @@
 | `MISSING` | Chưa có implementation v2 |
 | `BLOCKED` | Chờ quyết định hoặc kết quả spike |
 | `DEFERRED` | Ngoài phase v2 hiện tại |
+| `REPLACED` | Đã thay bằng cơ chế khác trong Đợt 8 (không còn là hướng triển khai cũ) |
 
 Các trạng thái trên là trạng thái triển khai, không phải kết luận nghiệm thu.
 
@@ -25,7 +27,7 @@ Các trạng thái trên là trạng thái triển khai, không phải kết lu�
 | FR-01 | Course/Week | Auth bắt buộc, SQLite cache, Course list/create/detail và Week selector đã có; logout về màn login và xoá cache theo người dùng (K2, K3 đã sửa); tạo Course upsert cache (K7 đã sửa) | Prisma, CRUD và sinh Week/current-week đã chạy live; current week theo `Asia/Ho_Chi_Minh` (K8 đã sửa) | UAT iPhone đổi tài khoản, ownership integration test | 2 | PARTIAL |
 | FR-02 | Deck ingest | Files picker PDF/PPTX, hàng đợi SQLite và retry/status đã có; file được copy vào `documentDirectory` (K4), queue single-flight (K5), enum dùng chung + migration v6 (K1); 401 chỉ tạm dừng job, đăng nhập lại chạy tiếp (K14); nút Thử lại cho Deck `FAILED` (K15) | Upload/idempotency/MinIO/BullMQ/LibreOffice/Poppler/Sharp đã chạy E2E với PDF; chỉ `FAILED` ở lần thử cuối, reconcile job mồ côi/stalled (K9), profile LibreOffice riêng (K10); `POST /decks/{id}/retry` (K15) | PPTX/failure fixtures, restart/device UAT; OCR trang scan hoãn | 3/4 | PARTIAL |
 | FR-03 | Slide browser | Grid thumbnail theo Deck (lọc theo `deckId`, K6 đã sửa); chưa viewer toàn màn hình/cache offline | Có Slide, list theo Week và signed private image | Viewer/cache, ownership integration test và device UAT | 4 | PARTIAL |
-| FR-04 | Context Capture | Màn `captures/new` gắn Course/Week, ảnh lưu `documentDirectory/slide-captures/`, outbox `capture_jobs` (migration v7) có idempotency/retry; module `vision-ocr`; ảnh không rời thiết bị | `CapturesModule`: tạo (Idempotency-Key UUID, replay 24h), list theo Week, get | UAT dev build iPhone (Vision thật, kill/offline) | 5 | IMPLEMENTED, chờ UAT |
+| FR-04 | Context Capture | Màn `captures/new` gắn Course/Week (Đợt 8.3: chỉ môn `FULL`/`PHOTO_NOTES`), ảnh lưu `documentDirectory/slide-captures/`, outbox `capture_jobs` (migration v7) có idempotency/retry; module `vision-ocr`; ảnh không rời thiết bị | `CapturesModule`: tạo (Idempotency-Key UUID, replay 24h), list theo Week, get | UAT dev build iPhone (Vision thật, kill/offline) | 5 | IMPLEMENTED, chờ UAT |
 | FR-05 | Marks/note | Có note v1; chưa có vùng `[0,1]` | Chưa có marks API/schema đầy đủ | Hoãn region editor; note tối thiểu đi cùng Capture/Card | Sau MVP | DEFERRED |
 | FR-06 | Slide match | Màn xác nhận: 1 gợi ý + tối đa 3 lựa chọn + “Không thuộc slide”, bắt buộc chọn; xác nhận offline qua outbox SQLite v8, gợi ý được cache (K16) | `rankSlides`/`matchConfidence`; Capture `SUGGESTED`/`PENDING`, không tự gắn; confirm idempotent, chặn slide khác tuần (`CAPTURE_SLIDE_NOT_IN_WEEK`) và khi có Card ACCEPTED; match lại capture `PENDING` khi Deck READY | Đo top-1/top-3 trên dataset thật | 5/6 | IMPLEMENTED, chờ đo |
 | FR-07 | Highlight | Không có | Không có | Ngoài lát dọc iPhone-first hiện tại | Sau MVP | DEFERRED |
@@ -39,12 +41,12 @@ Các trạng thái trên là trạng thái triển khai, không phải kết lu�
 | FR-15 | Flip review | Tab Ôn tập: thẻ `ACCEPTED` trước, ảnh v1 sau, tối đa 10 mục; confidence/3 giây/lật thẻ/3 mức; ôn được offline | Như FR-14 | UAT trên thiết bị | 8 | IMPLEMENTED, chờ UAT |
 | FR-16 | Local reminder | `refreshReviewReminder` lấy hạn sớm nhất của ảnh và thẻ; sync khi mở app/đăng nhập rồi đặt lại nhắc | Không cần server lõi | Device regression UAT | 8 | IMPLEMENTED, chờ UAT |
 | FR-17 | Heatmap v2 | Có heatmap v1 + labels | Chưa có aggregate CardReview | Chuyển nguồn sang CardReview; chốt quy tắc màu sau MVP nếu cần | 8 | PARTIAL |
-| FR-18 | Publish Course Pack | Chia sẻ ảnh v1 | `Share` photo-first | Social/Course Pack nằm ngoài MVP | Sau MVP | DEFERRED |
+| FR-18 | Publish Course Pack | Chia sẻ ảnh v1 đã gỡ (Đợt 8.2) | `Share` photo-first đã gỡ (Đợt 8.2); chia sẻ môn học trong server (Đợt 8.4) chỉ đọc, không phải snapshot pack | Thay bằng chia sẻ môn học trong server; Course Pack (snapshot/version) vẫn nằm ngoài MVP | Sau MVP | REPLACED |
 | FR-19 | Import Course Pack | Không có | Không có | Social/Course Pack nằm ngoài MVP | Sau MVP | DEFERRED |
-| FR-20 | Report/remove Pack | Có report/remove Share | Group/Admin/RBAC tái sử dụng được | Pack moderation nằm ngoài MVP | Sau MVP | DEFERRED |
+| FR-20 | Report/remove Pack | Report/remove Share đã gỡ (Đợt 8.2) | Báo cáo vi phạm đã gỡ (Đợt 8.2); host dùng công tắc tổng `courseSharing` trong `/admin` | Thay bằng chia sẻ môn học trong server (Đợt 8.4, chỉ đọc); pack moderation nằm ngoài MVP | Sau MVP | REPLACED |
 | FR-21 | v1 migration | Có Photo/Review SQLite | Có model Card/Course nhưng chưa migration client | Hoãn theo quyết định 31/10/2026; Photo v1 chạy song song | Sau MVP | DEFERRED |
-| FR-23 | Gia sư AI (Claude Agent server) | Chưa có, UI để đợt sau | Đợt 7: runtime `claude -p` stream-json chỉ cho admin, readiness `/ai/runtimes`, buổi học Probe → Plan → Teach qua tool MCP nội bộ, SSE; spec `docs/superpowers/specs/2026-11-08-claude-tutor-design.md` | Server xong kèm test với fake CLI (`src/ai/claude-cli`, `src/tutor`), contract `/ai/runtimes` + `/tutor/sessions/*`, Docker + `docs/deployment.md` §6; còn build image, smoke với Claude thật, rồi UI | 10 | IMPLEMENTED (server), chờ smoke |
-| FR-22 | Deletion | Có local/account/share deletion; logout/xoá tài khoản xoá cache v5, queue và file upload (K3) | FK v2 cascade; xoá tài khoản xoá prefix `users/<id>/` trên MinIO (K12) | Xoá Course cascade object; UAT | 9 | PARTIAL |
+| FR-23 | Gia sư AI (Claude Agent server) | Chưa có, UI để đợt sau | Đợt 7: runtime `claude -p` stream-json; admin luôn dùng, thành viên khi host mở và tự bật (Đợt 8.1), readiness `/ai/runtimes`, buổi học Probe → Plan → Teach qua tool MCP nội bộ, SSE; spec `docs/superpowers/specs/2026-11-08-claude-tutor-design.md` | Server xong kèm test với fake CLI (`src/ai/claude-cli`, `src/tutor`), contract `/ai/runtimes` + `/tutor/sessions/*`, Docker + `docs/deployment.md` §6; còn build image, smoke với Claude thật, rồi UI | 10 | IMPLEMENTED (server), chờ smoke |
+| FR-22 | Deletion | Có local/account deletion (share deletion đã gỡ, Đợt 8.2); logout/xoá tài khoản xoá cache v5, queue và file upload (K3) | FK v2 cascade; xoá tài khoản xoá prefix `users/<id>/` trên MinIO (K12) | Xoá Course cascade object; UAT | 9 | PARTIAL |
 
 ## 3. Truy vết kiến trúc và API
 
@@ -72,9 +74,9 @@ Các trạng thái trên là trạng thái triển khai, không phải kết lu�
 | 10 users, 2 AI jobs/user | Load test | Chưa có workers | BullMQ concurrency/load suite |
 | Encrypted API key | Security test/code review | Chưa có key store | AES-256-GCM, write-only, `last4`, no plaintext logs; rotation hoãn |
 | SSRF defense | Adversarial integration tests | Chưa có custom endpoints | Bắt buộc vì có `OPENAI_COMPATIBLE`: DNS/IP/rebinding/redirect/size/timeout tests |
-| Ownership | Unauthorized API tests | Có Group/Share RBAC | Mọi Course/Week/Slide/Card/Pack resource |
-| Privacy/consent | E2E + log/object inspection | Có strip metadata cho Share | Ảnh Capture không rời thiết bị; consent ghi rõ text gửi tới provider |
-| Copyright boundary | Manifest/schema tests | Share chứa ảnh | Pack must exclude original slide/photo |
+| Ownership | Unauthorized API tests | Group/Share RBAC đã gỡ (Đợt 8.2); chia sẻ môn học chỉ đọc qua `/shared/*` | Mọi Course/Week/Slide/Card/Pack resource |
+| Privacy/consent | E2E + log/object inspection | Strip metadata cho Share đã gỡ cùng photo share (Đợt 8.2) | Ảnh Capture không rời thiết bị; consent ghi rõ text gửi tới provider |
+| Copyright boundary | Manifest/schema tests | Photo share đã gỡ (Đợt 8.2) | Pack must exclude original slide/photo |
 | Restart/idempotency | Kill/restart workers | Upload idempotency có thể tái sử dụng | Mọi ProcessingJob/generation/review/import |
 | Backup/restore | Restore drill | Có scripts, chưa có bằng chứng drill v2 | PostgreSQL + MinIO v2 objects |
 | AI quality | Fixed evaluation set | Chưa có | top-1/top-3, acceptance, factual-error gates |

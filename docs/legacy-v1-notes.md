@@ -2,6 +2,8 @@
 
 Tài liệu này lưu bối cảnh của hướng **photo-first/local-first v1** đến ngày 23/10/2026. Nó không phải roadmap, kiến trúc đích hay checklist phát hành hiện hành.
 
+> Đợt 8 (12/11/2026) đã gỡ nhóm, mã mời, chia sẻ ảnh Photo v1 và báo cáo vi phạm (Đợt 8.2), và bỏ luồng chụp Photo v1 khỏi tab Chụp (Đợt 8.3). Các mục Group/Share/Social bên dưới là bối cảnh cũ; xem [spec Đợt 8](superpowers/specs/2026-11-12-server-scoped-features-design.md).
+
 Nguồn hiện hành:
 
 - [Đặc tả StudySnap v2](studysnap-v2-solution-spec.md)
