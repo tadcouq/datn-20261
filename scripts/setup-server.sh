@@ -64,6 +64,7 @@ setup_local() {
 
 StudySnap local server is running.
   API (enter in the app: Settings → Dev mode):  http://$host:3000/v1
+  Admin console (sign in as owner@studysnap.local): http://$host:3000/admin
   Status page:                                   http://$host:3000/status
   MinIO console:                                 http://$host:19001
   Test accounts: owner@studysnap.local / StudySnapDev123!
@@ -118,6 +119,7 @@ EOF
 
 StudySnap production server is running.
   API base URL (client EXPO_PUBLIC_API_BASE_URL): https://$api_domain/v1
+  Admin console (sign in with an ADMIN_EMAILS account): https://$api_domain/admin
   Status page: https://$api_domain/status${token:+?token=$token}
 EOF
 }

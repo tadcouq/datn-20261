@@ -24,6 +24,7 @@ import {
 import { useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 import { deleteAllLocalData, exportLocalMetadata } from '@/privacy/local-data';
+import { BUILD_VERSION } from '@/config/build-version';
 
 export default function SettingsScreen() {
   useLanguage();
@@ -189,6 +190,7 @@ export default function SettingsScreen() {
           <ListRow icon="wrench.and.screwdriver" title="Dev mode" subtitle={t("Máy chủ và kiểm tra kết nối")} onPress={() => router.push('/developer-settings')} />
         </Card>
         <AccountSettings />
+        <Text selectable style={styles.version}>{t("Phiên bản {0}", { 0: BUILD_VERSION })}</Text>
       </ScrollView>}
     </SafeAreaView>
   );
@@ -203,6 +205,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   flex: { flex: 1 },
   title: { color: colors.text, fontSize: 18, fontWeight: '900' },
   description: { color: colors.muted, lineHeight: 21, marginTop: 4 },
+  version: { color: colors.muted, fontSize: 13, textAlign: 'center' },
   label: { color: colors.text, fontWeight: '800' },
   input: { minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, color: colors.text },
   dataActions: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },

@@ -527,5 +527,6 @@
   "Không tải được môn học được chia sẻ.": "Could not load this shared course.",
   "Chỉ xem. Môn học này do thành viên khác chia sẻ.": "View only. This course is shared by another member.",
   "Chưa có thẻ đã duyệt trong tuần này.": "No accepted cards in this week yet.",
-  "Thẻ đã duyệt": "Accepted cards"
+  "Thẻ đã duyệt": "Accepted cards",
+  "Phiên bản {0}": "Version {0}"
 }
