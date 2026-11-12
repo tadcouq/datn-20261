@@ -88,12 +88,12 @@ tài khoản StudySnap có email trong `ADMIN_EMAILS`; tài khoản khác bị t
 `sessionStorage` của tab. Gồm bốn tab:
 
 - **Tổng quan**: cùng dữ liệu với `/status`, không cần `STATUS_PAGE_TOKEN`.
-- **Claude Agent**: trạng thái sẵn sàng, tài khoản Claude của CLI, nút Kiểm tra lại, Đăng nhập và Đăng xuất (xem §6).
+- **Claude Agent**: trạng thái sẵn sàng, tài khoản Claude của CLI, công tắc cho thành viên dùng gia sư, nút Kiểm tra lại, Đăng nhập và Đăng xuất (xem §6).
 - **Báo cáo**: xem ảnh, gỡ nội dung hoặc bỏ qua các báo cáo đang mở.
 - **Phiên gia sư**: 50 phiên gần nhất kèm trạng thái, token và chi phí.
 
-API phía sau là `/v1/admin/*` (JWT + `ADMIN_EMAILS`). Đăng nhập, đăng xuất Claude và xử lý báo
-cáo đều ghi `audit_logs`.
+API phía sau là `/v1/admin/*` (JWT + `ADMIN_EMAILS`). Đăng nhập, đăng xuất Claude, đổi công tắc gia sư
+cho thành viên và xử lý báo cáo đều ghi `audit_logs`.
 
 ## 5. Client trỏ tới server nào
 
@@ -106,11 +106,17 @@ cáo đều ghi `audit_logs`.
 
 ## 6. Claude Agent (server)
 
-Runtime gia sư AI chạy `claude` CLI (Claude Code) bên trong container API, **chỉ dành cho admin**
-(email trong `ADMIN_EMAILS`). Server là self-host cá nhân nên CLI dùng đăng nhập Claude của chính
-owner; không mở runtime này cho tài khoản khác (Anthropic không cho bên thứ ba cung cấp đăng nhập
-claude.ai/hạn mức subscription cho người dùng của sản phẩm). Muốn mở cho người khác thì chuyển sang
-`ANTHROPIC_API_KEY`.
+Runtime gia sư AI chạy `claude` CLI (Claude Code) bên trong container API. Quyền dùng có hai tầng:
+
+- **Chủ host** (email trong `ADMIN_EMAILS`) luôn dùng được. Muốn cho thành viên khác dùng, bật
+  công tắc **Cho thành viên dùng gia sư Claude** ở tab Claude Agent của `/admin` (lưu trong DB,
+  mặc định đóng, ghi audit `CLAUDE_ACCESS_CHANGED`). Đóng công tắc chỉ chặn buổi học mới; buổi
+  đang dở vẫn kết thúc được.
+- **Mỗi người dùng** tự bật **Gia sư AI** trong Cài đặt của app (mặc định tắt). Không giới hạn mức dùng.
+
+**Nên dùng `ANTHROPIC_API_KEY` khi mở cho thành viên.** Anthropic không cho dùng đăng nhập
+claude.ai/hạn mức gói Claude để phục vụ người khác. Server không chặn việc này: khi công tắc bật mà
+nguồn xác thực không phải `api-key`, `/admin` chỉ hiện cảnh báo và chủ host tự chịu trách nhiệm.
 
 1. Bật: đặt `CLAUDE_AGENT_ENABLED=true` (tuỳ chọn `CLAUDE_CLI_MODEL=sonnet|opus|haiku`) rồi
    `docker compose --profile app up -d --build api`. Image cài sẵn Claude Code CLI 2.1.311.
@@ -128,8 +134,9 @@ claude.ai/hạn mức subscription cho người dùng của sản phẩm). Muố
    `curl -H "Authorization: Bearer $TOKEN" "http://<host>:3000/v1/ai/runtimes?refresh=1"`.
    Kết quả phải là `ready`. Các trạng thái khác: `disabled`, `not-installed`,
    `update-required` (dưới `CLAUDE_CLI_MIN_VERSION`), `not-authenticated`, `error` (kèm `message`).
-4. Trên app (tài khoản admin), mở một môn học, chọn tuần có slide `READY` hoặc ảnh đã gắn slide.
-   Thẻ **Gia sư AI** chỉ hiện khi bước 3 ra `ready`; người dùng khác không thấy gì. Nhập mục tiêu (không
+4. Trên app (admin, hoặc thành viên khi host đã mở công tắc và họ đã bật **Gia sư AI** trong Cài đặt), mở một
+   môn học, chọn tuần có slide `READY` hoặc ảnh đã gắn slide. Thẻ **Gia sư AI** chỉ hiện khi bước 3 ra `ready`;
+   khi host chưa mở, thành viên không thấy gì. Nhập mục tiêu (không
    bắt buộc), bấm **Học với gia sư**. Mỗi tài khoản chỉ có một buổi đang chạy; **Tiếp tục buổi học** mở
    lại buổi đó, còn **Bắt đầu buổi mới** sẽ kết thúc buổi cũ. Việc sinh Card vẫn dùng provider hệ thống.
 

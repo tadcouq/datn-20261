@@ -28,10 +28,23 @@ export class AdminConsoleService {
       enabled: this.config.get('CLAUDE_AGENT_ENABLED', { infer: true }),
       model: this.config.get('CLAUDE_CLI_MODEL', { infer: true }),
       authSource: authSourceOf(process.env),
+      tutorForMembers: (await this.setting()).tutorForMembers,
+      tutorOptInCount: await this.prisma.user.count({ where: { tutorOptIn: true, deletedAt: null } }),
       readiness,
       auth,
       login: this.login.current()
     };
+  }
+
+  /** Opens or closes the tutor for members. Existing lessons stay with their owners. */
+  async setTutorForMembers(adminId: string, tutorForMembers: boolean) {
+    await this.prisma.serverSetting.upsert({ where: { id: 1 }, create: { id: 1, tutorForMembers }, update: { tutorForMembers } });
+    await this.audit(adminId, 'CLAUDE_ACCESS_CHANGED', { tutorForMembers: String(tutorForMembers) });
+    return { tutorForMembers };
+  }
+
+  private setting() {
+    return this.prisma.serverSetting.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} });
   }
 
   async startLogin(adminId: string) {

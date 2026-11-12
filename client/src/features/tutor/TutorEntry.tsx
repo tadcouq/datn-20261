@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { ApiError } from '@/api/http';
-import { createTutorSession, endTutor, getAiRuntimes, listTutorSessions, type AiRuntimes, type TutorSessionView } from '@/api/tutor';
+import { createTutorSession, endTutor, getAiRuntimes, listTutorSessions, setTutorPreference, type AiRuntimes, type TutorSessionView } from '@/api/tutor';
 import { Button, Card, StatusBadge } from '@/components/ui';
 import { isTutorActive } from '@/domain/tutor';
 import { getLocale, t } from '@/i18n/core';
@@ -11,8 +11,9 @@ import { useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 
 /**
- * "Learn with the AI tutor" card on a course week. Only the server admin gets Claude Agent from
- * /ai/runtimes, so for everyone else this renders nothing.
+ * "Learn with the AI tutor" card on a course week. /ai/runtimes only lists Claude Agent for the admin
+ * or once the host opened it for members, so otherwise this renders nothing. Offered but not yet
+ * switched on by the user shows a small prompt to turn it on.
  */
 export function TutorEntry({ weekId }: { weekId: string }) {
   const styles = useThemedStyles(createStyles);
@@ -21,11 +22,12 @@ export function TutorEntry({ weekId }: { weekId: string }) {
   const [sessions, setSessions] = useState<TutorSessionView[]>([]);
   const [goal, setGoal] = useState('');
   const [starting, setStarting] = useState(false);
+  const [enabling, setEnabling] = useState(false);
 
   const load = useCallback(async () => {
     const runtimes = await getAiRuntimes().catch(() => ({} as AiRuntimes));
     setRuntime(runtimes.claudeAgent ?? null);
-    if (runtimes.claudeAgent?.status === 'ready') setSessions(await listTutorSessions(weekId).catch(() => []));
+    if (runtimes.claudeAgent?.optedIn && runtimes.claudeAgent.status === 'ready') setSessions(await listTutorSessions(weekId).catch(() => []));
   }, [weekId]);
 
   useEffect(() => { setSessions([]); setRuntime(null); }, [weekId]);
@@ -33,11 +35,30 @@ export function TutorEntry({ weekId }: { weekId: string }) {
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   if (!runtime) return null;
+  if (!runtime.optedIn) {
+    return <Card>
+      <Text style={styles.title}>{t('Gia sư AI')}</Text>
+      <Text style={styles.muted}>{t('Server này có gia sư AI. Bật trong Cài đặt, hoặc bật nhanh tại đây.')}</Text>
+      <Button label={t('Bật gia sư AI')} loading={enabling} onPress={() => void enable()} />
+    </Card>;
+  }
   if (runtime.status !== 'ready') {
     return <Card>
       <Text style={styles.title}>{t('Gia sư AI')}</Text>
       <Text style={styles.muted}>{t('Claude Agent trên server chưa sẵn sàng.')}{runtime.message ? ` ${runtime.message}` : ''}</Text>
     </Card>;
+  }
+
+  async function enable(): Promise<void> {
+    setEnabling(true);
+    try {
+      await setTutorPreference(true);
+      await load();
+    } catch (cause) {
+      Alert.alert(t('Không lưu được'), cause instanceof Error ? t(cause.message) : t('Vui lòng thử lại.'));
+    } finally {
+      setEnabling(false);
+    }
   }
 
   const active = sessions.find((session) => isTutorActive(session.status));
@@ -69,7 +90,7 @@ export function TutorEntry({ weekId }: { weekId: string }) {
   return <Card>
     <View style={styles.header}>
       <Text style={styles.title}>{t('Gia sư AI')}</Text>
-      <StatusBadge label={t('Claude · chỉ admin')} tone="success" />
+      <StatusBadge label={t('Claude · do server cung cấp')} tone="success" />
     </View>
     <Text style={styles.muted}>{t('Gia sư hỏi bạn biết gì trước, lập kế hoạch rồi giảng theo slide của tuần này và kiểm tra lại.')}</Text>
     {active ? <Button label={t('Tiếp tục buổi học')} icon="play.fill" onPress={() => open(active.id)} /> : null}
@@ -94,6 +115,8 @@ export function TutorEntry({ weekId }: { weekId: string }) {
 
 function startError(cause: unknown): string {
   if (cause instanceof ApiError && cause.code === 'TUTOR_WEEK_EMPTY') return t('Tuần này chưa có slide hay ảnh chụp đã gắn slide để gia sư dựa vào.');
+  if (cause instanceof ApiError && cause.code === 'TUTOR_NOT_OFFERED') return t('Server này đã tắt gia sư AI cho thành viên.');
+  if (cause instanceof ApiError && cause.code === 'TUTOR_NOT_ENABLED') return t('Hãy bật gia sư AI trong Cài đặt trước.');
   if (cause instanceof ApiError && cause.code === 'TUTOR_SESSION_ACTIVE') return t('Đang có một buổi học khác chưa kết thúc. Hãy mở buổi đó và kết thúc trước.');
   return cause instanceof Error ? t(cause.message) : t('Vui lòng thử lại.');
 }

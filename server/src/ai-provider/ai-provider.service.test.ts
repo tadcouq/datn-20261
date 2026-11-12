@@ -39,7 +39,7 @@ function harness(options: { masterKey?: string; system?: Record<string, string>;
       }
     };
   }) as any;
-  const gate = options.gate ?? { isAdmin: () => false, readiness: async () => ({ status: 'disabled' }) };
+  const gate = options.gate ?? { isAdmin: () => false, access: async () => ({ offered: false, optedIn: false }), readiness: async () => ({ status: 'disabled' }) };
   return { service: new AiProviderService(prisma, ai, gate), ai, used, row: () => row };
 }
 
@@ -149,18 +149,23 @@ describe('AiProviderService', () => {
   });
 
   describe('Claude Agent (server)', () => {
+    let opened = false;
     const gate = (status: string) => ({
       isAdmin: (email: string) => email === 'owner@studysnap.local',
+      access: async (user: { email: string }) => ({ offered: user.email === 'owner@studysnap.local' || opened, optedIn: false }),
       readiness: async () => ({ status }) as any
     });
     const owner = { email: 'owner@studysnap.local' };
 
-    it('is refused to non-admin accounts', async () => {
+    it('is refused to members while the host has not opened it, and allowed once it has', async () => {
       const { service } = harness({ gate: gate('ready') });
       await assert.rejects(
         service.save('owner', { provider: 'CLAUDE_AGENT' }, { email: 'someone@example.com' }),
-        (error: any) => error.response?.code === 'ADMIN_REQUIRED'
+        (error: any) => error.response?.code === 'TUTOR_NOT_OFFERED'
       );
+      opened = true;
+      assert.equal((await service.save('owner', { provider: 'CLAUDE_AGENT' }, { email: 'someone@example.com' })).provider, 'CLAUDE_AGENT');
+      opened = false;
     });
 
     it('is refused while the server CLI is not ready', async () => {

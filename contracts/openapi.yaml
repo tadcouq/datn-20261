@@ -1726,6 +1726,12 @@ paths:
                         $ref: "#/components/schemas/AiProviderConfig"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: TUTOR_NOT_OFFERED — chọn CLAUDE_AGENT khi host chưa mở cho thành viên
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
         "422":
           description: VALIDATION_FAILED, AI_KEY_REQUIRED hoặc AI_BASE_URL_UNSAFE
           content:
@@ -1755,6 +1761,75 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "429":
           $ref: "#/components/responses/RateLimited"
+
+  /me/tutor:
+    get:
+      tags: [Tutor]
+      operationId: getTutorPreference
+      summary: Host có mở gia sư không và người gọi đã bật chưa
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Trạng thái gia sư của người gọi
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/TutorPreference"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    put:
+      tags: [Tutor]
+      operationId: setTutorPreference
+      summary: Bật hoặc tắt gia sư AI cho chính mình
+      description: >-
+        Mặc định tắt. Bật khi host chưa mở gia sư cho thành viên (và người gọi không phải admin)
+        trả 403 TUTOR_NOT_OFFERED; tắt luôn được phép.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        "200":
+          description: Đã lưu
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/TutorPreference"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: TUTOR_NOT_OFFERED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
 
   /me/ai-provider/test:
     post:
@@ -1810,8 +1885,10 @@ paths:
       operationId: listAiRuntimes
       summary: Runtime AI chạy trên server mà người gọi được chọn
       description: >-
-        Chỉ admin (ADMIN_EMAILS) nhận claudeAgent; tài khoản khác nhận object rỗng. App chỉ hiện
-        lựa chọn "Claude Agent (server)" khi claudeAgent.status là ready. refresh=1 kiểm tra lại ngay
+        Admin (ADMIN_EMAILS) luôn nhận claudeAgent; thành viên chỉ nhận khi host đã bật "Cho thành
+        viên dùng gia sư Claude" trong /admin, nếu không nhận object rỗng. claudeAgent.optedIn là lựa
+        chọn của chính người gọi (PUT /me/tutor). App chỉ hiện lựa chọn "Claude Agent (server)" khi
+        claudeAgent.status là ready. refresh=1 kiểm tra lại ngay
         (chạy Claude CLI một lần), nếu không dùng kết quả cache 5 phút.
       x-implementation-status: implemented
       security:
@@ -1866,7 +1943,13 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/AdminRequired"
+          description: >-
+            TUTOR_NOT_OFFERED (host chưa mở gia sư cho thành viên) hoặc TUTOR_NOT_ENABLED (người dùng
+            chưa bật gia sư trong Cài đặt). Admin luôn được mở nhưng vẫn phải tự bật.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
         "404":
           $ref: "#/components/responses/WeekNotFound"
         "409":
@@ -1909,8 +1992,6 @@ paths:
                           $ref: "#/components/schemas/TutorSession"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/AdminRequired"
   /tutor/sessions/{id}:
     get:
       tags: [Tutor]
@@ -1936,8 +2017,6 @@ paths:
                         $ref: "#/components/schemas/TutorSessionDetail"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/AdminRequired"
         "404":
           description: TUTOR_SESSION_NOT_FOUND
           content:
@@ -1971,8 +2050,6 @@ paths:
                 type: string
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/AdminRequired"
         "404":
           description: TUTOR_SESSION_NOT_FOUND
           content:
@@ -2015,8 +2092,6 @@ paths:
                           accepted: { type: boolean, enum: [true] }
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/AdminRequired"
         "404":
           description: TUTOR_SESSION_NOT_FOUND
           content:
@@ -2061,8 +2136,6 @@ paths:
                           accepted: { type: boolean, enum: [true] }
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/AdminRequired"
         "404":
           description: TUTOR_SESSION_NOT_FOUND
           content:
@@ -2099,8 +2172,6 @@ paths:
                         $ref: "#/components/schemas/TutorSession"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/AdminRequired"
         "404":
           description: TUTOR_SESSION_NOT_FOUND
           content:
@@ -2326,6 +2397,53 @@ paths:
           $ref: "#/components/responses/AdminRequired"
         "429":
           $ref: "#/components/responses/RateLimited"
+
+  /admin/claude/access:
+    put:
+      tags: [Admin]
+      operationId: setAdminClaudeAccess
+      summary: Mở hoặc đóng gia sư Claude cho thành viên
+      description: >-
+        Lưu trong DB (server_settings), mặc định đóng, ghi audit CLAUDE_ACCESS_CHANGED. Đóng chỉ chặn
+        buổi học mới; buổi đang dở vẫn xem, trả lời và kết thúc được. Khi mở mà authSource không phải
+        api-key, /admin chỉ cảnh báo, server không chặn.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [tutorForMembers]
+              properties:
+                tutorForMembers: { type: boolean }
+      responses:
+        "200":
+          description: Đã lưu
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [tutorForMembers]
+                        properties:
+                          tutorForMembers: { type: boolean }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "422":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
 
   /admin/claude/login:
     post:
@@ -3223,7 +3341,7 @@ components:
       type: string
       enum: [ANTHROPIC, OPENAI, OPENAI_COMPATIBLE, GEMINI, DEEPSEEK, APPLE_ON_DEVICE, APPLE_PCC, CLAUDE_AGENT]
       description: >-
-        CLAUDE_AGENT chỉ admin chọn được khi GET /ai/runtimes báo ready; chạy `claude` CLI của owner
+        CLAUDE_AGENT chọn được (admin, hoặc thành viên khi host đã mở) khi GET /ai/runtimes báo ready; chạy `claude` CLI của owner
         trên server, model sonnet, opus hoặc haiku (mặc định sonnet), không có key; Card vẫn sinh
         bằng provider hệ thống.
         APPLE_ON_DEVICE là Apple Intelligence trên iPhone (FoundationModels, iOS 26+), model cố định
@@ -3565,7 +3683,19 @@ components:
       additionalProperties: false
       properties:
         claudeAgent:
-          $ref: "#/components/schemas/ClaudeAgentReadiness"
+          allOf:
+            - $ref: "#/components/schemas/ClaudeAgentReadiness"
+            - type: object
+              required: [optedIn]
+              properties:
+                optedIn: { type: boolean, description: "Người gọi đã bật gia sư trong Cài đặt (User.tutorOptIn)" }
+    TutorPreference:
+      type: object
+      additionalProperties: false
+      required: [offered, optedIn]
+      properties:
+        offered: { type: boolean, description: "Admin, hoặc host đã bật công tắc cho thành viên" }
+        optedIn: { type: boolean }
     ClaudeAgentReadiness:
       type: object
       additionalProperties: false
@@ -3597,9 +3727,11 @@ components:
         expiresAt: { type: string, format: date-time }
     AdminClaudeState:
       type: object
-      required: [enabled, model, authSource, readiness, auth, login]
+      required: [enabled, model, authSource, tutorForMembers, tutorOptInCount, readiness, auth, login]
       properties:
         enabled: { type: boolean }
+        tutorForMembers: { type: boolean, description: "Host cho thành viên dùng gia sư (server_settings)" }
+        tutorOptInCount: { type: integer, minimum: 0, description: "Số người dùng đã tự bật gia sư" }
         model: { type: string, enum: [sonnet, opus, haiku] }
         authSource: { type: string, enum: [api-key, oauth-token, cli-login] }
         readiness:

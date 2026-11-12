@@ -98,10 +98,10 @@ export class AiProviderService {
     return { ...this.toResponse(saved), keysEnabled: this.ai.cipher !== null };
   }
 
-  /** Claude Agent runs on the server through the owner's CLI login: admin only, and only once the CLI answers. */
+  /** Claude Agent runs on the server's CLI: for the admin or, once the host opens it, any member; only once the CLI answers. */
   private async saveServerRun(ownerId: string, model: string | undefined, email: string | undefined) {
-    if (!this.claude.isAdmin(email)) {
-      throw new DomainException(HttpStatus.FORBIDDEN, 'ADMIN_REQUIRED', 'Chỉ quản trị hệ thống được dùng Claude Agent.');
+    if (!(await this.claude.access({ id: ownerId, email })).offered) {
+      throw new DomainException(HttpStatus.FORBIDDEN, 'TUTOR_NOT_OFFERED', 'Máy chủ này chưa mở Claude Agent cho thành viên.');
     }
     const alias = (model ?? 'sonnet').trim();
     if (!(CLAUDE_AGENT_MODELS as readonly string[]).includes(alias)) {

@@ -61,7 +61,7 @@ function fakePrisma(options: { emptyWeek?: boolean; slowPhaseUpdate?: boolean } 
   return { prisma, sessions, events, nodes, audits };
 }
 
-function harness(scripts: FakeStep[][], options: { admin?: boolean; ready?: boolean; emptyWeek?: boolean; slowPhaseUpdate?: boolean } = {}) {
+function harness(scripts: FakeStep[][], options: { offered?: boolean; optedIn?: boolean; ready?: boolean; emptyWeek?: boolean; slowPhaseUpdate?: boolean } = {}) {
   const db = fakePrisma(options);
   const logs: string[] = [];
   let invalidated = 0;
@@ -70,15 +70,17 @@ function harness(scripts: FakeStep[][], options: { admin?: boolean; ready?: bool
     logs.push(fake.stdinLog);
     return ClaudeCliProcess.start({ ...start, bin: fake.bin, binArgs: fake.binArgs });
   };
+  const access = { offered: options.offered !== false, optedIn: options.optedIn !== false };
   const gate = {
-    isAdmin: (email: string | null | undefined) => options.admin !== false && email === OWNER.email,
+    isAdmin: (email: string | null | undefined) => email === OWNER.email,
+    access: async () => ({ ...access }),
     readiness: async () => ({ status: options.ready === false ? 'not-authenticated' : 'ready' }) as any
   };
   const readiness = { invalidate: () => { invalidated++; } } as any;
   const env: Record<string, unknown> = { CLAUDE_CLI_MODEL: 'sonnet', CLAUDE_TURN_TIMEOUT_MS: 10_000, CLAUDE_IDLE_MS: 10_000, TUTOR_CONTEXT_MAX_CHARS: 60_000 };
   const config = { get: (name: string) => env[name] } as any;
   const service = new TutorService(db.prisma, config, gate, readiness, factory);
-  return { service, db, logs, invalidated: () => invalidated };
+  return { service, db, logs, access, invalidated: () => invalidated };
 }
 
 async function until(check: () => boolean, ms = 8000) {
@@ -187,12 +189,26 @@ describe('TutorService', () => {
     service.abortLive(session.id);
   });
 
-  it('refuses a second active session, non-admins, an unready CLI and an empty week', async () => {
+  it('refuses a member while the host switch is off, and one who has not opted in', async () => {
+    await assert.rejects(harness([], { offered: false, optedIn: false }).service.create(OWNER, { weekId: WEEK, goal: 'g' }), (e: any) => e.getStatus() === 403 && e.response?.code === 'TUTOR_NOT_OFFERED');
+    await assert.rejects(harness([], { offered: false }).service.create(OWNER, { weekId: WEEK, goal: 'g' }), (e: any) => e.response?.code === 'TUTOR_NOT_OFFERED');
+    await assert.rejects(harness([], { optedIn: false }).service.create(OWNER, { weekId: WEEK, goal: 'g' }), (e: any) => e.getStatus() === 403 && e.response?.code === 'TUTOR_NOT_ENABLED');
+  });
+
+  it('lets an opted-in member create a lesson, and still end it after the host turns the switch off', async () => {
+    const { service, access } = harness([[{ hang: true }]]);
+    const session = await service.create(OWNER, { weekId: WEEK, goal: 'g' });
+    access.offered = false;
+    assert.equal((await service.get(OWNER, session.id)).session.id, session.id);
+    assert.equal((await service.end(OWNER, session.id)).status, 'ENDED');
+    await assert.rejects(service.create(OWNER, { weekId: WEEK, goal: 'g' }), (e: any) => e.response?.code === 'TUTOR_NOT_OFFERED');
+  });
+
+  it('refuses a second active session, an unready CLI and an empty week', async () => {
     const { service } = harness([[{ hang: true }]]);
     const first = await service.create(OWNER, { weekId: WEEK, goal: 'g' });
     await assert.rejects(service.create(OWNER, { weekId: WEEK, goal: 'g' }), (e: any) => e.response?.code === 'TUTOR_SESSION_ACTIVE');
     service.abortLive(first.id);
-    await assert.rejects(harness([], { admin: false }).service.create(OWNER, { weekId: WEEK, goal: 'g' }), (e: any) => e.response?.code === 'ADMIN_REQUIRED');
     await assert.rejects(harness([], { ready: false }).service.create(OWNER, { weekId: WEEK, goal: 'g' }), (e: any) => e.response?.code === 'CLAUDE_AGENT_NOT_READY');
     await assert.rejects(harness([], { emptyWeek: true }).service.create(OWNER, { weekId: WEEK, goal: 'g' }), (e: any) => e.response?.code === 'TUTOR_WEEK_EMPTY');
     await assert.rejects(harness([]).service.create(OWNER, { weekId: '00000000-0000-4000-8000-0000000000bb', goal: 'g' }), (e: any) => e.response?.code === 'WEEK_NOT_FOUND');
