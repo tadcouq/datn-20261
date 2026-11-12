@@ -37,8 +37,8 @@ Các chức năng dưới đây là baseline đã có code, không phải covera
   gắn một môn học đã tạo).
 - Phiên ôn local với confidence, thời gian nhớ lại tối thiểu 3 giây và lịch
   1/3/7/14 ngày.
-- Thư viện ảnh cũ (chỉ đọc, từ Photo v1): theo ngày/môn, tìm kiếm và xem chi tiết; ảnh cũ
-  vẫn nằm trong lịch ôn. Không còn sửa hay xóa từ thư viện này (Đợt 8.3).
+- Thư viện ảnh cũ (Photo v1): theo ngày/môn, tìm kiếm, xem chi tiết, sửa ghi chú và xóa; ảnh cũ
+  vẫn nằm trong lịch ôn. Từ Đợt 8.3 thư viện không nhận ảnh mới, ảnh chụp mới luôn thuộc một môn học.
 - Progress 8 tuần, số thẻ đến hạn, tỉ lệ nhớ, độ hiệu chỉnh và chuỗi ngày mềm.
 - Nhắc ôn cục bộ theo giờ chọn, xuất metadata JSON và xóa dữ liệu cá nhân trên
   thiết bị.
