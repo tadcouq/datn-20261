@@ -213,8 +213,28 @@ async function renderClaude(force = false) {
         reload();
       } }) : null));
 
-  return el('div', {}, status, c.login ? loginCard(c.login) : null,
-    el('p', { class: 'muted', text: 'Chỉ dùng tài khoản Claude của chính chủ server. Muốn mở cho người khác dùng thì chuyển sang ANTHROPIC_API_KEY.' }));
+  const access = el('div', { class: 'card' },
+    el('h2', { text: 'Cho thành viên dùng gia sư Claude' }),
+    kv([
+      ['Thành viên được dùng', c.tutorForMembers ? badge('Đã mở', 'ok') : badge('Đang đóng (chỉ admin)', 'warn')],
+      ['Đã tự bật trong app', String(c.tutorOptInCount)]
+    ]),
+    c.tutorForMembers && c.authSource !== 'api-key'
+      ? el('p', { class: 'warn', text: 'Server đang dùng đăng nhập gói Claude. Anthropic không cho dùng hạn mức gói Claude để phục vụ người khác; hãy chuyển sang ANTHROPIC_API_KEY. Hệ thống không chặn, bạn tự chịu trách nhiệm.' })
+      : null,
+    el('p', { class: 'muted', text: 'Mỗi thành viên vẫn phải tự bật gia sư trong Cài đặt của app. Tắt công tắc chỉ chặn buổi học mới; buổi đang dở vẫn kết thúc được.' }),
+    el('div', { class: 'row' },
+      el('button', { class: c.tutorForMembers ? 'ghost' : '', text: c.tutorForMembers ? 'Đóng cho thành viên' : 'Mở cho thành viên', onclick: async (event) => {
+        busy(event.target, 'Đang lưu…');
+        try {
+          await api('PUT', '/admin/claude/access', { tutorForMembers: !c.tutorForMembers });
+          flash(c.tutorForMembers ? 'Đã đóng gia sư với thành viên.' : 'Đã mở gia sư cho thành viên.');
+        } catch (error) { fail(error); }
+        reload();
+      } })));
+
+  return el('div', {}, status, access, c.login ? loginCard(c.login) : null,
+    el('p', { class: 'muted', text: 'Dùng tài khoản Claude cá nhân thì chỉ nên một mình bạn dùng. Muốn mở cho người khác thì chuyển sang ANTHROPIC_API_KEY.' }));
 }
 
 function loginCard(login) {

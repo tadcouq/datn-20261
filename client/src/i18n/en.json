@@ -548,5 +548,14 @@
   "Lỗi": "Error",
   "Đã kết thúc": "Ended",
   "Tuần này chưa có slide hay ảnh chụp đã gắn slide để gia sư dựa vào.": "This week has no slides or slide-matched photos for the tutor to work from yet.",
-  "Đang có một buổi học khác chưa kết thúc. Hãy mở buổi đó và kết thúc trước.": "Another lesson is still running. Open it and end it first."
+  "Đang có một buổi học khác chưa kết thúc. Hãy mở buổi đó và kết thúc trước.": "Another lesson is still running. Open it and end it first.",
+  "Claude · do server cung cấp": "Claude · provided by the server",
+  "Server này có gia sư AI. Bật trong Cài đặt, hoặc bật nhanh tại đây.": "This server offers an AI tutor. Turn it on in Settings, or right here.",
+  "Bật gia sư AI": "Turn on AI tutor",
+  "Không lưu được": "Could not save",
+  "sẵn sàng": "ready",
+  "chưa sẵn sàng": "not ready",
+  "Do server cung cấp · {0}": "Provided by the server · {0}",
+  "Server này đã tắt gia sư AI cho thành viên.": "This server has turned the AI tutor off for members.",
+  "Hãy bật gia sư AI trong Cài đặt trước.": "Turn on the AI tutor in Settings first."
 }

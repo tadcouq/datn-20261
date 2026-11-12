@@ -25,9 +25,20 @@ export interface TutorSessionDetail {
 
 export type ClaudeAgentStatus = 'disabled' | 'not-installed' | 'update-required' | 'not-authenticated' | 'error' | 'ready';
 
-/** Server-run AI runtimes; Claude Agent is only present for the server admin. */
+/** Server-run AI runtimes; Claude Agent is present for the admin, or for members once the host opens it. */
 export interface AiRuntimes {
-  claudeAgent?: { status: ClaudeAgentStatus; version: string | null; message: string | null };
+  claudeAgent?: { status: ClaudeAgentStatus; version: string | null; message: string | null; optedIn: boolean };
+}
+
+/** `offered`: the host (or admin rights) allows the tutor; `optedIn`: this user switched it on. */
+export interface TutorPreference { offered: boolean; optedIn: boolean }
+
+export function getTutorPreference(): Promise<TutorPreference> {
+  return apiRequest('/me/tutor');
+}
+
+export function setTutorPreference(enabled: boolean): Promise<TutorPreference> {
+  return apiRequest('/me/tutor', { method: 'PUT', body: JSON.stringify({ enabled }) });
 }
 
 export function getAiRuntimes(): Promise<AiRuntimes> {

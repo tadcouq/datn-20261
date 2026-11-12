@@ -60,9 +60,14 @@ describe('AdminConsoleService', () => {
   function setup(login: Record<string, unknown>) {
     const audits: { action: string; metadata?: unknown }[] = [];
     let invalidated = 0;
+    const settings = { tutorForMembers: false };
     const service = new AdminConsoleService(
       { get: (key: string) => (key === 'CLAUDE_AGENT_ENABLED' ? true : 'sonnet') } as any,
-      { auditLog: { create: async ({ data }: any) => { audits.push({ action: data.action, metadata: data.metadata }); } } } as any,
+      {
+        auditLog: { create: async ({ data }: any) => { audits.push({ action: data.action, metadata: data.metadata }); } },
+        serverSetting: { upsert: async ({ update }: any) => { settings.tutorForMembers = update.tutorForMembers ?? settings.tutorForMembers; return settings; } },
+        user: { count: async () => 3 }
+      } as any,
       {} as any,
       { get: async () => ({ status: 'ready' }), invalidate: () => { invalidated++; } } as any,
       login as any
@@ -77,6 +82,19 @@ describe('AdminConsoleService', () => {
     assert.equal(result.readiness.status, 'ready');
     assert.equal(result.auth?.email, 'o@x');
     assert.equal(result.login, null);
+    assert.equal(result.tutorForMembers, false);
+    assert.equal(result.tutorOptInCount, 3);
+  });
+
+  it('opens the tutor for members and audits the change', async () => {
+    const { service, audits } = setup({ authStatus: async () => null, current: () => null });
+    assert.deepEqual(await service.setTutorForMembers('admin', true), { tutorForMembers: true });
+    assert.equal((await service.claude()).tutorForMembers, true);
+    await service.setTutorForMembers('admin', false);
+    assert.deepEqual(audits, [
+      { action: 'CLAUDE_ACCESS_CHANGED', metadata: { tutorForMembers: 'true' } },
+      { action: 'CLAUDE_ACCESS_CHANGED', metadata: { tutorForMembers: 'false' } }
+    ]);
   });
 
   it('audits a completed login and forces a fresh readiness check', async () => {

@@ -5,11 +5,12 @@ import { ClaudeCliProcess } from '../ai/claude-cli/process';
 import { AuthModule } from '../auth/auth.module';
 import type { Environment } from '../config/env';
 import { TutorController } from './tutor.controller';
+import { TutorPreferenceController } from './tutor-preference.controller';
 import { TUTOR_PROCESS_FACTORY, TutorService, type TutorProcessFactory } from './tutor.service';
 
 @Module({
   imports: [AuthModule, ClaudeAgentModule],
-  controllers: [TutorController],
+  controllers: [TutorController, TutorPreferenceController],
   providers: [
     TutorService,
     {

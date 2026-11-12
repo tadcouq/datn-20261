@@ -73,6 +73,7 @@ model User {
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt    DateTime?     @map("deleted_at") @db.Timestamptz(3)
+  tutorOptIn   Boolean       @default(false) @map("tutor_opt_in")
   sessions     Session[]
   memberships  GroupMember[]
   ownedGroups  Group[]       @relation("GroupOwner")
@@ -87,6 +88,15 @@ model User {
   tutorSessions TutorSession[]
 
   @@map("users")
+}
+
+/// Host-level switches: a single row (id = 1), read with upsert.
+model ServerSetting {
+  id              Int      @id @default(1)
+  tutorForMembers Boolean  @default(false) @map("tutor_for_members")
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("server_settings")
 }
 
 model Course {

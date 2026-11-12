@@ -70,7 +70,7 @@ export class TutorService implements OnModuleDestroy {
   }
 
   async create(actor: TutorActor, input: { weekId: string; goal: string }) {
-    this.assertAdmin(actor);
+    await this.assertAccess(actor);
     const readiness = await this.gate.readiness();
     if (readiness.status !== 'ready') {
       throw new DomainException(HttpStatus.CONFLICT, 'CLAUDE_AGENT_NOT_READY', readiness.message ?? 'Claude Agent trên server chưa sẵn sàng.');
@@ -101,7 +101,6 @@ export class TutorService implements OnModuleDestroy {
   }
 
   async list(actor: TutorActor, weekId?: string) {
-    this.assertAdmin(actor);
     const rows = await this.prisma.tutorSession.findMany({ where: { ownerId: actor.id, ...(weekId ? { weekId } : {}) }, orderBy: { createdAt: 'desc' } });
     return rows.map((row) => this.sessionView(row));
   }
@@ -504,15 +503,20 @@ export class TutorService implements OnModuleDestroy {
   }
 
   private async owned(actor: TutorActor, sessionId: string): Promise<TutorSession> {
-    this.assertAdmin(actor);
+    // Owner only: when the host turns the switch off, learners can still finish what they started.
     const session = await this.prisma.tutorSession.findFirst({ where: { id: sessionId, ownerId: actor.id } });
     if (!session) throw new DomainException(HttpStatus.NOT_FOUND, 'TUTOR_SESSION_NOT_FOUND', 'Không tìm thấy buổi học.');
     return session;
   }
 
-  private assertAdmin(actor: TutorActor): void {
-    if (!this.gate.isAdmin(actor.email)) {
-      throw new DomainException(HttpStatus.FORBIDDEN, 'ADMIN_REQUIRED', 'Chỉ quản trị hệ thống được dùng gia sư Claude Agent.');
+  /** A new lesson needs the host to offer the tutor (or an admin) and the learner to have opted in. */
+  private async assertAccess(actor: TutorActor): Promise<void> {
+    const { offered, optedIn } = await this.gate.access(actor);
+    if (!offered) {
+      throw new DomainException(HttpStatus.FORBIDDEN, 'TUTOR_NOT_OFFERED', 'Máy chủ này chưa mở gia sư Claude Agent cho thành viên.');
+    }
+    if (!optedIn) {
+      throw new DomainException(HttpStatus.FORBIDDEN, 'TUTOR_NOT_ENABLED', 'Hãy bật gia sư AI trong Cài đặt trước.');
     }
   }
 
