@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { Prisma, type Capture } from '@prisma/client';
 import { isUUID } from 'class-validator';
 import { CardGenerationService } from '../cards/card-generation.service';
 import { DomainException } from '../common/domain.exception';
+import { assertCourseMode } from '../courses/course-mode';
 import { CoursesService } from '../courses/courses.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { SlidesService } from '../slides/slides.service';
@@ -13,6 +14,8 @@ const IDEMPOTENCY_TTL_MS = 86_400_000;
 
 @Injectable()
 export class CapturesService {
+  private readonly logger = new Logger(CapturesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly courses: CoursesService,
@@ -21,7 +24,10 @@ export class CapturesService {
   ) {}
 
   async create(ownerId: string, weekId: string, idempotencyKey: string, input: CreateCaptureDto) {
-    await this.courses.assertWeekOwner(ownerId, weekId);
+    const week = await this.courses.assertWeekOwner(ownerId, weekId);
+    assertCourseMode(week.course.mode, ['FULL', 'PHOTO_NOTES'], 'Môn học loại Gia sư tự do không lưu ảnh chụp.');
+    // PHOTO_NOTES has no slides: the capture is final as soon as it exists.
+    const notesOnly = week.course.mode === 'PHOTO_NOTES';
     if (!isUUID(idempotencyKey)) {
       throw new DomainException(
         HttpStatus.UNPROCESSABLE_ENTITY,
@@ -35,7 +41,9 @@ export class CapturesService {
     if (replay) return replay;
 
     const ocrText = input.ocrSource === 'NONE' ? '' : input.ocrText.trim();
-    const match = await this.slides.matchInWeek(weekId, ocrText);
+    const match = notesOnly
+      ? { confidence: 'LOW' as const, bestScore: null, candidates: [] }
+      : await this.slides.matchInWeek(weekId, ocrText);
     try {
       const capture = await this.prisma.$transaction(async (database) => {
         await database.idempotencyRecord.deleteMany({
@@ -49,7 +57,7 @@ export class CapturesService {
             ocrText,
             ocrSource: input.ocrSource,
             // The server only suggests; a slide is attached solely by confirm().
-            matchStatus: match.candidates.length > 0 ? 'SUGGESTED' : 'PENDING',
+            matchStatus: notesOnly ? 'NONE' : match.candidates.length > 0 ? 'SUGGESTED' : 'PENDING',
             matchScore: match.bestScore,
             note: input.note?.trim() || null
           }
@@ -66,6 +74,13 @@ export class CapturesService {
         });
         return created;
       });
+      if (notesOnly) {
+        // Same as confirm(); without OCR text no job is queued. The capture is already stored, so a
+        // failure here must not fail the request (its replay would never retry); cards can be generated later.
+        await this.cardGeneration.regenerate(capture).catch((error: unknown) => {
+          this.logger.warn(`Card generation for capture ${capture.id} not started: ${error instanceof Error ? error.message : String(error)}`);
+        });
+      }
       return { ...this.toResponse(capture), match: { confidence: match.confidence, candidates: match.candidates } };
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {

@@ -4,7 +4,8 @@ info:
   version: 0.3.0
   description: >-
     Contract StudySnap v2 cho MVP iPhone-first: Auth, Course/Week, Deck/Slide, Capture,
-    Card, Review, AI provider và Job. Group/Share/Report v1 đã gỡ ở 0.3.0.
+    Card, Review, AI provider và Job. Group/Share/Report v1 đã gỡ ở 0.3.0. Từ 0.3.0 môn học
+    có `mode` (TUTOR_FREE, PHOTO_NOTES, FULL); thao tác không hợp mode trả 409 COURSE_MODE_UNSUPPORTED.
     Course/Deck/Slide/Job/Capture đã có implementation. Card, Review, AI provider được
     mô tả trước khi triển khai (x-implementation-status: planned).
   license:
@@ -195,6 +196,10 @@ paths:
       tags: [Courses]
       operationId: createCourse
       summary: Tạo môn học và sinh các tuần học liên tiếp
+      description: >-
+        `mode` chọn lúc tạo và không đổi được. FULL (mặc định) sinh `totalWeeks` tuần từ `startDate`.
+        TUTOR_FREE và PHOTO_NOTES bỏ qua `totalWeeks`, `startDate` không bắt buộc (mặc định hôm nay theo
+        giờ Việt Nam) và có đúng một tuần ẩn (index 1, tiêu đề `Chung`) để các API theo tuần vẫn dùng được.
       security:
         - bearerAuth: []
       requestBody:
@@ -369,7 +374,9 @@ paths:
         "404":
           $ref: "#/components/responses/WeekNotFound"
         "409":
-          description: Idempotency-Key đã được dùng với người dùng, loại tác vụ hoặc payload khác
+          description: >-
+            Idempotency-Key đã được dùng với người dùng, loại tác vụ hoặc payload khác; hoặc
+            COURSE_MODE_UNSUPPORTED khi tuần thuộc môn không phải FULL.
           content:
             application/json:
               schema:
@@ -685,6 +692,9 @@ paths:
         Ảnh không được gửi lên server. Server chạy matcher trên các slide READY của tuần.
         Nếu tuần chưa có Deck READY, matchStatus là PENDING và server match lại khi ingest xong.
         Nếu có ứng viên, matchStatus là SUGGESTED; server không bao giờ tự CONFIRMED.
+        Trong môn PHOTO_NOTES không có slide: matchStatus là NONE ngay khi tạo, không có ứng viên và
+        server tạo thẻ luôn như sau khi xác nhận (OCR rỗng thì không có tác vụ tạo thẻ).
+        Môn TUTOR_FREE không nhận Capture (409 COURSE_MODE_UNSUPPORTED).
         Gửi lại cùng Idempotency-Key (UUID, giữ 24 giờ) trả về Capture đã tạo kèm ứng viên tính lại.
         Idempotency-Key thiếu hoặc không phải UUID trả 422 VALIDATION_FAILED.
       x-implementation-status: implemented
@@ -720,7 +730,8 @@ paths:
         "409":
           description: >-
             IDEMPOTENCY_KEY_REUSED khi key đã dùng với payload hoặc user khác;
-            IDEMPOTENCY_RESOURCE_MISSING khi Capture gốc của key không còn.
+            IDEMPOTENCY_RESOURCE_MISSING khi Capture gốc của key không còn;
+            COURSE_MODE_UNSUPPORTED khi tuần thuộc môn TUTOR_FREE.
           content:
             application/json:
               schema:
@@ -1434,7 +1445,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
         "422":
-          description: Lỗi validate hoặc TUTOR_WEEK_EMPTY (tuần chưa có slide hay ảnh đã xác nhận)
+          description: >-
+            Lỗi validate hoặc TUTOR_WEEK_EMPTY: môn FULL mà tuần chưa có slide hay ảnh đã xác nhận, hoặc
+            môn PHOTO_NOTES chưa có ảnh nào có chữ. Môn TUTOR_FREE không cần tài liệu: gia sư dạy theo mục tiêu.
           content:
             application/json:
               schema:
@@ -2068,7 +2081,8 @@ components:
     CreateCourseRequest:
       type: object
       additionalProperties: false
-      required: [title, startDate, totalWeeks]
+      required: [title]
+      description: "`startDate` và `totalWeeks` bắt buộc khi `mode` là FULL (hoặc không gửi)."
       properties:
         title:
           type: string
@@ -2077,6 +2091,8 @@ components:
         code:
           type: [string, "null"]
           maxLength: 30
+        mode:
+          $ref: "#/components/schemas/CourseMode"
         startDate:
           type: string
           format: date
@@ -2084,10 +2100,19 @@ components:
           type: integer
           minimum: 1
           maximum: 52
-          description: Giới hạn triển khai do MAX_COURSE_WEEKS cấu hình (mặc định 20, tối đa 52).
+          description: >-
+            Giới hạn triển khai do MAX_COURSE_WEEKS cấu hình (mặc định 20, tối đa 52).
+            Bị bỏ qua khi mode khác FULL.
+    CourseMode:
+      type: string
+      enum: [TUTOR_FREE, PHOTO_NOTES, FULL]
+      default: FULL
+      description: >-
+        TUTOR_FREE: chỉ gia sư theo mục tiêu, không tài liệu/ảnh/thẻ. PHOTO_NOTES: ảnh chụp ghi chú + OCR,
+        thẻ từ OCR, gia sư dựa trên ảnh, không slide. FULL: tuần, deck/slide, ảnh khớp slide, thẻ.
     Course:
       type: object
-      required: [id, title, code, startDate, totalWeeks, currentWeekId, currentWeekIndex, weeks, createdAt, updatedAt]
+      required: [id, title, code, startDate, totalWeeks, mode, currentWeekId, currentWeekIndex, weeks, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -2102,6 +2127,9 @@ components:
         totalWeeks:
           type: integer
           minimum: 1
+          description: Luôn là 1 khi mode khác FULL (tuần ẩn `Chung`).
+        mode:
+          $ref: "#/components/schemas/CourseMode"
         currentWeekId:
           type: [string, "null"]
           format: uuid

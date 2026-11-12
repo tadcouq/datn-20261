@@ -21,6 +21,12 @@ enum CaptureMatchStatus {
   NONE
 }
 
+enum CourseMode {
+  TUTOR_FREE
+  PHOTO_NOTES
+  FULL
+}
+
 enum CardState {
   DRAFT
   ACCEPTED
@@ -78,16 +84,18 @@ model ServerSetting {
 }
 
 model Course {
-  id         String    @id @default(uuid()) @db.Uuid
-  ownerId    String    @map("owner_id") @db.Uuid
-  title      String    @db.VarChar(120)
-  code       String?   @db.VarChar(30)
-  startDate  DateTime  @map("start_date") @db.Date
-  totalWeeks Int       @map("total_weeks")
-  archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
-  owner      User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  id         String     @id @default(uuid()) @db.Uuid
+  ownerId    String     @map("owner_id") @db.Uuid
+  title      String     @db.VarChar(120)
+  code       String?    @db.VarChar(30)
+  startDate  DateTime   @map("start_date") @db.Date
+  totalWeeks Int        @map("total_weeks")
+  /// Chosen at creation and never changed; non-FULL courses have one hidden week.
+  mode       CourseMode @default(FULL)
+  archivedAt DateTime?  @map("archived_at") @db.Timestamptz(3)
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  owner      User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   weeks      Week[]
 
   @@index([ownerId, archivedAt])

@@ -1,9 +1,11 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { CourseMode } from '@prisma/client';
 import { DomainException } from '../common/domain.exception';
 import type { Environment } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
-import { buildWeekRanges, parseDateOnly, resolveCurrentWeekIndex } from './course-week';
+import { HIDDEN_WEEK_TITLE } from './course-mode';
+import { buildWeekRanges, parseDateOnly, resolveCurrentWeekIndex, todayDateOnly } from './course-week';
 import type { CreateCourseDto } from './courses.dto';
 
 @Injectable()
@@ -34,8 +36,11 @@ export class CoursesService {
   }
 
   async create(ownerId: string, input: CreateCourseDto) {
+    const mode = input.mode ?? 'FULL';
+    // TUTOR_FREE and PHOTO_NOTES keep the week-scoped schema with one hidden week.
+    const totalWeeks = mode === 'FULL' ? input.totalWeeks ?? 0 : 1;
     const maxWeeks = this.config.get('MAX_COURSE_WEEKS', { infer: true });
-    if (input.totalWeeks > maxWeeks) {
+    if (totalWeeks > maxWeeks) {
       throw new DomainException(
         HttpStatus.UNPROCESSABLE_ENTITY,
         'COURSE_WEEK_LIMIT_EXCEEDED',
@@ -46,7 +51,8 @@ export class CoursesService {
 
     let startDate: Date;
     try {
-      startDate = parseDateOnly(input.startDate);
+      // The DTO requires a start date for FULL; the other modes default to today.
+      startDate = input.startDate === undefined ? todayDateOnly() : parseDateOnly(input.startDate);
     } catch {
       throw new DomainException(
         HttpStatus.UNPROCESSABLE_ENTITY,
@@ -58,14 +64,16 @@ export class CoursesService {
 
     const title = input.title.trim();
     const code = input.code?.trim() || null;
-    const weeks = buildWeekRanges(startDate, input.totalWeeks);
+    const weeks = buildWeekRanges(startDate, totalWeeks)
+      .map((week) => mode === 'FULL' ? week : { ...week, title: HIDDEN_WEEK_TITLE });
     const course = await this.prisma.course.create({
       data: {
         ownerId,
         title,
         code,
         startDate,
-        totalWeeks: input.totalWeeks,
+        totalWeeks,
+        mode,
         weeks: { create: weeks }
       },
       include: { weeks: { orderBy: { index: 'asc' } } }
@@ -101,6 +109,7 @@ export class CoursesService {
     code: string | null;
     startDate: Date;
     totalWeeks: number;
+    mode: CourseMode;
     createdAt: Date;
     updatedAt: Date;
     weeks: Array<{
@@ -118,6 +127,7 @@ export class CoursesService {
       code: course.code,
       startDate: course.startDate,
       totalWeeks: course.totalWeeks,
+      mode: course.mode,
       currentWeekId: course.weeks.find((week) => week.index === currentWeekIndex)?.id ?? null,
       currentWeekIndex,
       weeks: course.weeks,

@@ -1,6 +1,7 @@
 export interface ContextPackInput {
   course: string;
-  week: string;
+  /** null for a course without visible weeks (PHOTO_NOTES): the pack covers the whole course. */
+  week: string | null;
   slides: { deckTitle: string; index: number; text: string }[];
   captures: { n: number; ocrText: string }[];
 }
@@ -22,7 +23,8 @@ export function buildContextPack(input: ContextPackInput, maxChars: number): Con
   const captures = input.captures.filter((capture) => capture.ocrText.trim());
   if (!slides.length && !captures.length) return { text: '', truncated: false, slideRefs };
 
-  const parts: { text: string; ref?: string }[] = [{ text: `# Môn: ${input.course} · ${input.week}\n` }];
+  const heading = input.week === null ? input.course : `${input.course} · ${input.week}`;
+  const parts: { text: string; ref?: string }[] = [{ text: `# Môn: ${heading}\n` }];
   let deck: string | null = null;
   slides.forEach((slide, i) => {
     if (slide.deckTitle !== deck) {
@@ -31,7 +33,7 @@ export function buildContextPack(input: ContextPackInput, maxChars: number): Con
     }
     parts.push({ text: `[slide ${i + 1}] ${slide.text.trim()}\n`, ref: `slide:${i + 1}` });
   });
-  if (captures.length) parts.push({ text: '\n## Ảnh chụp đã xác nhận\n' });
+  if (captures.length) parts.push({ text: input.week === null ? '\n## Ảnh chụp ghi chú\n' : '\n## Ảnh chụp đã xác nhận\n' });
   for (const capture of captures) parts.push({ text: `[ảnh ${capture.n}] ${capture.ocrText.trim()}\n`, ref: `capture:${capture.n}` });
 
   let text = '';

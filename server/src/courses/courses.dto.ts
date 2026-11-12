@@ -1,13 +1,19 @@
+import { CourseMode } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   IsDateString,
+  IsEnum,
   IsInt,
   IsOptional,
   IsString,
   Length,
   MaxLength,
-  Min
+  Min,
+  ValidateIf
 } from 'class-validator';
+
+/** Only FULL courses have a calendar of weeks; the other modes get one hidden week. */
+const hasWeeks = (dto: CreateCourseDto) => (dto.mode ?? CourseMode.FULL) === CourseMode.FULL;
 
 export class CreateCourseDto {
   @IsString()
@@ -19,11 +25,17 @@ export class CreateCourseDto {
   @MaxLength(30)
   code?: string;
 
-  @IsDateString({ strict: true })
-  startDate!: string;
+  @IsOptional()
+  @IsEnum(CourseMode)
+  mode?: CourseMode;
 
+  @ValidateIf(hasWeeks)
+  @IsDateString({ strict: true })
+  startDate?: string;
+
+  @ValidateIf(hasWeeks)
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  totalWeeks!: number;
+  totalWeeks?: number;
 }

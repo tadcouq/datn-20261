@@ -59,7 +59,7 @@ function job(idempotencyKey = key, refId = existingDeckId) {
 function service(prisma: any) {
   return new DecksService(
     prisma,
-    { assertWeekOwner: async () => undefined } as any,
+    { assertWeekOwner: async () => ({ course: { mode: 'FULL' } }) } as any,
     { put: async () => undefined, delete: async () => undefined } as any,
     { enqueueDeckIngest: async () => undefined } as any,
     { get: () => 50 * 1024 * 1024 } as any
@@ -414,7 +414,7 @@ describe('DecksService.create idempotency', () => {
       };
       const decks = new DecksService(
         prisma as any,
-        { assertWeekOwner: async () => undefined } as any,
+        { assertWeekOwner: async () => ({ course: { mode: 'FULL' } }) } as any,
         { put: async () => undefined, delete: async () => undefined } as any,
         { enqueueDeckIngest: async () => { enqueueCount += 1; } } as any,
         { get: () => 50 * 1024 * 1024 } as any
@@ -460,6 +460,27 @@ describe('DecksService.create idempotency', () => {
 
     assert.equal(result.jobId, canonicalJob.id);
     assert.equal(result.id, existingDeckId);
+  });
+});
+
+describe('DecksService.create course mode', () => {
+  it('refuses a deck in a TUTOR_FREE or PHOTO_NOTES course before touching storage', async () => {
+    for (const mode of ['TUTOR_FREE', 'PHOTO_NOTES']) {
+      let stored = 0;
+      const decks = new DecksService(
+        {} as any,
+        { assertWeekOwner: async () => ({ course: { mode } }) } as any,
+        { put: async () => { stored += 1; }, delete: async () => undefined } as any,
+        { enqueueDeckIngest: async () => undefined } as any,
+        { get: () => 50 * 1024 * 1024 } as any
+      );
+      await assert.rejects(
+        decks.create({ ownerId, weekId, idempotencyKey: key, file: pdf() }),
+        (error: any) => error instanceof DomainException && error.getStatus() === 409 &&
+          (error.getResponse() as any).code === 'COURSE_MODE_UNSUPPORTED'
+      );
+      assert.equal(stored, 0);
+    }
   });
 });
 

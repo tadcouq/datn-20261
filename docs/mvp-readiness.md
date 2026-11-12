@@ -10,7 +10,7 @@ StudySnap **chưa sẵn sàng nghiệm thu là MVP iPhone-first hoàn chỉnh** 
 
 Hai lớp hiện cùng tồn tại:
 
-1. **Baseline v1 photo-first:** camera, thư viện ảnh local, lịch ôn Photo, progress và reminder. Lớp này giữ nguyên, chạy song song. Social/Group (nhóm mời, chia sẻ ảnh, báo cáo vi phạm) đã gỡ ở Đợt 8.2.
+1. **Baseline v1 photo-first:** camera, thư viện ảnh local, lịch ôn Photo, progress và reminder. Lớp này giữ nguyên, chạy song song. Social/Group (nhóm mời, chia sẻ ảnh, báo cáo vi phạm) đã gỡ ở Đợt 8.2. Từ Đợt 8.3 tab Chụp không còn lưu ảnh tự do; ảnh cũ vẫn xem ở Cài đặt → Thư viện ảnh cũ.
 2. **Lát cắt v2 đang triển khai:** auth bắt buộc, Course/Week, Deck ingest server, Slide, text matcher, Capture + Vision OCR + xác nhận slide, Card AI nháp + BYOK.
 
 Course/Week/Deck/Slide và Capture/OCR/xác nhận slide (Đợt 2) đã có code và test tự động; các lỗi đã biết K1–K13 đã xử lý ở Đợt 0, còn chờ UAT thiết bị. Card AI nháp + BYOK (Đợt 3) đã có API, worker, màn Cài đặt AI provider và Draft inbox; còn chờ thử key thật và UAT. Ôn Card (Đợt 4) đã có `GET /cards/due`, `POST /reviews/sync`, cache + outbox SQLite v9 và màn ôn thẻ ở tab Ôn tập; còn chờ UAT offline. Apple Intelligence on-device (Đợt 5) đã có provider `APPLE_ON_DEVICE`, module Swift `apple-llm` và runner trên iPhone; còn chờ UAT trên iPhone hỗ trợ Apple Intelligence. Đợt 6 thêm `APPLE_PCC` (Apple Intelligence trên Private Cloud Compute, chờ Apple cấp entitlement) và `DEEPSEEK` (BYOK); app build bằng Xcode 27.2 và đã chuyển sang UIScene life cycle mà iOS 27 bắt buộc. Đợt 7 thêm gia sư AI qua Claude Code CLI trên server (self-host; admin luôn dùng được, thành viên khi chủ host mở công tắc và tự bật trong app, xem Đợt 8.1), trang quản trị web `/admin` có đăng nhập Claude trên trình duyệt, và màn gia sư trong app; đã smoke với Claude thật, còn chờ UAT trên thiết bị.
@@ -221,6 +221,15 @@ Còn hoãn (minor từ review, chưa thấy xảy ra khi smoke):
 - M10: throttle của `/ai/runtimes` chặn cả những lần đọc không refresh.
 - M11: câu trả lời đi vào kết nối MCP đã chết không có đường dự phòng.
 - M12: so sánh idempotency của câu trả lời dùng `JSON.stringify`.
+
+**Đợt 8.3 — Loại môn học và ảnh chụp gắn môn (12/11/2026).** Spec `docs/superpowers/specs/2026-11-12-server-scoped-features-design.md` mục 2–3.
+
+- Server: enum `CourseMode` + `Course.mode` (migration `20261112110000_course_mode`, môn cũ thành `FULL`). `POST /courses` nhận `mode`; `TUTOR_FREE`/`PHOTO_NOTES` bỏ qua `totalWeeks`, `startDate` mặc định hôm nay (giờ Việt Nam) và có một tuần ẩn `Chung`. Mode không đổi được (không có API sửa). 409 `COURSE_MODE_UNSUPPORTED` khi upload deck vào môn không phải `FULL` hoặc tạo capture trong môn `TUTOR_FREE`. Capture của môn `PHOTO_NOTES` là `NONE` ngay khi tạo, không so khớp slide, và gọi sinh thẻ như sau khi xác nhận (OCR rỗng thì không có tác vụ).
+- Gia sư theo mode: `FULL` như cũ; `PHOTO_NOTES` dùng mọi ảnh có chữ của môn (`NONE`/`CONFIRMED`), chưa có thì `TUTOR_WEEK_EMPTY`; `TUTOR_FREE` không cần tài liệu, prompt nói rõ không có nguồn và để `sources` rỗng. Respawn dựng lại cùng ngữ cảnh và prompt.
+- App: form tạo môn có bộ chọn 3 loại (ẩn ngày bắt đầu và số tuần khi không phải `FULL`); `course_cache.mode` (SQLite v10, mặc định `FULL`). Màn môn học theo mode: `FULL` như cũ; `PHOTO_NOTES` có nút chụp, danh sách ảnh và thẻ Gia sư AI, không tuần/tài liệu; `TUTOR_FREE` chỉ thẻ Gia sư AI và các buổi trước. Thẻ gia sư đổi lời và mục tiêu mặc định theo mode.
+- Tab Chụp chỉ còn luồng gắn môn: mở camera cho môn/tuần dùng gần nhất (môn `FULL` mặc định tuần hiện tại), nút trên camera để đổi môn/tuần; không có môn `FULL`/`PHOTO_NOTES` thì hiện lời mời tạo môn. Bỏ ô tên môn gõ tay, `save-capture.ts` và `createPhoto`; không còn dòng `photos` mới. Ảnh `PHOTO_NOTES` (cả khi tạo offline) nằm trong hàng đợi với trạng thái `NONE`, bỏ bước chọn slide và mở thẳng màn chi tiết ảnh.
+
+Kiểm chứng: server 255 test, client 111 test, typecheck sạch. Migration chạy trên Postgres 16 tạm trong Docker: dòng `courses` có sẵn nhận `FULL`, `prisma migrate diff` không còn khác biệt. Chưa thử trên simulator/thiết bị (camera, Vision OCR) và chưa chạy buổi gia sư `TUTOR_FREE` với Claude thật.
 
 ## Gate tiếp theo
 

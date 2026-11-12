@@ -1,5 +1,7 @@
 import * as Crypto from 'expo-crypto';
+import type { CourseMode } from '../api/courses';
 import { getDatabase } from '../db/database';
+import { initialMatchStatus } from '../features/capture/capture-target';
 import { confirmCapture, createCapture, type CaptureDetail } from '../api/captures';
 import {
   optimisticConfirmation,
@@ -18,6 +20,8 @@ export const LAST_CAPTURE_COURSE_KEY = 'lastCaptureCourseId';
 export const LAST_CAPTURE_WEEK_KEY = 'lastCaptureWeekId';
 
 export interface CaptureInput {
+  /** Mode of the course; a PHOTO_NOTES capture is final (NONE) from the start. */
+  mode: CourseMode;
   courseId: string;
   weekId: string;
   uri: string;
@@ -97,10 +101,11 @@ export async function enqueueCapture(input: CaptureInput): Promise<string> {
   await database.runAsync(
     `INSERT INTO capture_jobs(
       id, course_id, week_id, local_uri, ocr_text, ocr_source, ocr_confidence, note,
-      taken_at, idempotency_key, sync_status, next_attempt_at, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+      taken_at, idempotency_key, sync_status, match_status, next_attempt_at, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)`,
     id, input.courseId, input.weekId, localUri, input.ocrText, input.ocrSource,
-    input.ocrConfidence, input.note?.trim() || null, input.takenAt, Crypto.randomUUID(), now, now, now
+    input.ocrConfidence, input.note?.trim() || null, input.takenAt, Crypto.randomUUID(),
+    initialMatchStatus(input.mode), now, now, now
   ).catch(async (error: unknown) => {
     await removeSlideCapture(localUri).catch(() => undefined);
     throw error;
