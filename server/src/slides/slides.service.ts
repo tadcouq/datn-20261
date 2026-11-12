@@ -18,6 +18,11 @@ export class SlidesService {
 
   async list(ownerId: string, weekId: string) {
     await this.courses.assertWeekOwner(ownerId, weekId);
+    return this.listInWeek(weekId);
+  }
+
+  /** READY slides of a week with thumbnails; callers must already have checked access. */
+  async listInWeek(weekId: string) {
     const slides = await this.prisma.slide.findMany({
       where: { deck: { weekId, status: 'READY' } },
       include: { deck: { select: { fileName: true } } },

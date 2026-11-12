@@ -231,6 +231,14 @@ Còn hoãn (minor từ review, chưa thấy xảy ra khi smoke):
 
 Kiểm chứng: server 255 test, client 111 test, typecheck sạch. Migration chạy trên Postgres 16 tạm trong Docker: dòng `courses` có sẵn nhận `FULL`, `prisma migrate diff` không còn khác biệt. Chưa thử trên simulator/thiết bị (camera, Vision OCR) và chưa chạy buổi gia sư `TUTOR_FREE` với Claude thật.
 
+**Đợt 8.4 — Chia sẻ môn học trong server (12/11/2026).** Spec `docs/superpowers/specs/2026-11-12-server-scoped-features-design.md` mục 4, phần "Thêm".
+
+- Server: `Course.sharedWithServer` (mặc định tắt) và `ServerSetting.courseSharing` (mặc định bật), migration `20261112120000_course_sharing`. Chủ môn bật/tắt bằng `PATCH /courses/:courseId` (môn `TUTOR_FREE` trả 409 `COURSE_MODE_UNSUPPORTED`); `Course` trả thêm `sharedWithServer`. Module `shared`: `GET /shared/courses`, `/shared/courses/:courseId`, `/shared/weeks/:weekId/{decks,slides,cards}`, chỉ đọc, chỉ với môn đang chia sẻ, chưa lưu trữ, không phải `TUTOR_FREE`, của người khác và khi host cho phép; ngoài điều kiện đó là 404. Chỉ tài liệu `READY`, slide kèm thumbnail và thẻ `ACCEPTED`; không có ảnh chụp, OCR, buổi gia sư, lịch ôn, thẻ nháp. Điều kiện nằm ở một chỗ (`SharedService.sharedCourseWhere`).
+- `/admin`: thẻ "Chia sẻ môn học trong server" ở tab Tổng quan (`GET`/`PUT /admin/sharing`, audit `COURSE_SHARING_CHANGED`).
+- App: công tắc "Chia sẻ với thành viên trong server" ở màn môn `FULL`/`PHOTO_NOTES` (`course_cache.shared_with_server`, nối vào SQLite v10); tab Môn học có mục "Từ thành viên trong server" (ẩn khi rỗng) mở màn chỉ đọc `app/shared/[courseId].tsx` (tuần, tài liệu + thumbnail, thẻ đã duyệt). Chỉ hoạt động khi có mạng, không cache.
+
+Kiểm chứng: server 267 test, client 111 test, typecheck sạch. Migration chạy trên Postgres 16 tạm trong Docker, `prisma migrate diff` không còn khác biệt. Chưa chạy với hai tài khoản thật hay trên simulator.
+
 ## Gate tiếp theo
 
 - UAT các lỗi K2/K3/K4/K13 trên thiết bị.

@@ -1,6 +1,7 @@
 import { CourseMode } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsInt,
@@ -38,4 +39,9 @@ export class CreateCourseDto {
   @IsInt()
   @Min(1)
   totalWeeks?: number;
+}
+
+export class UpdateCourseDto {
+  @IsBoolean()
+  sharedWithServer!: boolean;
 }

@@ -520,5 +520,13 @@
   "Gia sư hỏi bạn biết gì trước, lập kế hoạch rồi giảng theo ảnh chụp ghi chú của môn và kiểm tra lại.": "The tutor asks what you know, plans, teaches from the course's photo notes and checks.",
   "Bạn muốn hiểu gì trong các ảnh ghi chú? (không bắt buộc)": "What do you want to understand in your photo notes? (optional)",
   "Nắm nội dung chính trong ảnh ghi chú của môn": "Get the main points of the course's photo notes",
-  "Môn này chưa có ảnh chụp nào có chữ để gia sư dựa vào.": "This course has no photos with text for the tutor to work from yet."
+  "Môn này chưa có ảnh chụp nào có chữ để gia sư dựa vào.": "This course has no photos with text for the tutor to work from yet.",
+  "Chia sẻ với thành viên trong server": "Share with members of this server",
+  "Người khác xem được tài liệu và thẻ đã duyệt, không gồm ảnh chụp và buổi gia sư.": "Others can see documents and accepted cards, not photos or tutor sessions.",
+  "Không đổi được chia sẻ": "Could not change sharing",
+  "Từ thành viên trong server": "From members of this server",
+  "Không tải được môn học được chia sẻ.": "Could not load this shared course.",
+  "Chỉ xem. Môn học này do thành viên khác chia sẻ.": "View only. This course is shared by another member.",
+  "Chưa có thẻ đã duyệt trong tuần này.": "No accepted cards in this week yet.",
+  "Thẻ đã duyệt": "Accepted cards"
 }

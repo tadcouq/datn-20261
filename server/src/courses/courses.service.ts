@@ -4,9 +4,9 @@ import type { CourseMode } from '@prisma/client';
 import { DomainException } from '../common/domain.exception';
 import type { Environment } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
-import { HIDDEN_WEEK_TITLE } from './course-mode';
+import { assertCourseMode, HIDDEN_WEEK_TITLE } from './course-mode';
 import { buildWeekRanges, parseDateOnly, resolveCurrentWeekIndex, todayDateOnly } from './course-week';
-import type { CreateCourseDto } from './courses.dto';
+import type { CreateCourseDto, UpdateCourseDto } from './courses.dto';
 
 @Injectable()
 export class CoursesService {
@@ -81,6 +81,21 @@ export class CoursesService {
     return this.toSummary(course);
   }
 
+  /** Switches read-only sharing with the other members of the server. */
+  async update(ownerId: string, courseId: string, input: UpdateCourseDto) {
+    const existing = await this.prisma.course.findFirst({ where: { id: courseId, ownerId, archivedAt: null } });
+    if (!existing) {
+      throw new DomainException(HttpStatus.NOT_FOUND, 'COURSE_NOT_FOUND', 'Không tìm thấy môn học.');
+    }
+    assertCourseMode(existing.mode, ['FULL', 'PHOTO_NOTES'], 'Môn học Gia sư tự do không có gì để chia sẻ.');
+    const course = await this.prisma.course.update({
+      where: { id: courseId },
+      data: { sharedWithServer: input.sharedWithServer },
+      include: { weeks: { orderBy: { index: 'asc' } } }
+    });
+    return this.toSummary(course);
+  }
+
   async assertWeekOwner(ownerId: string, weekId: string) {
     const week = await this.prisma.week.findFirst({
       where: { id: weekId, course: { ownerId, archivedAt: null } },
@@ -110,6 +125,7 @@ export class CoursesService {
     startDate: Date;
     totalWeeks: number;
     mode: CourseMode;
+    sharedWithServer: boolean;
     createdAt: Date;
     updatedAt: Date;
     weeks: Array<{
@@ -128,6 +144,7 @@ export class CoursesService {
       startDate: course.startDate,
       totalWeeks: course.totalWeeks,
       mode: course.mode,
+      sharedWithServer: course.sharedWithServer,
       currentWeekId: course.weeks.find((week) => week.index === currentWeekIndex)?.id ?? null,
       currentWeekIndex,
       weeks: course.weeks,

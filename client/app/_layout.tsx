@@ -99,6 +99,7 @@ function RootContent() {
             <Stack.Screen name="developer-settings" />
             <Stack.Screen name="ai-provider" />
             <Stack.Screen name="courses/[courseId]" />
+            <Stack.Screen name="shared/[courseId]" />
             <Stack.Screen name="captures/new" />
             <Stack.Screen name="captures/[captureId]" />
             <Stack.Screen name="tutor/[sessionId]" />

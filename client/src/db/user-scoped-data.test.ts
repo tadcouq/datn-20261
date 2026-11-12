@@ -126,6 +126,9 @@ it('v10 gives cached courses a mode, FULL for rows cached before, and rejects un
   insert('notes', 'PHOTO_NOTES');
   insert('free', 'TUTOR_FREE');
   assert.throws(() => insert('bad', 'GROUP'), /CHECK constraint failed/);
+  // Sharing is off for rows cached before, and only 0 or 1 is accepted.
+  assert.deepEqual({ ...(sql.prepare("SELECT shared_with_server AS s FROM course_cache WHERE id = 'old'").get() as object) }, { s: 0 });
+  assert.throws(() => sql.exec("UPDATE course_cache SET shared_with_server = 2 WHERE id = 'old'"), /CHECK constraint failed/);
 });
 
 it('clears local account data whenever the signed-in user changes', () => {

@@ -1,14 +1,14 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { getCourse, type CourseDetail, type CourseMode } from '@/api/courses';
+import { getCourse, setCourseSharing, type CourseDetail, type CourseMode } from '@/api/courses';
 import { getDeck, listDecks, retryDeck, type DeckSummary } from '@/api/decks';
 import { getJob } from '@/api/jobs';
 import { listSlides, type SlideSummary } from '@/api/slides';
 import { slidesOfDeck } from '@/domain/deck-slides';
 import { DataState } from '@/components/DataState';
-import { cacheCourseDetail, getCachedCourse, listCachedDecks, replaceDeckCache } from '@/db/course.repository';
+import { cacheCourseDetail, getCachedCourse, upsertCourseCache, listCachedDecks, replaceDeckCache } from '@/db/course.repository';
 import { chooseWeekId } from '@/features/course-selection';
 import { TutorEntry } from '@/features/tutor/TutorEntry';
 import { t } from '@/i18n/core';
@@ -16,7 +16,7 @@ import { useLanguage } from '@/i18n/language';
 import { Alert } from '@/platform/alert';
 import { listLocalCaptures, processCaptureQueue, type LocalCapture } from '@/queue/capture-queue';
 import { DECK_MIME_TYPES, enqueueDeckUpload, listDeckUploadJobs, processDeckUploadQueue, retryDeckUpload, type DeckUploadJob } from '@/queue/deck-upload-queue';
-import { useThemedStyles } from '@/theme/theme';
+import { useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 
 const POLL_DELAY_MS = 2500;
@@ -24,6 +24,7 @@ const POLL_DELAY_MS = 2500;
 export default function CourseDetailScreen() {
   useLanguage();
   const styles = useThemedStyles(createStyles);
+  const { colors } = useAppTheme();
   const params = useLocalSearchParams<{ courseId: string }>();
   const courseId = Array.isArray(params.courseId) ? params.courseId[0] : params.courseId;
   const generation = useRef(0);
@@ -40,6 +41,7 @@ export default function CourseDetailScreen() {
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [retryingDeckId, setRetryingDeckId] = useState<string | null>(null);
+  const [sharing, setSharing] = useState(false);
 
   /** `withDecks` is false for TUTOR_FREE and PHOTO_NOTES courses, which never have decks. */
   const refreshDecks = useCallback(async (targetWeekId: string, allowCache = true, withDecks = true) => {
@@ -122,6 +124,20 @@ export default function CourseDetailScreen() {
     catch (cause) { Alert.alert(t('Không tải được tài liệu'), messageOf(cause)); }
   }
 
+  async function toggleSharing(value: boolean): Promise<void> {
+    if (!courseId) return;
+    setSharing(true);
+    try {
+      const updated = await setCourseSharing(courseId, value);
+      await upsertCourseCache(updated).catch(() => undefined);
+      setCourse((current) => current ? { ...current, sharedWithServer: updated.sharedWithServer } : current);
+    } catch (cause) {
+      Alert.alert(t('Không đổi được chia sẻ'), messageOf(cause));
+    } finally {
+      setSharing(false);
+    }
+  }
+
   async function pickFile(): Promise<void> {
     if (!courseId || !weekId) return;
     setBusy(true);
@@ -189,6 +205,19 @@ export default function CourseDetailScreen() {
         <Text style={styles.title}>{course.title}</Text>
         {course.code ? <Text style={styles.code}>{course.code}</Text> : null}
       </View>
+      {course.mode !== 'TUTOR_FREE' ? <View style={styles.shareRow}>
+        <View style={styles.flex}>
+          <Text style={styles.deckTitle}>{t('Chia sẻ với thành viên trong server')}</Text>
+          <Text style={styles.caption}>{t('Người khác xem được tài liệu và thẻ đã duyệt, không gồm ảnh chụp và buổi gia sư.')}</Text>
+        </View>
+        <Switch
+          accessibilityLabel={t('Chia sẻ với thành viên trong server')}
+          value={course.sharedWithServer}
+          disabled={sharing}
+          onValueChange={(value) => void toggleSharing(value)}
+          trackColor={{ true: colors.primary }}
+        />
+      </View> : null}
       {course.mode === 'FULL' ? <>
         <Text style={styles.sectionTitle}>{t('Chọn tuần')}</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.weekRow}>
@@ -323,6 +352,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   deckCard: { padding: 14, gap: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   deckHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   flex: { flex: 1 },
+  shareRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   deckTitle: { color: colors.text, fontSize: 16, fontWeight: '800' },
   caption: { color: colors.muted, fontSize: 13, marginTop: 3 },
   retryButton: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.primary },

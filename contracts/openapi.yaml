@@ -21,6 +21,10 @@ tags:
     description: Xác thực và quản lý phiên.
   - name: Courses
     description: Môn học và các tuần học thuộc sở hữu của người dùng.
+  - name: Shared
+    description: >-
+      Môn học các thành viên khác đã chia sẻ với server, chỉ đọc. Môn không chia sẻ, đã lưu trữ,
+      TUTOR_FREE, của chính người xem hoặc bị host tắt chia sẻ đều trả 404 như không tồn tại.
   - name: Decks
     description: Tài liệu PDF/PPTX được tải lên và xử lý bất đồng bộ.
   - name: Slides
@@ -260,6 +264,59 @@ paths:
                 $ref: "#/components/schemas/ErrorEnvelope"
         "429":
           $ref: "#/components/responses/RateLimited"
+    patch:
+      tags: [Courses]
+      operationId: updateCourse
+      summary: Bật hoặc tắt chia sẻ môn học với thành viên của server
+      description: >-
+        Chỉ chủ môn. Môn TUTOR_FREE không có gì để chia sẻ nên trả 409 COURSE_MODE_UNSUPPORTED.
+        Cài đặt được giữ nguyên khi host tắt chia sẻ toàn server.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [sharedWithServer]
+              properties:
+                sharedWithServer: { type: boolean }
+      responses:
+        "200":
+          description: Môn học sau khi cập nhật
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/Course"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Không tìm thấy môn học chưa lưu trữ thuộc người dùng
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: COURSE_MODE_UNSUPPORTED (môn TUTOR_FREE)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     delete:
       tags: [Courses]
       operationId: archiveCourse
@@ -290,6 +347,168 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /shared/courses:
+    get:
+      tags: [Shared]
+      operationId: listSharedCourses
+      summary: Liệt kê môn học các thành viên khác đã chia sẻ
+      description: >-
+        Chỉ môn đang chia sẻ, chưa lưu trữ, không phải TUTOR_FREE, của người khác. Rỗng khi host tắt chia sẻ. Không trả email của chủ môn; chưa đặt tên hiển thị thì `ownerName` là "Thành viên".
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/SharedCourse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /shared/courses/{courseId}:
+    get:
+      tags: [Shared]
+      operationId: getSharedCourse
+      summary: Lấy môn học được chia sẻ cùng các tuần
+      description: >-
+        Chỉ đọc. 404 COURSE_NOT_FOUND nếu môn không được chia sẻ, đã lưu trữ, TUTOR_FREE, của chính người gọi hoặc host tắt chia sẻ.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SharedCourseDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/CourseNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /shared/weeks/{weekId}/decks:
+    get:
+      tags: [Shared]
+      operationId: listSharedWeekDecks
+      summary: Liệt kê tài liệu READY của tuần trong môn được chia sẻ
+      description: >-
+        Chỉ tài liệu READY. Không có trạng thái xử lý, lỗi, job hay dung lượng. 404 WEEK_NOT_FOUND như `/shared/courses/{courseId}`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WeekId"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/SharedDeck"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /shared/weeks/{weekId}/slides:
+    get:
+      tags: [Shared]
+      operationId: listSharedWeekSlides
+      summary: Liệt kê slide (kèm thumbnail ký sẵn) của tuần trong môn được chia sẻ
+      description: >-
+        Slide của các tài liệu READY. `thumbnailUrl` là URL ký sẵn có thời hạn. 404 WEEK_NOT_FOUND như `/shared/courses/{courseId}`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WeekId"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/SharedSlide"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /shared/weeks/{weekId}/cards:
+    get:
+      tags: [Shared]
+      operationId: listSharedWeekCards
+      summary: Liệt kê thẻ đã duyệt của chủ môn trong tuần
+      description: >-
+        Chỉ thẻ ACCEPTED của chủ môn; không có lịch ôn, liên kết ảnh chụp hay trích dẫn nguồn. 404 WEEK_NOT_FOUND như `/shared/courses/{courseId}`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WeekId"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/SharedCard"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -1831,6 +2050,79 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
 
+  /admin/sharing:
+    get:
+      tags: [Admin]
+      operationId: getAdminSharing
+      summary: Trạng thái chia sẻ môn học của server
+      description: >-
+        Công tắc tổng `courseSharing` và số môn đang được chia sẻ (chưa lưu trữ, không phải TUTOR_FREE).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [courseSharing, sharedCourses]
+                        properties:
+                          courseSharing: { type: boolean }
+                          sharedCourses: { type: integer, minimum: 0 }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+    put:
+      tags: [Admin]
+      operationId: setAdminSharing
+      summary: Bật hoặc tắt chia sẻ môn học trên toàn server
+      description: >-
+        Lưu trong DB (server_settings), mặc định bật, ghi audit COURSE_SHARING_CHANGED. Khi tắt, mọi `/shared/*` coi như không có gì được chia sẻ; cài đặt `sharedWithServer` của từng môn được giữ nguyên.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [courseSharing]
+              properties:
+                courseSharing: { type: boolean }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [courseSharing]
+                        properties:
+                          courseSharing: { type: boolean }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "422":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
   /admin/claude/login:
     post:
       tags: [Admin]
@@ -2112,7 +2404,7 @@ components:
         thẻ từ OCR, gia sư dựa trên ảnh, không slide. FULL: tuần, deck/slide, ảnh khớp slide, thẻ.
     Course:
       type: object
-      required: [id, title, code, startDate, totalWeeks, mode, currentWeekId, currentWeekIndex, weeks, createdAt, updatedAt]
+      required: [id, title, code, startDate, totalWeeks, mode, sharedWithServer, currentWeekId, currentWeekIndex, weeks, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -2130,6 +2422,9 @@ components:
           description: Luôn là 1 khi mode khác FULL (tuần ẩn `Chung`).
         mode:
           $ref: "#/components/schemas/CourseMode"
+        sharedWithServer:
+          type: boolean
+          description: Các thành viên khác của server xem được (chỉ đọc) khi host cho phép chia sẻ. Luôn false với TUTOR_FREE.
         currentWeekId:
           type: [string, "null"]
           format: uuid
@@ -2146,6 +2441,62 @@ components:
         updatedAt:
           type: string
           format: date-time
+    SharedCourse:
+      type: object
+      required: [id, title, code, mode, ownerName, weekCount]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        code: { type: [string, "null"] }
+        mode:
+          $ref: "#/components/schemas/CourseMode"
+        ownerName:
+          type: string
+          description: Tên hiển thị của chủ môn, hoặc "Thành viên" khi chưa đặt. Không bao giờ là email.
+        weekCount: { type: integer, minimum: 1 }
+    SharedCourseDetail:
+      type: object
+      required: [id, title, code, mode, ownerName, weeks]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        code: { type: [string, "null"] }
+        mode:
+          $ref: "#/components/schemas/CourseMode"
+        ownerName: { type: string }
+        weeks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Week"
+    SharedDeck:
+      type: object
+      required: [id, weekId, fileName, pageCount, slideCount, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        weekId: { type: string, format: uuid }
+        fileName: { type: string }
+        pageCount: { type: [integer, "null"] }
+        slideCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+    SharedSlide:
+      type: object
+      required: [id, deckId, index, deckFileName, excerpt, thumbnailUrl]
+      properties:
+        id: { type: string, format: uuid }
+        deckId: { type: string, format: uuid }
+        index: { type: integer, minimum: 1 }
+        deckFileName: { type: string }
+        excerpt: { type: string, maxLength: 300 }
+        thumbnailUrl: { type: string, format: uri }
+    SharedCard:
+      type: object
+      required: [id, weekId, slideId, front, back]
+      properties:
+        id: { type: string, format: uuid }
+        weekId: { type: string, format: uuid }
+        slideId: { type: [string, "null"], format: uuid }
+        front: { type: string }
+        back: { type: string }
     Week:
       type: object
       required: [id, index, title, startDate, endDate]
@@ -3108,6 +3459,12 @@ components:
             $ref: "#/components/schemas/ErrorEnvelope"
     WeekNotFound:
       description: Không tìm thấy tuần học thuộc môn học chưa lưu trữ của người dùng
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    CourseNotFound:
+      description: Không tìm thấy môn học (hoặc môn không được chia sẻ cho người gọi)
       content:
         application/json:
           schema:

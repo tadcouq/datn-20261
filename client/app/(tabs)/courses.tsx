@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { createCourse, listCourses, type CourseMode, type CourseSummary } from '@/api/courses';
+import { listSharedCourses, type SharedCourseSummary } from '@/api/shared';
 import { getSession } from '@/auth/session';
 import { DataState } from '@/components/DataState';
 import { listCachedCourses, replaceCourseCache, upsertCourseCache } from '@/db/course.repository';
@@ -36,6 +37,7 @@ export default function CoursesScreen() {
   const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
   const [totalWeeks, setTotalWeeks] = useState('12');
   const [busy, setBusy] = useState(false);
+  const [shared, setShared] = useState<SharedCourseSummary[]>([]);
 
   const load = useCallback(async () => {
     const current = ++generation.current;
@@ -57,6 +59,8 @@ export default function CoursesScreen() {
 
   useFocusEffect(useCallback(() => {
     void load();
+    // Online only; a failure just hides the section.
+    listSharedCourses().then(setShared).catch(() => setShared([]));
     return () => { generation.current++; };
   }, [load]));
 
@@ -124,6 +128,21 @@ export default function CoursesScreen() {
       </View>
       <Text style={styles.chevron}>›</Text>
     </Pressable>)}
+    {shared.length ? <>
+      <Text style={styles.sectionTitle}>{t('Từ thành viên trong server')}</Text>
+      {shared.map((course) => <Pressable
+        key={course.id}
+        accessibilityRole="button"
+        onPress={() => router.push(('/shared/' + course.id) as never)}
+        style={styles.courseCard}
+      >
+        <View style={styles.courseText}>
+          <Text style={styles.courseName}>{course.title}</Text>
+          <Text style={styles.caption}>{[course.code, courseModeLabel(course.mode), course.ownerName].filter(Boolean).join(' · ')}</Text>
+        </View>
+        <Text style={styles.chevron}>›</Text>
+      </Pressable>)}
+    </> : null}
   </ScrollView>;
 }
 

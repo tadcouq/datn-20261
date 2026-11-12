@@ -43,6 +43,21 @@ export class AdminConsoleService {
     return { tutorForMembers };
   }
 
+  async sharing() {
+    const [setting, sharedCourses] = await Promise.all([
+      this.setting(),
+      this.prisma.course.count({ where: { sharedWithServer: true, archivedAt: null, mode: { not: 'TUTOR_FREE' } } })
+    ]);
+    return { courseSharing: setting.courseSharing, sharedCourses };
+  }
+
+  /** Hides or shows every shared course; each course keeps its own flag. */
+  async setCourseSharing(adminId: string, courseSharing: boolean) {
+    await this.prisma.serverSetting.upsert({ where: { id: 1 }, create: { id: 1, courseSharing }, update: { courseSharing } });
+    await this.audit(adminId, 'COURSE_SHARING_CHANGED', { courseSharing: String(courseSharing) }, 'ServerSetting');
+    return { courseSharing };
+  }
+
   private setting() {
     return this.prisma.serverSetting.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} });
   }
@@ -104,7 +119,7 @@ export class AdminConsoleService {
     }));
   }
 
-  private async audit(actorId: string, action: string, metadata?: Record<string, string | null>) {
-    await this.prisma.auditLog.create({ data: { actorId, action, resourceType: 'ClaudeAgent', ...(metadata ? { metadata } : {}) } });
+  private async audit(actorId: string, action: string, metadata?: Record<string, string | null>, resourceType = 'ClaudeAgent') {
+    await this.prisma.auditLog.create({ data: { actorId, action, resourceType, ...(metadata ? { metadata } : {}) } });
   }
 }
