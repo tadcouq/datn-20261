@@ -32,7 +32,6 @@ th { color: var(--muted); font-weight: 500; }
 .flash { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); }
 .flash.error { border-color: var(--bad); }
 code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; word-break: break-all; }
-.thumb { max-width: 120px; max-height: 90px; border-radius: 4px; }
 ol.steps li { margin-bottom: 10px; }
 dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
 dl.kv dt { color: var(--muted); }

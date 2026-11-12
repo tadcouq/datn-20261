@@ -9,32 +9,32 @@ const userId = '20c498ea-eb26-4496-b72b-38c8783da92a';
 async function harness(storageOverrides: Record<string, unknown> = {}) {
   const passwordHash = await hash('correct horse', 4);
   const deletedPrefixes: string[] = [];
+  const deletedKeys: string[] = [];
   let userDeleted = false;
-  const database = {
-    group: { deleteMany: async () => ({ count: 0 }) },
-    user: { delete: async () => { userDeleted = true; return {}; } }
-  };
   const prisma = {
-    user: { findUnique: async () => ({ id: userId, deletedAt: null, passwordHash }) },
-    share: { findMany: async () => [] },
-    $transaction: async (operation: any) => operation(database)
+    user: {
+      findUnique: async () => ({ id: userId, deletedAt: null, passwordHash }),
+      delete: async () => { userDeleted = true; return {}; }
+    }
   };
   const storage = {
-    delete: async () => undefined,
+    delete: async (key: string) => { deletedKeys.push(key); },
     deletePrefix: async (prefix: string) => { deletedPrefixes.push(prefix); return 0; },
     ...storageOverrides
   };
   const service = new AuthService(prisma as any, {} as any, {} as any, storage as any);
-  return { service, deletedPrefixes, isUserDeleted: () => userDeleted };
+  return { service, deletedPrefixes, deletedKeys, isUserDeleted: () => userDeleted };
 }
 
 describe('AuthService.deleteAccount', () => {
   it('removes every Deck and Slide object under the user prefix', async () => {
-    const { service, deletedPrefixes, isUserDeleted } = await harness();
+    const { service, deletedPrefixes, deletedKeys, isUserDeleted } = await harness();
 
     await service.deleteAccount(userId, 'correct horse');
 
+    // Only the owner's prefix: nothing outside `users/<id>/` belongs to the account any more.
     assert.deepEqual(deletedPrefixes, [`users/${userId}/`]);
+    assert.deepEqual(deletedKeys, []);
     assert.equal(isUserDeleted(), true);
   });
 

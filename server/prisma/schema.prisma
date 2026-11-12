@@ -7,24 +7,6 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum GroupRole {
-  OWNER
-  MEMBER
-}
-
-enum ShareStatus {
-  PROCESSING
-  READY
-  FAILED
-  DELETED
-}
-
-enum ReportStatus {
-  OPEN
-  RESOLVED
-  DISMISSED
-}
-
 enum DeckStatus {
   UPLOADED
   PROCESSING
@@ -75,10 +57,6 @@ model User {
   deletedAt    DateTime?     @map("deleted_at") @db.Timestamptz(3)
   tutorOptIn   Boolean       @default(false) @map("tutor_opt_in")
   sessions     Session[]
-  memberships  GroupMember[]
-  ownedGroups  Group[]       @relation("GroupOwner")
-  shares       Share[]
-  reports      Report[]      @relation("ReportAuthor")
   auditLogs    AuditLog[]    @relation("AuditActor")
   courses      Course[]
   captures     Capture[]
@@ -282,88 +260,6 @@ model Session {
   @@index([userId, expiresAt])
   @@index([familyId])
   @@map("sessions")
-}
-
-model Group {
-  id        String        @id @default(uuid()) @db.Uuid
-  name      String        @db.VarChar(100)
-  ownerId   String        @map("owner_id") @db.Uuid
-  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
-  owner     User          @relation("GroupOwner", fields: [ownerId], references: [id], onDelete: Restrict)
-  members   GroupMember[]
-  invites   Invite[]
-  shares    Share[]
-
-  @@index([ownerId])
-  @@map("groups")
-}
-
-model GroupMember {
-  groupId  String    @map("group_id") @db.Uuid
-  userId   String    @map("user_id") @db.Uuid
-  role     GroupRole @default(MEMBER)
-  joinedAt DateTime  @default(now()) @map("joined_at") @db.Timestamptz(3)
-  group    Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@id([groupId, userId])
-  @@index([userId])
-  @@map("group_members")
-}
-
-model Invite {
-  id        String    @id @default(uuid()) @db.Uuid
-  groupId   String    @map("group_id") @db.Uuid
-  codeHash  String    @unique @map("code_hash")
-  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
-  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  group     Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
-
-  @@index([groupId, expiresAt])
-  @@map("invites")
-}
-
-model Share {
-  id             String      @id @default(uuid()) @db.Uuid
-  groupId        String      @map("group_id") @db.Uuid
-  ownerId        String      @map("owner_id") @db.Uuid
-  clientMediaId  String      @map("client_media_id") @db.Uuid
-  objectKey      String?     @map("object_key")
-  thumbnailKey   String?     @map("thumbnail_key")
-  mimeType       String      @map("mime_type") @db.VarChar(100)
-  byteSize       Int         @map("byte_size")
-  width          Int
-  height         Int
-  capturedAt     DateTime    @map("captured_at") @db.Timestamptz(3)
-  status         ShareStatus @default(PROCESSING)
-  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  deletedAt      DateTime?   @map("deleted_at") @db.Timestamptz(3)
-  group          Group       @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  owner          User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  reports        Report[]
-
-  @@unique([ownerId, clientMediaId, groupId])
-  @@index([groupId, createdAt(sort: Desc)])
-  @@index([ownerId])
-  @@map("shares")
-}
-
-model Report {
-  id         String       @id @default(uuid()) @db.Uuid
-  shareId    String       @map("share_id") @db.Uuid
-  reporterId String       @map("reporter_id") @db.Uuid
-  reason     String       @db.VarChar(500)
-  status     ReportStatus @default(OPEN)
-  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  resolvedAt DateTime?    @map("resolved_at") @db.Timestamptz(3)
-  share      Share        @relation(fields: [shareId], references: [id], onDelete: Cascade)
-  reporter   User         @relation("ReportAuthor", fields: [reporterId], references: [id], onDelete: Cascade)
-
-  @@unique([shareId, reporterId])
-  @@index([status, createdAt])
-  @@map("reports")
 }
 
 model IdempotencyRecord {

@@ -11,8 +11,6 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { getDatabase } from '@/db/database';
 import { getSession } from '@/auth/session';
 import { subscribeAuthState } from '@/auth/auth-state';
-import { processUploadQueue } from '@/queue/upload-queue';
-import { processRemoteDeleteQueue } from '@/queue/delete-queue';
 import { processDeckUploadQueue } from '@/queue/deck-upload-queue';
 import { processCaptureQueue } from '@/queue/capture-queue';
 import { syncCardReviews } from '@/queue/card-review-sync';
@@ -62,8 +60,6 @@ function RootContent() {
           if (session) {
             void refreshReviewWidget().catch(() => undefined);
             void refreshReviewReminder().catch(() => undefined);
-            void processUploadQueue().catch(() => undefined);
-            void processRemoteDeleteQueue().catch(() => undefined);
             void processDeckUploadQueue().catch(() => undefined);
             void processCaptureQueue().catch(() => undefined);
             void syncCardReviews().then(() => refreshReviewReminder()).catch(() => undefined);
@@ -105,7 +101,6 @@ function RootContent() {
             <Stack.Screen name="courses/[courseId]" />
             <Stack.Screen name="captures/new" />
             <Stack.Screen name="captures/[captureId]" />
-            <Stack.Screen name="groups/[groupId]" />
             <Stack.Screen name="tutor/[sessionId]" />
           </Stack.Protected>
           <Stack.Protected guard={state === 'unauthenticated'}>

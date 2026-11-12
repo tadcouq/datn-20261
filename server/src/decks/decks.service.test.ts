@@ -74,15 +74,15 @@ function uniqueError(): Prisma.PrismaClientKnownRequestError {
 }
 
 describe('DecksService.create global idempotency ownership', () => {
-  it('rejects an active Share reservation before creating a deck', async () => {
+  it('rejects an active Capture reservation before creating a deck', async () => {
     const file = pdf();
     const prisma = {
       idempotencyRecord: {
         findUnique: async () => ({
           key,
           userId: ownerId,
-          fingerprint: 'share:fingerprint',
-          response: { kind: 'SHARE_CREATE', shareId: 'share' },
+          fingerprint: 'capture:fingerprint',
+          response: { kind: 'CAPTURE_CREATE', captureId: 'capture' },
           expiresAt: new Date(Date.now() + 86_400_000)
         })
       }

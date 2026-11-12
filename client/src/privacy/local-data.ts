@@ -25,7 +25,6 @@ export async function deleteAllLocalData(): Promise<void> {
   await refreshReviewReminder();
   const database = await getDatabase();
   await database.withTransactionAsync(async () => {
-    await database.runAsync('DELETE FROM remote_delete_jobs');
     await database.runAsync('DELETE FROM photos');
     // Preserve the server selection so an existing session cannot move to another API.
     await database.runAsync("DELETE FROM app_settings WHERE key NOT IN ('developerSettings', 'themeMode', 'language')");

@@ -48,6 +48,26 @@ mất file này thì không đọc lại được dữ liệu MinIO/Postgres.
 Không dùng script thì làm thủ công: `cp deploy/.env.production.example
 deploy/.env.production`, điền giá trị, rồi chạy lệnh compose trong README.
 
+### Nâng cấp qua bản gỡ nhóm/chia sẻ ảnh (Đợt 8.2)
+
+Migration `20261112100000_remove_groups_shares` xoá các bảng nhóm, mã mời, ảnh chia sẻ
+và báo cáo. Ảnh chia sẻ cũ vẫn nằm trong MinIO dưới prefix `groups/` và không còn bảng
+nào trỏ tới. Chạy **một lần** khi nâng cấp để xoá chúng:
+
+```bash
+# Production (image đã build, dùng env của container)
+docker compose --env-file deploy/.env.production -f deploy/docker-compose.production.yml \
+  exec -w /app/server server node dist/scripts/cleanup-group-shares.js
+# Local LAN
+docker compose exec -w /app/server api node dist/scripts/cleanup-group-shares.js
+# Ngoài Docker, đọc server/.env
+pnpm --filter @studysnap/server run cleanup:group-shares
+```
+
+Lệnh in số object đã xoá. Lệnh chỉ đọc cấu hình storage, không đọc database, nên chạy
+trước hay sau migration đều được, và chạy lại an toàn (lần sau in `Removed 0`). Tài liệu
+và ảnh của tài khoản nằm dưới `users/<id>/`, không bị đụng tới.
+
 ## 3. Worker chạy ngoài Docker
 
 ```bash
@@ -85,15 +105,14 @@ và heartbeat, nên không cấp quyền root trên host cho API.
 
 Trang web tĩnh (không framework, không bước build), nằm ngoài prefix `/v1`. Đăng nhập bằng
 tài khoản StudySnap có email trong `ADMIN_EMAILS`; tài khoản khác bị từ chối. Token chỉ lưu trong
-`sessionStorage` của tab. Gồm bốn tab:
+`sessionStorage` của tab. Gồm ba tab:
 
 - **Tổng quan**: cùng dữ liệu với `/status`, không cần `STATUS_PAGE_TOKEN`.
 - **Claude Agent**: trạng thái sẵn sàng, tài khoản Claude của CLI, công tắc cho thành viên dùng gia sư, nút Kiểm tra lại, Đăng nhập và Đăng xuất (xem §6).
-- **Báo cáo**: xem ảnh, gỡ nội dung hoặc bỏ qua các báo cáo đang mở.
 - **Phiên gia sư**: 50 phiên gần nhất kèm trạng thái, token và chi phí.
 
-API phía sau là `/v1/admin/*` (JWT + `ADMIN_EMAILS`). Đăng nhập, đăng xuất Claude, đổi công tắc gia sư
-cho thành viên và xử lý báo cáo đều ghi `audit_logs`.
+API phía sau là `/v1/admin/*` (JWT + `ADMIN_EMAILS`). Đăng nhập, đăng xuất Claude và đổi công tắc gia sư
+cho thành viên đều ghi `audit_logs`.
 
 ## 5. Client trỏ tới server nào
 

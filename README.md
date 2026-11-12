@@ -42,23 +42,13 @@ Các chức năng dưới đây là baseline đã có code, không phải covera
 - Nhắc ôn cục bộ theo giờ chọn, xuất metadata JSON và xóa dữ liệu cá nhân trên
   thiết bị.
 - NestJS: env validation, CORS allowlist, trace ID, response envelope và health.
-- PostgreSQL schema + migration cho account, group, session, share và report.
+- PostgreSQL schema + migration cho account, session, môn học, tài liệu, ảnh
+  chụp, thẻ và audit log.
 - JWT access token + opaque refresh token rotation/reuse detection.
-- Tạo nhóm, mã mời, tham gia nhóm và membership authorization.
-- Upload queue bền vững trên SQLite; client nén/strip metadata trước khi gửi.
-- Server xác minh lại ảnh, tạo thumbnail, lưu MinIO private và phát signed URL.
-- Bảng tin nhóm trên mobile với pull-to-refresh, thumbnail và viewer dùng signed
-  URL ngắn hạn; ảnh nhóm không được lưu vào thư viện cá nhân.
-- Thành viên có thể báo cáo nội dung; người đăng hoặc owner có thể soft-delete
-  ảnh, với RBAC phía server và audit log cho thao tác gỡ.
-- Hoàn chỉnh vòng đời Social: thu hồi mã mời, xem/xóa thành viên, rời/giải tán
-  nhóm và xóa tài khoản server có xác nhận mật khẩu.
-- Một ảnh có thể chia sẻ độc lập vào nhiều nhóm; client lưu mapping share và
-  dùng hàng đợi bền vững để gỡ bản server khi ảnh local bị xóa.
-- System Admin có hàng đợi report, xem media có audit và quyết định
-  `REMOVE`/`DISMISS`; email admin được allowlist qua `ADMIN_EMAILS`.
+- Đăng xuất và xóa tài khoản server (có xác nhận mật khẩu) trong Cài đặt.
+- System Admin được allowlist qua `ADMIN_EMAILS`.
 - Trang quản trị web `/admin` (không cần build): tình trạng server, đăng nhập
-  Claude Code cho container ngay trên trình duyệt, xử lý báo cáo, xem phiên gia sư.
+  Claude Code cho container ngay trên trình duyệt, xem phiên gia sư.
 - Gia sư AI (chỉ admin, self-host): Claude Code CLI trong container hỏi thăm dò,
   lập kế hoạch, giảng theo slide của tuần và kiểm tra lại; app mở từ màn tuần học.
 - API có rate limit toàn cục cấu hình được và trả mã ổn định `RATE_LIMITED`.

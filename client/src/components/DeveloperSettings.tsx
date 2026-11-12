@@ -42,7 +42,7 @@ export function DeveloperSettings() {
       setUrl(persisted.apiUrl);
       setActiveUrl(persisted.enabled ? persisted.apiUrl : DEFAULT_API_URL);
       setChecks([]);
-      setNotice(changed ? "Đã áp dụng máy chủ mới. Đăng nhập lại để dùng tính năng nhóm." : "Đã lưu cấu hình.");
+      setNotice(changed ? "Đã áp dụng máy chủ mới. Hãy đăng nhập lại." : "Đã lưu cấu hình.");
     } catch (error) { setError(error instanceof Error ? error.message : "Không lưu được cấu hình."); }
     finally { setBusy(false); }
   }
@@ -50,7 +50,7 @@ export function DeveloperSettings() {
     try {
       const target = enabled ? normalizeApiUrl(url) : DEFAULT_API_URL;
       if (target === activeUrl) { void save(); return; }
-      Alert.alert(t("Đổi máy chủ?"), t("Bạn sẽ đăng xuất, hủy các tác vụ chia sẻ/xóa đang chờ và bỏ liên kết bản chia sẻ trên máy. Ảnh và lịch ôn cục bộ vẫn giữ lại. Bản chia sẻ đã có trên server cũ vẫn tồn tại; quản lý chúng trong nhóm khi đăng nhập lại server đó."), [
+      Alert.alert(t("Đổi máy chủ?"), t("Bạn sẽ đăng xuất khỏi máy chủ hiện tại. Ảnh và lịch ôn cục bộ vẫn giữ lại."), [
         { text: t("Hủy"), style: 'cancel' },
         { text: t("Đổi máy chủ"), style: 'destructive', onPress: () => void save() }
       ]);
