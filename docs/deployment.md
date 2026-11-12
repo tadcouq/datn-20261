@@ -101,7 +101,16 @@ Bảo vệ:
 Trang không đọc Docker socket. Trạng thái "container" được suy ra từ kết nối dịch vụ
 và heartbeat, nên không cấp quyền root trên host cho API.
 
+### Phiên bản app
+
+Cài đặt của app hiện dòng **Phiên bản** dạng `năm.tháng.ngày.mã_commit` (ví dụ `2026.11.12.c0ae6ba`),
+lấy từ commit đang build qua `client/app.config.js`. Build ngoài repo thì đặt biến
+`STUDYSNAP_BUILD_VERSION`; không có thì hiện `dev`.
+
 ### Trang quản trị `/admin`
+
+Trang này do container `api` (local) hoặc `server` (production) phục vụ sẵn, không cần bật thêm gì:
+`scripts/setup-server.sh local` hoặc `production` in ra địa chỉ `/admin` khi chạy xong.
 
 Trang web tĩnh (không framework, không bước build), nằm ngoài prefix `/v1`. Đăng nhập bằng
 tài khoản StudySnap có email trong `ADMIN_EMAILS`; tài khoản khác bị từ chối. Token chỉ lưu trong
