@@ -302,6 +302,44 @@ Số liệu là kết quả `pnpm test` trên nhánh `dot9-tutor-roadmap` ngày 
 - Build lại image `api` và `deck-worker` để migration chạy (xem `docs/deployment.md`), và build lại app.
 - Chủ dự án duyệt sáu giả định ở mục 9 của spec Đợt 9 (trần 16 node, chặn `finish`, admin không xoá User, node/event/audit chỉ đọc, phiên cũ không buộc qua PREFS, zoom bằng nút).
 
+### Đợt 10 — runtime gia sư Codex, lộ trình ngoài khung chat và tab Môn học (13/11/2026)
+
+Số liệu là kết quả `pnpm test` trên nhánh `dot10-tutor-runtimes` ngày 13/11/2026; mục "Chưa kiểm chứng" liệt kê những gì chưa làm.
+
+**Đã làm**
+- Runtime gia sư: registry `server/src/ai/tutor-runtime/` với hai runtime `CLAUDE_CLI` (bọc code Claude cũ, không đổi hành vi) và `CODEX_CLI` (`server/src/ai/codex-cli/`, mỗi lượt một `codex exec`, tiếp nối bằng `exec resume`). `ServerSetting.tutorRuntime` là runtime mặc định cho cả server (migration `20261113100000_tutor_runtime`); mỗi phiên giữ runtime lúc bắt đầu, phiên cũ không đổi runtime khi tiếp tục.
+- `/admin`: tab **Gia sư AI** (đổi tên từ "Claude Agent") có một thẻ cho mỗi runtime: trạng thái, đăng nhập, đăng xuất, **Đặt làm mặc định** (runtime chưa ready bị từ chối 400). API `admin/runtimes*` thay `admin/claude*`; các route cũ vẫn chạy như alias của `CLAUDE_CLI`. Bảng phiên gia sư có cột runtime.
+- App API: `GET /v1/ai/runtimes` thêm `tutor { runtime, label, status, optedIn }`; `GET /v1/tutor/sessions` nhận `courseId` và mỗi dòng có `runtime`, `weekId`, `weekTitle`, `plan { total, known, checked }`.
+- App: màn tạo môn học riêng `courses/new`, tab Môn học chỉ còn danh sách và nút "Tạo môn học"; nút quay lại ghi "Quay lại" (`headerBackTitle` của root Stack); lộ trình hiện dạng sơ đồ thu nhỏ trên thẻ gia sư của tuần, khối "Lộ trình gia sư" trên màn môn học, và màn lộ trình toàn màn hình `tutor/plan/[sessionId]`. Thẻ gia sư hiển thị nhãn runtime lấy từ server, không cố định "Claude".
+- Antigravity (`agy`): spike thất bại trên `agy` 1.0.13 (không có MCP theo lần gọi, không đầu ra máy đọc được, không đăng nhập headless). Không viết adapter, không có `AGY_CLI` trong `/admin`; xem `docs/antigravity-runtime-spike.md`.
+- Docs: `contracts/openapi.yaml` thêm các route `admin/runtimes*`, `courseId` và các trường mới của `GET /v1/tutor/sessions`, `tutor` trong `GET /v1/ai/runtimes`; `README.md` và `docs/deployment.md` (§7 Codex, mục nâng cấp Đợt 10).
+
+**Tự động**
+- Server 328 test, client 126 test, pass toàn bộ. `pnpm typecheck` pass.
+- Mốc trước đó: server 297, client 122.
+- `redocly lint` không chạy: `@redocly/cli` không được cài sẵn trong repo và không tải thêm. YAML của `contracts/openapi.yaml` parse được.
+
+**Đã kiểm chứng (trên máy chủ dự án, ngày 13/11/2026)**
+- Image `api` và `deck-worker` build lại, `codex-cli` 0.163.0 có trong container.
+- Migration `20261113100000_tutor_runtime` áp vào Postgres local.
+- `GET /v1/admin/runtimes`: Claude ready và là mặc định; Codex enabled nhưng not-authenticated; đặt mặc định một runtime chưa ready trả 400.
+- `GET /v1/tutor/sessions?courseId=` trả runtime, tên tuần và tiến độ lộ trình.
+- Trên simulator iPhone 17 (iOS 27.2): tab Môn học có nút "Tạo môn học", màn tạo môn, nút "Quay lại", lộ trình toàn màn hình và khối "Lộ trình gia sư" trên màn môn học.
+- `StudySnap-unsigned.ipa` đã đóng gói lại.
+
+**Chưa kiểm chứng**
+- Đăng nhập Codex bằng device code từ `/admin`: chưa ai nhập mã thật.
+- Một buổi học thật chạy trên Codex (PROBE → PREFS → PLAN → TEACH), và chạy lại một buổi Claude để xác nhận không hồi quy.
+- Thẻ lộ trình thu nhỏ trên màn tuần (thẻ gia sư của tuần) trên simulator.
+- Tab "Gia sư AI" của `/admin` trên trình duyệt.
+- `redocly lint` cho `contracts/openapi.yaml`.
+- IPA ký personal team: chưa dựng lại, vẫn ngoài phạm vi.
+
+**Cần làm trước khi dùng**
+- Build lại image `api` và `deck-worker` để migration `tutor_runtime` chạy (xem `docs/deployment.md`, mục Nâng cấp lên Đợt 10); build lại app nếu dùng dev build.
+- Nếu mở Codex hoặc Claude cho thành viên: dùng API key của nhà cung cấp thay cho đăng nhập gói cá nhân (cảnh báo đã nêu trong `docs/deployment.md`).
+- Chủ dự án duyệt việc chọn runtime mặc định là lựa chọn cho cả server, và cảnh báo đăng nhập gói cá nhân cho thành viên.
+
 ## Gate tiếp theo
 
 - UAT các lỗi K2/K3/K4/K13 trên thiết bị.
@@ -313,6 +351,7 @@ Số liệu là kết quả `pnpm test` trên nhánh `dot9-tutor-roadmap` ngày 
 - Đợt 7: UAT một buổi gia sư trọn vẹn trên app (tới `finish`), cả khi mất mạng giữa chừng và khi app vào nền; đo chất lượng giảng và trích dẫn slide; xử lý các lỗi nhỏ còn hoãn (mục Đợt 7 ở trên).
 - Đợt 8: làm các mục "Chưa kiểm chứng" ở trên (UAT giao diện ba mode, chia sẻ môn, công tắc `/admin`; nâng cấp SQLite v9 → v10; sinh thẻ `PHOTO_NOTES` đầu-cuối; một buổi gia sư trọn vẹn trong `TUTOR_FREE`), sửa ba chuỗi "ảnh chụp slide", và chủ dự án duyệt bảy giả định của spec.
 - Đợt 9: làm các mục "Chưa kiểm chứng" ở trên (Docker build, migration trên Postgres thật, sơ đồ trên simulator, tab Dữ liệu và sơ đồ phiên trên trình duyệt, pha PREFS với Claude thật, `redocly lint`) và chủ dự án duyệt sáu giả định của spec Đợt 9.
+- Đợt 10: làm các mục "Chưa kiểm chứng" ở trên (đăng nhập Codex bằng device code, một buổi gia sư trên Codex, thẻ lộ trình trên màn tuần, tab Gia sư AI trên trình duyệt, `redocly lint`).
 - UAT ít nhất một iPhone cũ và một iPhone mới; kiểm tra dark mode, VoiceOver và màn hình nhỏ.
 - Đo ingest 30 trang, matching top-1/top-3 và chất lượng Card theo rubric trong `trace.md`.
 

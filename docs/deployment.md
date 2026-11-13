@@ -126,13 +126,15 @@ tài khoản StudySnap có email trong `ADMIN_EMAILS`; tài khoản khác bị t
 `sessionStorage` của tab. Gồm bốn tab:
 
 - **Tổng quan**: cùng dữ liệu với `/status`, không cần `STATUS_PAGE_TOKEN`; thêm thẻ **Chia sẻ môn học trong server** có công tắc tổng `courseSharing` (mặc định bật). Tắt thì mọi môn đã chia sẻ biến mất khỏi thành viên khác (`/v1/shared/*` rỗng hoặc 404), cài đặt chia sẻ của từng môn được giữ nguyên.
-- **Claude Agent**: trạng thái sẵn sàng, tài khoản Claude của CLI, công tắc cho thành viên dùng gia sư, nút Kiểm tra lại, Đăng nhập và Đăng xuất (xem §6).
+- **Gia sư AI** (tab đổi tên từ "Claude Agent" ở Đợt 10): công tắc **Cho thành viên dùng gia sư** (chung cho mọi runtime), một thẻ cho mỗi runtime (Claude Agent, Codex) với trạng thái sẵn sàng, phiên bản, tài khoản của CLI, model, nút Kiểm tra lại, Đăng nhập, Đăng xuất và **Đặt làm mặc định**. Xem §6 và §7.
 - **Phiên gia sư**: 50 phiên gần nhất kèm trạng thái, token và chi phí. Bấm một phiên để xem điều kiện học, sơ đồ lộ trình (chỉ đọc, kéo và zoom bằng chuột) và số câu đã hỏi theo node.
 - **Dữ liệu**: trình quản lý DB, duyệt từng bảng có phân trang và lọc. Chỉ bảng và cột nằm trong chính sách mới sửa hoặc xoá được; cột mật khẩu, token và khoá API đã mã hoá luôn hiện `•••`. Xoá hiện số bản ghi con sẽ mất theo và phải gõ lại tên bảng.
 
-API phía sau là `/v1/admin/*` (JWT + `ADMIN_EMAILS`). Đăng nhập, đăng xuất Claude và đổi công tắc gia sư
-cho thành viên, công tắc chia sẻ môn học (`COURSE_SHARING_CHANGED`) đều ghi `audit_logs`. Sửa và xoá
-bản ghi trong tab Dữ liệu ghi `DB_ROW_UPDATED` và `DB_ROW_DELETED`.
+API phía sau là `/v1/admin/*` (JWT + `ADMIN_EMAILS`); tab Gia sư AI dùng `/v1/admin/runtimes*`, các route
+`/v1/admin/claude*` cũ vẫn chạy như alias của Claude Agent. Đăng nhập, đăng xuất CLI, đổi runtime mặc định
+(`TUTOR_RUNTIME_DEFAULT_CHANGED`) và đổi công tắc gia sư cho thành viên, công tắc chia sẻ môn học
+(`COURSE_SHARING_CHANGED`) đều ghi `audit_logs`. Sửa và xoá bản ghi trong tab Dữ liệu ghi `DB_ROW_UPDATED`
+và `DB_ROW_DELETED`.
 
 ### Nâng cấp lên Đợt 9: migration và build lại app
 
@@ -142,6 +144,16 @@ bản ghi trong tab Dữ liệu ghi `DB_ROW_UPDATED` và `DB_ROW_DELETED`.
 
 App có thêm `react-native-svg` (native): phải build lại dev build hoặc bản Release, không chỉ tải lại JS,
 và đóng gói lại IPA trước khi phát hành.
+
+### Nâng cấp lên Đợt 10: migration, Codex và build lại image
+
+Đợt 10 thêm migration `20261113100000_tutor_runtime` (cột `tutor_runtime` ở `server_settings`, mặc định
+`CLAUDE_CLI`; mỗi phiên gia sư giữ runtime lúc bắt đầu). Image `api` cài thêm `@openai/codex` 0.163.0 và
+volume `codex_home` (xem §7). Sau khi `git pull`, build lại `api` và `deck-worker` để migration chạy trước:
+`docker compose --profile app up -d --build`. Không cần cấu hình gì thêm nếu chỉ dùng Claude Agent như trước.
+
+App Đợt 10 không có native module mới, nhưng có màn tạo môn học mới (`courses/new`) và màn lộ trình toàn màn
+hình; đóng gói lại IPA như Đợt 9 trước khi phát hành.
 
 ## 5. Client trỏ tới server nào
 
@@ -157,7 +169,7 @@ và đóng gói lại IPA trước khi phát hành.
 Runtime gia sư AI chạy `claude` CLI (Claude Code) bên trong container API. Quyền dùng có hai tầng:
 
 - **Chủ host** (email trong `ADMIN_EMAILS`) luôn dùng được. Muốn cho thành viên khác dùng, bật
-  công tắc **Cho thành viên dùng gia sư Claude** ở tab Claude Agent của `/admin` (lưu trong DB,
+  công tắc **Cho thành viên dùng gia sư** ở tab Gia sư AI của `/admin` (lưu trong DB,
   mặc định đóng, ghi audit `CLAUDE_ACCESS_CHANGED`). Đóng công tắc chỉ chặn buổi học mới; buổi
   đang dở vẫn kết thúc được.
 - **Mỗi người dùng** tự bật **Gia sư AI** trong Cài đặt của app (mặc định tắt). Không giới hạn mức dùng.
@@ -168,7 +180,7 @@ nguồn xác thực không phải `api-key`, `/admin` chỉ hiện cảnh báo v
 
 1. Bật: đặt `CLAUDE_AGENT_ENABLED=true` (tuỳ chọn `CLAUDE_CLI_MODEL=sonnet|opus|haiku`) rồi
    `docker compose --profile app up -d --build api`. Image cài sẵn Claude Code CLI 2.1.311.
-2. Đăng nhập (khuyến nghị dùng trình duyệt): mở `/admin`, vào tab **Claude Agent**, bấm **Đăng nhập Claude**.
+2. Đăng nhập (khuyến nghị dùng trình duyệt): mở `/admin`, vào tab **Gia sư AI**, thẻ Claude Agent, bấm **Đăng nhập Claude Agent**.
    Server chạy `claude auth login` trong container và đưa ra link đăng nhập Claude. Mở link,
    cho phép, sao chép mã mà trang Claude hiện ra, dán vào ô rồi bấm **Xác nhận mã**. Phiên đăng nhập
    hết hạn sau 10 phút. Có thể đăng nhập trước khi bật `CLAUDE_AGENT_ENABLED`.
@@ -205,3 +217,35 @@ gia sư qua một MCP server ở `127.0.0.1` có bearer token riêng. Tiến tr�
 `HOME`, `LANG`, `CLAUDE_CONFIG_DIR`, proxy, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`; không nhận secret của
 server. Tiến trình tự dừng sau `CLAUDE_IDLE_MS` (10 phút) không hoạt động; câu trả lời tiếp theo
 mở lại tiến trình và phát lại lịch sử từ database.
+
+## 7. Codex và runtime mặc định (server)
+
+Ngoài Claude Agent, server có runtime **Codex** (`codex` CLI của OpenAI, id `CODEX_CLI`). Mỗi runtime được
+đăng nhập riêng trong `/admin`, còn **runtime mặc định** là một lựa chọn cho cả server: buổi học mới dùng
+runtime đó, buổi đang dở và buổi cũ giữ runtime lúc bắt đầu. Chưa có runtime nào được chọn thì mặc định là Claude Agent.
+
+Bật Codex (đặt trong `.env` hoặc môi trường của `api`):
+
+- `CODEX_AGENT_ENABLED=true` (mặc định `false`). Tắt thì Codex không sẵn sàng và không chọn làm mặc định được.
+- `CODEX_BIN` (mặc định `codex`), `CODEX_CLI_MIN_VERSION` (mặc định `0.163.0`; dưới bản này là `update-required`),
+  `CODEX_MODEL` (để trống thì dùng model mặc định của CLI).
+- `OPENAI_API_KEY`: nếu có, server truyền cho CLI và coi Codex đã đăng nhập; khi đó không cần luồng đăng nhập trong `/admin`.
+- Image `api` cài sẵn `@openai/codex@0.163.0` và mount volume `codex_home` tại `/home/node/.codex`
+  (`CODEX_HOME`), nên đăng nhập giữ qua các lần build lại và restart.
+
+Đăng nhập Codex: mở `/admin`, tab **Gia sư AI**, thẻ Codex, bấm **Đăng nhập Codex**. Server chạy
+`codex login --device-auth` và hiện một URL cùng mã thiết bị. Mở URL trên bất kỳ thiết bị nào, nhập mã và xác nhận;
+không cần dán mã lại vào server. Đăng xuất bằng nút **Đăng xuất Codex** trên cùng thẻ. Trạng thái `not-authenticated`
+nghĩa là chưa đăng nhập và chưa có `OPENAI_API_KEY`.
+
+Chọn runtime mặc định: trong cùng tab, bấm **Đặt làm mặc định** ở thẻ runtime muốn dùng. Server kiểm tra lại
+trạng thái ngay; runtime chưa `ready` bị từ chối (HTTP 400) và mặc định cũ được giữ. App đọc runtime đang dùng
+từ `GET /v1/ai/runtimes` (`tutor.runtime`) và hiện nhãn tương ứng; trong bảng phiên gia sư của `/admin` có cột runtime.
+
+Lưu ý về đăng nhập bằng gói thuê bao cá nhân (áp dụng cho cả Claude Agent và Codex): nhà cung cấp có thể không
+cho dùng đăng nhập gói cá nhân để phục vụ người khác. Khi mở gia sư cho thành viên, nên dùng API key của nhà cung
+cấp (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`). Server không chặn việc này; `/admin` chỉ cảnh báo khi nguồn xác thực
+không phải API key, và chủ host tự chịu trách nhiệm.
+
+Trạng thái kiểm chứng: đăng nhập Codex từ `/admin` và một buổi học chạy trên Codex chưa được kiểm chứng end-to-end
+trên môi trường thật; các bước trên là hướng dẫn theo thiết kế, xem [docs/mvp-readiness.md](mvp-readiness.md).
