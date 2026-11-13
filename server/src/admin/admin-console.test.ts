@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { NotFoundException } from '@nestjs/common';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { AccessTokenGuard } from '../auth/access-token.guard';
 import { AdminConsoleController } from './admin-console.controller';
@@ -38,14 +39,22 @@ describe('AdminWebController', () => {
     web.script(script);
     assert.equal(script.contentType, 'application/javascript');
     assert.match(script.body, /\/admin\/claude/);
+    for (const [method, pattern] of [['dbScript', /\/admin\/db\//], ['graphScript', /renderSessionDetail/]] as const) {
+      const extra = response();
+      web[method](extra);
+      assert.equal(extra.contentType, 'application/javascript');
+      assert.match(extra.body, pattern);
+    }
     const style = response();
     web.style(style);
     assert.equal(style.contentType, 'css');
   });
 
   it('never renders server data as HTML or inline styles (CSP-safe)', () => {
-    const script = readFileSync(join(__dirname, 'web/assets/app.js'), 'utf8');
-    assert.doesNotMatch(script, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|style:/);
+    for (const file of ['app.js', 'db.js', 'graph.js']) {
+      const script = readFileSync(join(__dirname, 'web/assets', file), 'utf8');
+      assert.doesNotMatch(script, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|style:|\.style\b/, file);
+    }
   });
 });
 
@@ -104,6 +113,28 @@ describe('AdminConsoleService', () => {
     assert.deepEqual(await service.setCourseSharing('admin', false), { courseSharing: false });
     assert.deepEqual(await service.sharing(), { courseSharing: false, sharedCourses: 2 });
     assert.deepEqual(audits, [{ action: 'COURSE_SHARING_CHANGED', metadata: { courseSharing: 'false' }, resourceType: 'ServerSetting' }]);
+  });
+
+  it('returns a tutor session with its nodes, preferences and server-computed layout', async () => {
+    const row = {
+      id: 's1', goal: 'g', phase: 'TEACH', status: 'IDLE', model: 'm', inputTokens: 1, outputTokens: 2, costUsd: null, lastError: null,
+      createdAt: new Date(0), endedAt: null, preferences: { summary: 'x', depth: 'DEEP', quizStyle: 'MIX' },
+      owner: { email: 'o@x' }, week: { title: 'W' },
+      nodes: [
+        { key: 'a', title: 'A', status: 'KNOWN', note: null, summary: null, quizTarget: 1, quizAsked: 1, dependsOn: [] },
+        { key: 'b', title: 'B', status: 'UNKNOWN', note: null, summary: null, quizTarget: 2, quizAsked: 0, dependsOn: ['a'] }
+      ]
+    };
+    const service = new AdminConsoleService({ get: () => 'x' } as any, {
+      tutorSession: { findUnique: async ({ where }: any) => (where.id === 's1' ? row : null) }
+    } as any, {} as any, {} as any, {} as any);
+    const result = await service.tutorSession('s1');
+    assert.equal(result.session.owner, 'o@x');
+    assert.deepEqual(result.preferences, row.preferences);
+    assert.equal(result.nodes.length, 2);
+    assert.equal(result.layout.nodes.length, 2);
+    assert.deepEqual(result.layout.edges, [{ from: 'a', to: 'b' }]);
+    await assert.rejects(service.tutorSession('nope'), NotFoundException);
   });
 
   it('audits a completed login and forces a fresh readiness check', async () => {

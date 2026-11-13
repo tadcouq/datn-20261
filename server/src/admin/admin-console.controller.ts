@@ -59,4 +59,7 @@ export class AdminConsoleController {
 
   @Get('tutor/sessions')
   tutorSessions() { return this.console.tutorSessions(); }
+
+  @Get('tutor/sessions/:id')
+  tutorSession(@Param('id') id: string) { return this.console.tutorSession(id); }
 }
