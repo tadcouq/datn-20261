@@ -59,8 +59,9 @@ describe('plan graph', () => {
     assert.match(validatePlan([{ key: 'a', title: 'A', dependsOn: ['z'] }], 'a')!, /z/);
     assert.match(validatePlan([...chain, { key: 'a', title: 'A2', dependsOn: [] }], 'c')!, /trùng/);
     assert.match(validatePlan(chain, 'x')!, /mục tiêu/);
-    const big = Array.from({ length: 13 }, (_, i) => ({ key: `n${i}`, title: `N${i}`, dependsOn: [] }));
-    assert.match(validatePlan(big, 'n0')!, /12/);
+    const nodes = (n: number) => Array.from({ length: n }, (_, i) => ({ key: `n${i}`, title: `N${i}`, dependsOn: [] }));
+    assert.equal(validatePlan(nodes(16), 'n0'), null);
+    assert.equal(validatePlan(nodes(17), 'n0'), 'Kế hoạch tối đa 16 bước.');
   });
 });
 
@@ -68,7 +69,15 @@ describe('phases', () => {
   it('only allows probing tools before the probe is done', () => {
     assert.ok(nextPhase('PROBE', 'quiz', { nodeKey: 'x' }, new Set()).error);
     assert.deepEqual(nextPhase('PROBE', 'probe', {}, new Set()), { phase: 'PROBE', error: null });
-    assert.deepEqual(nextPhase('PROBE', 'probe_done', {}, new Set()), { phase: 'PLAN', error: null });
+    assert.deepEqual(nextPhase('PROBE', 'probe_done', {}, new Set()), { phase: 'PREFS', error: null });
+  });
+
+  it('asks preferences between probe and plan', () => {
+    assert.deepEqual(nextPhase('PREFS', 'ask_pref', {}, new Set()), { phase: 'PREFS', error: null });
+    assert.deepEqual(nextPhase('PREFS', 'prefs_done', {}, new Set()), { phase: 'PLAN', error: null });
+    assert.ok(nextPhase('PREFS', 'plan_init', {}, new Set()).error);
+    assert.ok(nextPhase('PLAN', 'ask_pref', {}, new Set()).error);
+    assert.ok(nextPhase('PROBE', 'ask_pref', {}, new Set()).error);
   });
 
   it('enters teaching on the first node-tagged explain or quiz', () => {
@@ -85,9 +94,9 @@ describe('phases', () => {
 });
 
 describe('tool schemas', () => {
-  it('declares the seven tutor tools, two of which wait for the learner', () => {
-    assert.deepEqual(TUTOR_TOOLS.map((t) => t.name).sort(), ['explain', 'finish', 'mark_node', 'plan_init', 'probe', 'probe_done', 'quiz']);
-    assert.deepEqual(TUTOR_TOOLS.filter((t) => t.waits).map((t) => t.name).sort(), ['probe', 'quiz']);
+  it('declares the nine tutor tools, three of which wait for the learner', () => {
+    assert.deepEqual(TUTOR_TOOLS.map((t) => t.name).sort(), ['ask_pref', 'explain', 'finish', 'mark_node', 'plan_init', 'prefs_done', 'probe', 'probe_done', 'quiz']);
+    assert.deepEqual(TUTOR_TOOLS.filter((t) => t.waits).map((t) => t.name).sort(), ['ask_pref', 'probe', 'quiz']);
     for (const tool of TUTOR_TOOLS) assert.equal((tool.jsonSchema as { additionalProperties?: boolean }).additionalProperties, false, tool.name);
   });
 
@@ -96,6 +105,21 @@ describe('tool schemas', () => {
     assert.equal(toolByName('explain')!.parse({ nodeKey: 'a', markdown: 'x', sources: ['slide:3', 'capture:1'] }).ok, true);
     assert.equal(toolByName('probe')!.parse({ question: 'Q?', format: 'choice', options: ['A'] }).ok, false);
     assert.equal(toolByName('probe')!.parse({ question: 'Q?', format: 'free', extra: 1 }).ok, false);
+  });
+
+  it('validates preference and roadmap arguments', () => {
+    const ask = (options: string[]) => toolByName('ask_pref')!.parse({ topic: 'time', question: 'Q?', options }).ok;
+    assert.equal(ask(['A']), false);
+    assert.equal(ask(['A', 'B', 'C', 'D', 'E', 'F']), false);
+    assert.equal(ask(['A', 'B']), true);
+    const prefs = (minutes: number) => toolByName('prefs_done')!.parse({ summary: 's', minutes, depth: 'standard', quizStyle: 'mixed' }).ok;
+    assert.equal(prefs(4), false);
+    assert.equal(prefs(241), false);
+    assert.equal(prefs(30), true);
+    const plan = (quizTarget: number) => toolByName('plan_init')!.parse({ nodes: [{ key: 'a', title: 'A', dependsOn: [], quizTarget }], goalKey: 'a' }).ok;
+    assert.equal(plan(4), false);
+    assert.equal(plan(3), true);
+    assert.equal(toolByName('finish')!.parse({ recap: 'r', nextSteps: [], early: true }).ok, true);
   });
 
   it('never shows the answer key to the learner', () => {
