@@ -18,8 +18,12 @@ export class TutorController {
   }
 
   @Get()
-  list(@CurrentUser() user: Express.Request['user'], @Query('weekId', new ParseUUIDPipe({ optional: true })) weekId?: string) {
-    return this.tutor.list(user, weekId);
+  list(
+    @CurrentUser() user: Express.Request['user'],
+    @Query('weekId', new ParseUUIDPipe({ optional: true })) weekId?: string,
+    @Query('courseId', new ParseUUIDPipe({ optional: true })) courseId?: string
+  ) {
+    return this.tutor.list(user, { weekId, courseId });
   }
 
   @Get(':id')

@@ -80,7 +80,9 @@ model ServerSetting {
   tutorForMembers Boolean  @default(false) @map("tutor_for_members")
   /// Host switch for read-only course sharing; each course keeps its own flag.
   courseSharing   Boolean  @default(true) @map("course_sharing")
-  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Default tutor runtime for new sessions (CLAUDE_CLI, CODEX_CLI, ...); changed only through the admin runtime tab.
+  tutorRuntime    String   @default("CLAUDE_CLI") @map("tutor_runtime") @db.VarChar(30)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("server_settings")
 }

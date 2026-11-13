@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { ClaudeCliProcess } from '../ai/claude-cli/process';
+import { ClaudeTutorRuntime } from '../ai/tutor-runtime/claude-runtime';
+import { TutorRuntimeRegistry } from '../ai/tutor-runtime/registry';
+import type { TutorRuntime } from '../ai/tutor-runtime/types';
 import { fakeCli, type FakeStep } from '../ai/claude-cli/testing/fake-cli';
 import type { CourseMode } from '@prisma/client';
-import { TutorService, type TutorProcessFactory } from './tutor.service';
+import { TutorService } from './tutor.service';
 
 const OWNER = { id: '00000000-0000-4000-8000-000000000001', email: 'owner@studysnap.local' };
 const WEEK = '00000000-0000-4000-8000-0000000000aa';
 
 /** In-memory stand-in for the Prisma calls the tutor makes. */
 function fakePrisma(options: { emptyWeek?: boolean; slowPhaseUpdate?: boolean; mode?: CourseMode; captures?: { id: string; ocrText: string }[] } = {}) {
+  const setting = { tutorRuntime: 'CLAUDE_CLI' };
   const sessions: any[] = [];
   const events: any[] = [];
   const nodes: any[] = [];
@@ -32,11 +35,13 @@ function fakePrisma(options: { emptyWeek?: boolean; slowPhaseUpdate?: boolean; m
     },
     capture: { findMany: async ({ where }: any) => { captureQueries.push(where); return options.captures ?? []; } },
     userAiProvider: { findUnique: async () => null },
+    serverSetting: { findUnique: async () => setting },
     auditLog: { create: async ({ data }: any) => audits.push(data) },
     tutorSession: {
       create: async ({ data }: any) => { const row = { id: `00000000-0000-4000-8000-${String(++id).padStart(12, '0')}`, phase: 'PROBE', preferences: null, status: 'RUNNING', inputTokens: 0, outputTokens: 0, costUsd: null, lastError: null, cliVersion: null, endedAt: null, createdAt: new Date(), ...data }; sessions.push(row); return row; },
       findFirst: async ({ where }: any) => sessions.find((s) => match(s, where)) ?? null,
-      findMany: async ({ where }: any) => sessions.filter((s) => match(s, where)),
+      findMany: async ({ where: { week, ...where } }: any) => week?.courseId && week.courseId !== 'course-1' ? [] : sessions.filter((s) => match(s, where))
+        .map((s) => ({ ...s, week: { title: 'Tuần 1' }, nodes: nodes.filter((n) => n.sessionId === s.id).map((n) => ({ status: n.status })) })),
       update: async ({ where, data }: any) => {
         if (options.slowPhaseUpdate && data.phase) await new Promise((resolve) => setTimeout(resolve, 100));
         const row = sessions.find((s) => s.id === where.id);
@@ -62,7 +67,7 @@ function fakePrisma(options: { emptyWeek?: boolean; slowPhaseUpdate?: boolean; m
       findMany: async ({ where }: any) => nodes.filter((n) => match(n, where))
     }
   };
-  return { prisma, sessions, events, nodes, audits, captureQueries };
+  return { prisma, sessions, events, nodes, audits, captureQueries, setting };
 }
 
 function harness(scripts: FakeStep[][], options: Parameters<typeof fakePrisma>[0] & { offered?: boolean; optedIn?: boolean; ready?: boolean } = {}) {
@@ -70,23 +75,33 @@ function harness(scripts: FakeStep[][], options: Parameters<typeof fakePrisma>[0
   const logs: string[] = [];
   const prompts: string[] = [];
   let invalidated = 0;
-  const factory: TutorProcessFactory = (start) => {
-    prompts.push(start.systemPrompt);
-    const fake = fakeCli(scripts.shift() ?? [{ hang: true }]);
-    logs.push(fake.stdinLog);
-    return ClaudeCliProcess.start({ ...start, bin: fake.bin, binArgs: fake.binArgs });
-  };
+  const claude = new ClaudeTutorRuntime({
+    enabled: true, bin: 'unused', defaultModel: 'sonnet', env: process.env,
+    readiness: { get: async () => ({ status: options.ready === false ? 'not-authenticated' : 'ready' }) as any, invalidate: () => { invalidated++; } },
+    login: {} as any,
+    launch: () => {
+      const fake = fakeCli(scripts.shift() ?? [{ hang: true }]);
+      logs.push(fake.stdinLog);
+      return { bin: fake.bin, binArgs: fake.binArgs };
+    }
+  });
+  const started: string[] = [];
+  const recording = (runtime: TutorRuntime): TutorRuntime => Object.assign(Object.create(runtime), {
+    start: (start: Parameters<TutorRuntime['start']>[0]) => { started.push(runtime.id); prompts.push(start.systemPrompt); return runtime.start(start); }
+  });
+  // A second, enabled runtime that runs the same fake CLI under another id.
+  const other = Object.assign(Object.create(claude), { id: 'CODEX_CLI', label: 'Codex' });
+  const registry = new TutorRuntimeRegistry([recording(claude), recording(other)], db.prisma);
   const access = { offered: options.offered !== false, optedIn: options.optedIn !== false };
   const gate = {
     isAdmin: (email: string | null | undefined) => email === OWNER.email,
     access: async () => ({ ...access }),
-    readiness: async () => ({ status: options.ready === false ? 'not-authenticated' : 'ready' }) as any
+    readiness: async () => ({ status: 'ready' }) as any
   };
-  const readiness = { invalidate: () => { invalidated++; } } as any;
   const env: Record<string, unknown> = { CLAUDE_CLI_MODEL: 'sonnet', CLAUDE_TURN_TIMEOUT_MS: 10_000, CLAUDE_IDLE_MS: 10_000, TUTOR_CONTEXT_MAX_CHARS: 60_000 };
   const config = { get: (name: string) => env[name] } as any;
-  const service = new TutorService(db.prisma, config, gate, readiness, factory);
-  return { service, db, logs, prompts, access, invalidated: () => invalidated };
+  const service = new TutorService(db.prisma, config, gate, registry);
+  return { service, db, logs, prompts, access, started, invalidated: () => invalidated };
 }
 
 async function until(check: () => boolean, ms = 8000) {
@@ -227,6 +242,43 @@ describe('TutorService', () => {
     await assert.rejects(harness([], { ready: false }).service.create(OWNER, { weekId: WEEK, goal: 'g' }), (e: any) => e.response?.code === 'CLAUDE_AGENT_NOT_READY');
     await assert.rejects(harness([], { emptyWeek: true }).service.create(OWNER, { weekId: WEEK, goal: 'g' }), (e: any) => e.response?.code === 'TUTOR_WEEK_EMPTY');
     await assert.rejects(harness([]).service.create(OWNER, { weekId: '00000000-0000-4000-8000-0000000000bb', goal: 'g' }), (e: any) => e.response?.code === 'WEEK_NOT_FOUND');
+  });
+
+  it('stores the active runtime on the session and keeps respawning with it after the default changed', async () => {
+    const first: FakeStep[] = [{ expectUser: true }, { call: { name: 'probe', args: { question: 'Q?', format: 'free' } } }];
+    const second: FakeStep[] = [{ expectUser: true }, { result: { text: 'ok' } }, { hang: true }];
+    const { service, db, logs, started } = harness([first, second]);
+    const session = await service.create(OWNER, { weekId: WEEK, goal: 'g' });
+    assert.equal(db.sessions[0].runtime, 'CLAUDE_CLI');
+    await until(() => db.sessions[0].status === 'WAITING_LEARNER');
+    db.setting.tutorRuntime = 'CODEX_CLI';
+    service.abortLive(session.id);
+    await until(() => !service.isLive(session.id));
+    await service.answer(OWNER, session.id, { toolCallId: pendingCall(db).payload.toolCallId, answer: 'again' });
+    await until(() => logs.length === 2);
+    assert.deepEqual(started, ['CLAUDE_CLI', 'CLAUDE_CLI']);
+    service.abortLive(session.id);
+    await until(() => !service.isLive(session.id));
+    db.sessions.length = 0;
+    const next = await service.create(OWNER, { weekId: WEEK, goal: 'h' });
+    assert.equal(db.sessions[0].runtime, 'CODEX_CLI');
+    service.abortLive(next.id);
+  });
+
+  it('lists sessions by week or course with runtime, week title and plan counts', async () => {
+    const { service, db } = harness([[{ hang: true }]]);
+    const session = await service.create(OWNER, { weekId: WEEK, goal: 'g' });
+    db.nodes.push({ sessionId: session.id, key: 'a', status: 'KNOWN' }, { sessionId: session.id, key: 'b', status: 'CHECKED' }, { sessionId: session.id, key: 'c', status: 'UNKNOWN' });
+    for (const filter of [{}, { weekId: WEEK }, { courseId: 'course-1' }]) {
+      const rows: any[] = await service.list(OWNER, filter);
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].runtime, 'CLAUDE_CLI');
+      assert.equal(rows[0].weekId, WEEK);
+      assert.equal(rows[0].weekTitle, 'Tuần 1');
+      assert.deepEqual(rows[0].plan, { total: 3, known: 1, checked: 1 });
+    }
+    assert.deepEqual(await service.list(OWNER, { courseId: 'other-course' }), []);
+    service.abortLive(session.id);
   });
 
   it('teaches a FULL week from its slides', async () => {

@@ -1,8 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { authSourceOf } from '../ai/claude-cli/child-env';
-import { ClaudeLoginService } from '../ai/claude-cli/login';
-import { ClaudeReadinessService } from '../ai/claude-cli/readiness.service';
+import { TutorRuntimeRegistry } from '../ai/tutor-runtime/registry';
+import { DEFAULT_RUNTIME_ID, type TutorRuntime } from '../ai/tutor-runtime/types';
 import type { Environment } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
 import { StatusService } from '../status/status.service';
@@ -15,26 +15,83 @@ export class AdminConsoleService {
     private readonly config: ConfigService<Environment, true>,
     private readonly prisma: PrismaService,
     private readonly status: StatusService,
-    private readonly readiness: ClaudeReadinessService,
-    private readonly login: ClaudeLoginService
+    private readonly runtimes: TutorRuntimeRegistry
   ) {}
 
   overview() {
     return this.status.snapshot();
   }
 
+  /** Every tutor runtime with its readiness, CLI login and whether it is the host's default. */
+  async runtimeList(force = false) {
+    const [active, setting, tutorOptInCount] = await Promise.all([
+      this.runtimes.active(),
+      this.setting(),
+      this.prisma.user.count({ where: { tutorOptIn: true, deletedAt: null } })
+    ]);
+    const runtimes = await Promise.all(this.runtimes.all().map(async (runtime) => {
+      const [readiness, auth] = await Promise.all([runtime.readiness(force), runtime.login ? runtime.login.status() : null]);
+      return {
+        id: runtime.id,
+        label: runtime.label,
+        enabled: runtime.enabled(),
+        isDefault: runtime.id === active.id,
+        model: runtime.defaultModel(),
+        models: runtime.models(),
+        authSource: runtime.authSource?.() ?? null,
+        canLogin: Boolean(runtime.login),
+        needsLoginCode: Boolean(runtime.login?.submitCode),
+        readiness,
+        auth,
+        login: runtime.login?.current() ?? null
+      };
+    }));
+    return { default: active.id, tutorForMembers: setting.tutorForMembers, tutorOptInCount, runtimes };
+  }
+
+  /** Legacy `admin/claude` shape (kept while the web console still reads it): the Claude runtime on its own. */
   async claude(force = false) {
-    const [readiness, auth] = await Promise.all([this.readiness.get(force), this.login.authStatus()]);
+    const claude = this.runtime(DEFAULT_RUNTIME_ID);
+    const [readiness, auth, setting, tutorOptInCount] = await Promise.all([
+      claude.readiness(force),
+      claude.login ? claude.login.status() : null,
+      this.setting(),
+      this.prisma.user.count({ where: { tutorOptIn: true, deletedAt: null } })
+    ]);
     return {
-      enabled: this.config.get('CLAUDE_AGENT_ENABLED', { infer: true }),
-      model: this.config.get('CLAUDE_CLI_MODEL', { infer: true }),
-      authSource: authSourceOf(process.env),
-      tutorForMembers: (await this.setting()).tutorForMembers,
-      tutorOptInCount: await this.prisma.user.count({ where: { tutorOptIn: true, deletedAt: null } }),
+      enabled: claude.enabled(),
+      model: claude.defaultModel(),
+      authSource: claude.authSource?.() ?? authSourceOf(process.env),
+      tutorForMembers: setting.tutorForMembers,
+      tutorOptInCount,
       readiness,
       auth,
-      login: this.login.current()
+      login: claude.login?.current() ?? null
     };
+  }
+
+  /** Makes a runtime the default for new sessions; refused unless it is ready. */
+  async setDefaultRuntime(adminId: string, id: string) {
+    const runtime = this.runtime(id, true);
+    const readiness = await runtime.readiness();
+    if (readiness.status !== 'ready') {
+      throw new BadRequestException(readiness.message ?? `${runtime.label} chưa sẵn sàng (${readiness.status}), chưa thể đặt làm mặc định.`);
+    }
+    await this.prisma.serverSetting.upsert({ where: { id: 1 }, create: { id: 1, tutorRuntime: runtime.id }, update: { tutorRuntime: runtime.id } });
+    await this.audit(adminId, 'TUTOR_RUNTIME_DEFAULT_CHANGED', { runtime: runtime.id }, 'ServerSetting');
+    return { default: runtime.id };
+  }
+
+  private runtime(id: string, bad = false): TutorRuntime {
+    const runtime = this.runtimes.get(id);
+    if (runtime) return runtime;
+    throw bad ? new BadRequestException('Runtime không tồn tại.') : new NotFoundException('Runtime không tồn tại.');
+  }
+
+  private loginOf(id: string) {
+    const runtime = this.runtime(id);
+    if (!runtime.login) throw new BadRequestException(`${runtime.label} không hỗ trợ đăng nhập từ web.`);
+    return { runtime, login: runtime.login };
   }
 
   /** Opens or closes the tutor for members. Existing lessons stay with their owners. */
@@ -63,37 +120,41 @@ export class AdminConsoleService {
     return this.prisma.serverSetting.upsert({ where: { id: 1 }, create: { id: 1 }, update: {} });
   }
 
-  async startLogin(adminId: string) {
-    const ticket = await this.login.start();
-    await this.audit(adminId, 'CLAUDE_LOGIN_STARTED');
+  async startLogin(adminId: string, id: string) {
+    const { runtime, login } = this.loginOf(id);
+    const ticket = await login.start();
+    await this.audit(adminId, `${auditPrefix(runtime)}_LOGIN_STARTED`, undefined, auditResource(runtime));
     return ticket;
   }
 
-  async submitLoginCode(adminId: string, loginId: string, code: string) {
+  async submitLoginCode(adminId: string, id: string, loginId: string, code: string) {
+    const { runtime, login } = this.loginOf(id);
+    if (!login.submitCode) throw new BadRequestException(`${runtime.label} không nhận mã đăng nhập.`);
     try {
-      const auth = await this.login.submitCode(loginId, code);
-      await this.audit(adminId, 'CLAUDE_LOGIN_COMPLETED', { email: auth.email ?? null });
+      const auth = await login.submitCode(loginId, code);
+      await this.audit(adminId, `${auditPrefix(runtime)}_LOGIN_COMPLETED`, { email: auth.email ?? null }, auditResource(runtime));
       return { auth };
     } catch (error) {
-      await this.audit(adminId, 'CLAUDE_LOGIN_FAILED');
+      await this.audit(adminId, `${auditPrefix(runtime)}_LOGIN_FAILED`, undefined, auditResource(runtime));
       throw error;
     } finally {
-      this.readiness.invalidate();
+      runtime.invalidate();
     }
   }
 
-  cancelLogin(loginId: string) {
-    this.login.cancel(loginId);
+  cancelLogin(id: string, loginId: string) {
+    this.loginOf(id).login.cancel(loginId);
     return { cancelled: true };
   }
 
-  async logout(adminId: string) {
+  async logout(adminId: string, id: string) {
+    const { runtime, login } = this.loginOf(id);
     try {
-      await this.login.logout();
+      await login.logout();
     } finally {
-      this.readiness.invalidate();
+      runtime.invalidate();
     }
-    await this.audit(adminId, 'CLAUDE_LOGOUT');
+    await this.audit(adminId, `${auditPrefix(runtime)}_LOGOUT`, undefined, auditResource(runtime));
     return { loggedOut: true };
   }
 
@@ -128,6 +189,9 @@ export class AdminConsoleService {
     await this.prisma.auditLog.create({ data: { actorId, action, resourceType, ...(metadata ? { metadata } : {}) } });
   }
 }
+
+const auditPrefix = (runtime: TutorRuntime) => runtime.id.replace(/_CLI$/, '');
+const auditResource = (runtime: TutorRuntime) => (runtime.id === DEFAULT_RUNTIME_ID ? 'ClaudeAgent' : 'TutorRuntime');
 
 function sessionRow(row: {
   id: string; goal: string; phase: string; status: string; model: string | null; inputTokens: number; outputTokens: number;
