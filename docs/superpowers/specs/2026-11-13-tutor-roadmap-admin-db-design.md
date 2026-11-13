@@ -100,7 +100,7 @@ Sự kiện gửi xuống app không đổi dạng: `plan_init`, `quiz`, `mark_n
 | ServerSetting | `tutorForMembers`, `courseSharing` | không | |
 | Course, Week, Deck, Slide, Capture, Card | các cột văn bản, cờ boolean, enum, ngày lưu trữ; không sửa khoá và đường dẫn tệp | có | |
 | CardReview, ProcessingJob | không | có | |
-| TutorSession | không | có (chỉ khi `status` khác `RUNNING`) | |
+| TutorSession | không | có (chỉ khi phiên đã kết thúc, `endedAt` có giá trị) | |
 | TutorPlanNode, TutorEvent | không | không | |
 | Session | không | có (thu hồi phiên đăng nhập) | `tokenHash` |
 | UserAiProvider | không | có | `keyCiphertext`, `keyIv`, và mọi cột `Bytes` khác |
@@ -109,7 +109,7 @@ Sự kiện gửi xuống app không đổi dạng: `plan_init`, `quiz`, `mark_n
 
 Danh sách cột sửa được cụ thể của nhóm nội dung do agent chốt khi đọc schema, theo đúng nguyên tắc ở dòng trên, và liệt kê trong báo cáo.
 
-Admin không xoá được tài khoản; gán `deletedAt` là cách vô hiệu hoá. Admin không sửa được chính bản ghi `Session` đang dùng.
+Admin không xoá được tài khoản; gán `deletedAt` là cách vô hiệu hoá. Admin không xoá được bản ghi `Session` của chính mình.
 
 **Web** — tab mới "Dữ liệu", mã ở `server/src/admin/web/assets/db.js` (tách khỏi `app.js`):
 
