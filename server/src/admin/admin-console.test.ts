@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { NotFoundException } from '@nestjs/common';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
+import { TutorRuntimeRegistry } from '../ai/tutor-runtime/registry';
 import { AccessTokenGuard } from '../auth/access-token.guard';
 import { AdminConsoleController } from './admin-console.controller';
 import { AdminConsoleService } from './admin-console.service';
@@ -66,24 +67,57 @@ describe('AdminConsoleController', () => {
 });
 
 describe('AdminConsoleService', () => {
-  function setup(login: Record<string, unknown>) {
+  function setup(login: Record<string, unknown>, options: { codexStatus?: string; stored?: string } = {}) {
     const audits: { action: string; metadata?: unknown; resourceType?: string }[] = [];
     let invalidated = 0;
-    const settings = { tutorForMembers: false, courseSharing: true };
+    const settings: Record<string, unknown> = { tutorForMembers: false, courseSharing: true, tutorRuntime: options.stored ?? 'CLAUDE_CLI' };
+    const runtime = (id: string, label: string, status: string, loginApi?: Record<string, unknown>) => ({
+      id, label, enabled: () => true, models: () => ['m'], defaultModel: () => 'sonnet', authSource: () => 'cli-login', toolPrefix: 'x',
+      readiness: async () => ({ status }), invalidate: () => { invalidated++; }, ...(loginApi ? { login: loginApi } : {})
+    });
+    const claude = runtime('CLAUDE_CLI', 'Claude Agent', 'ready', { status: async () => (login.authStatus as any)?.(), current: () => (login.current as any)?.() ?? null, ...login });
+    const codex = runtime('CODEX_CLI', 'Codex', options.codexStatus ?? 'not-authenticated', { status: async () => null, current: () => null });
+    const prisma = {
+      auditLog: { create: async ({ data }: any) => { audits.push({ action: data.action, metadata: data.metadata, ...(data.resourceType === 'ClaudeAgent' ? {} : { resourceType: data.resourceType }) }); } },
+      serverSetting: {
+        upsert: async ({ update }: any) => { Object.assign(settings, update); return settings; },
+        findUnique: async () => settings
+      },
+      user: { count: async () => 3 },
+      course: { count: async () => 2 }
+    } as any;
+    const registry = new TutorRuntimeRegistry([claude, codex] as any, prisma);
     const service = new AdminConsoleService(
       { get: (key: string) => (key === 'CLAUDE_AGENT_ENABLED' ? true : 'sonnet') } as any,
-      {
-        auditLog: { create: async ({ data }: any) => { audits.push({ action: data.action, metadata: data.metadata, ...(data.resourceType === 'ClaudeAgent' ? {} : { resourceType: data.resourceType }) }); } },
-        serverSetting: { upsert: async ({ update }: any) => { Object.assign(settings, update); return settings; } },
-        user: { count: async () => 3 },
-        course: { count: async () => 2 }
-      } as any,
+      prisma,
       {} as any,
-      { get: async () => ({ status: 'ready' }), invalidate: () => { invalidated++; } } as any,
-      login as any
+      registry
     );
-    return { service, audits, invalidated: () => invalidated };
+    return { service, audits, invalidated: () => invalidated, settings };
   }
+
+  it('lists every runtime with the default flag, readiness and login', async () => {
+    const { service } = setup({ authStatus: async () => ({ loggedIn: true, email: 'o@x' }), current: () => null, submitCode: async () => ({ loggedIn: true }) });
+    const result = await service.runtimeList();
+    assert.equal(result.default, 'CLAUDE_CLI');
+    assert.equal(result.tutorOptInCount, 3);
+    assert.deepEqual(result.runtimes.map((r) => [r.id, r.isDefault, r.readiness.status, r.canLogin]), [['CLAUDE_CLI', true, 'ready', true], ['CODEX_CLI', false, 'not-authenticated', true]]);
+    assert.equal(result.runtimes[0]!.needsLoginCode, true);
+    assert.equal(result.runtimes[1]!.needsLoginCode, false);
+  });
+
+  it('refuses a default runtime that is not ready and audits a successful change', async () => {
+    const blocked = setup({}, { codexStatus: 'not-authenticated' });
+    await assert.rejects(blocked.service.setDefaultRuntime('admin', 'CODEX_CLI'), (e: any) => e.getStatus() === 400);
+    await assert.rejects(blocked.service.setDefaultRuntime('admin', 'NOPE'), (e: any) => e.getStatus() === 400);
+    assert.equal(blocked.settings.tutorRuntime, 'CLAUDE_CLI');
+    assert.deepEqual(blocked.audits, []);
+    const ok = setup({}, { codexStatus: 'ready' });
+    assert.deepEqual(await ok.service.setDefaultRuntime('admin', 'CODEX_CLI'), { default: 'CODEX_CLI' });
+    assert.equal(ok.settings.tutorRuntime, 'CODEX_CLI');
+    assert.deepEqual(ok.audits, [{ action: 'TUTOR_RUNTIME_DEFAULT_CHANGED', metadata: { runtime: 'CODEX_CLI' }, resourceType: 'ServerSetting' }]);
+    assert.equal((await ok.service.runtimeList()).default, 'CODEX_CLI');
+  });
 
   it('reports readiness, CLI login and any login in progress together', async () => {
     const { service } = setup({ authStatus: async () => ({ loggedIn: true, email: 'o@x' }), current: () => null });
@@ -127,7 +161,7 @@ describe('AdminConsoleService', () => {
     };
     const service = new AdminConsoleService({ get: () => 'x' } as any, {
       tutorSession: { findUnique: async ({ where }: any) => (where.id === 's1' ? row : null) }
-    } as any, {} as any, {} as any, {} as any);
+    } as any, {} as any, {} as any);
     const result = await service.tutorSession('s1');
     assert.equal(result.session.owner, 'o@x');
     assert.deepEqual(result.preferences, row.preferences);
@@ -139,7 +173,7 @@ describe('AdminConsoleService', () => {
 
   it('audits a completed login and forces a fresh readiness check', async () => {
     const { service, audits, invalidated } = setup({ submitCode: async () => ({ loggedIn: true, email: 'o@x' }) });
-    const result = await service.submitLoginCode('admin', 'id', 'good');
+    const result = await service.submitLoginCode('admin', 'CLAUDE_CLI', 'id', 'good');
     assert.equal(result.auth.loggedIn, true);
     assert.deepEqual(audits, [{ action: 'CLAUDE_LOGIN_COMPLETED', metadata: { email: 'o@x' } }]);
     assert.equal(invalidated(), 1);
@@ -147,14 +181,14 @@ describe('AdminConsoleService', () => {
 
   it('audits a failed login and rethrows', async () => {
     const { service, audits, invalidated } = setup({ submitCode: async () => { throw new Error('bad code'); } });
-    await assert.rejects(service.submitLoginCode('admin', 'id', 'bad'), /bad code/);
+    await assert.rejects(service.submitLoginCode('admin', 'CLAUDE_CLI', 'id', 'bad'), /bad code/);
     assert.deepEqual(audits.map((audit) => audit.action), ['CLAUDE_LOGIN_FAILED']);
     assert.equal(invalidated(), 1);
   });
 
   it('audits logout and invalidates readiness', async () => {
     const { service, audits, invalidated } = setup({ logout: async () => undefined });
-    assert.deepEqual(await service.logout('admin'), { loggedOut: true });
+    assert.deepEqual(await service.logout('admin', 'CLAUDE_CLI'), { loggedOut: true });
     assert.deepEqual(audits.map((audit) => audit.action), ['CLAUDE_LOGOUT']);
     assert.equal(invalidated(), 1);
   });

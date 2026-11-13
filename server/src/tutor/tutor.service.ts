@@ -6,8 +6,9 @@ import { CLAUDE_AGENT_GATE, type ClaudeAgentGate } from '../ai/claude-cli/claude
 import { AUTH_FAILURE_TEXT, type CliEvent } from '../ai/claude-cli/events';
 import type { BridgeTool } from '../ai/claude-cli/mcp-bridge';
 import { estimateCostUsd } from '../ai/claude-cli/pricing';
-import { ClaudeCliProcess, type ClaudeCliStartOptions, type ExitInfo } from '../ai/claude-cli/process';
-import { ClaudeReadinessService } from '../ai/claude-cli/readiness.service';
+import type { ExitInfo } from '../ai/claude-cli/process';
+import { TutorRuntimeRegistry } from '../ai/tutor-runtime/registry';
+import type { TutorRuntime, TutorRuntimeProcess } from '../ai/tutor-runtime/types';
 import { DomainException } from '../common/domain.exception';
 import type { Environment } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
@@ -17,9 +18,6 @@ import { validatePlan } from './plan-graph';
 import { loadSystemPrompt } from './prompts';
 import { publicView, TUTOR_TOOLS, type TutorTool } from './tool-schemas';
 
-export type TutorProcessFactory = (start: Omit<ClaudeCliStartOptions, 'bin' | 'binArgs'>) => Promise<ClaudeCliProcess>;
-export const TUTOR_PROCESS_FACTORY = Symbol('TUTOR_PROCESS_FACTORY');
-
 export interface TutorActor { id: string; email: string }
 export interface TutorAnswer { toolCallId: string; answer: string; confidence?: number; thinking?: string }
 export interface PublicEvent { seq: number; kind: string; payload: unknown; createdAt?: Date }
@@ -28,7 +26,7 @@ export type TutorStreamMessage = { type: 'event'; event: PublicEvent } | { type:
 type Listener = (message: TutorStreamMessage) => void;
 
 interface Live {
-  process: ClaudeCliProcess | null;
+  process: TutorRuntimeProcess | null;
   pending: Map<string, (text: string) => void>;
   listeners: Set<Listener>;
   appendChain: Promise<unknown>;
@@ -51,9 +49,9 @@ const CLOSED: TutorStatus[] = ['ENDED', 'FAILED'];
 const MAX_TOOL_ERRORS = 3;
 const MAX_ASK_PREF = 4;
 const MAX_NUDGES = 2;
-const NUDGE = '(Hệ thống) Người học chỉ thấy nội dung qua các công cụ mcp__studysnap__*. Hãy tiếp tục buổi học bằng công cụ phù hợp.';
+const nudgeText = (prefix: string) => `(Hệ thống) Người học chỉ thấy nội dung qua các công cụ ${prefix}*. Hãy tiếp tục buổi học bằng công cụ phù hợp.`;
 
-/** Probe → Plan → Teach sessions driven by the owner's `claude` CLI; the event log in Postgres is the source of truth. */
+/** Probe → Plan → Teach sessions driven by a server-side CLI runtime (Claude, ...); the event log in Postgres is the source of truth. */
 @Injectable()
 export class TutorService implements OnModuleDestroy {
   private readonly logger = new Logger(TutorService.name);
@@ -64,8 +62,7 @@ export class TutorService implements OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService<Environment, true>,
     @Inject(CLAUDE_AGENT_GATE) private readonly gate: ClaudeAgentGate,
-    private readonly readiness: ClaudeReadinessService,
-    @Inject(TUTOR_PROCESS_FACTORY) private readonly startProcessFn: TutorProcessFactory
+    private readonly runtimes: TutorRuntimeRegistry
   ) {}
 
   onModuleDestroy(): void {
@@ -73,10 +70,11 @@ export class TutorService implements OnModuleDestroy {
   }
 
   async create(actor: TutorActor, input: { weekId: string; goal: string }) {
-    await this.assertAccess(actor);
-    const readiness = await this.gate.readiness();
+    const runtime = await this.runtimes.active();
+    await this.assertAccess(actor, runtime);
+    const readiness = await runtime.readiness();
     if (readiness.status !== 'ready') {
-      throw new DomainException(HttpStatus.CONFLICT, 'CLAUDE_AGENT_NOT_READY', readiness.message ?? 'Claude Agent trên server chưa sẵn sàng.');
+      throw new DomainException(HttpStatus.CONFLICT, runtime.id === 'CLAUDE_CLI' ? 'CLAUDE_AGENT_NOT_READY' : 'TUTOR_RUNTIME_NOT_READY', readiness.message ?? `${runtime.label} trên server chưa sẵn sàng.`);
     }
     const active = await this.prisma.tutorSession.findFirst({ where: { ownerId: actor.id, status: { in: ACTIVE } } });
     if (active) {
@@ -97,8 +95,8 @@ export class TutorService implements OnModuleDestroy {
     }
 
     const stored = await this.prisma.userAiProvider.findUnique({ where: { ownerId: actor.id } });
-    const model = stored?.provider === 'CLAUDE_AGENT' ? stored.model : this.config.get('CLAUDE_CLI_MODEL', { infer: true });
-    const session = await this.prisma.tutorSession.create({ data: { ownerId: actor.id, weekId: week.id, goal: input.goal.trim(), model } });
+    const model = runtime.id === 'CLAUDE_CLI' && stored?.provider === 'CLAUDE_AGENT' ? stored.model : runtime.defaultModel();
+    const session = await this.prisma.tutorSession.create({ data: { ownerId: actor.id, weekId: week.id, goal: input.goal.trim(), model, runtime: runtime.id } });
     await this.prisma.auditLog.create({ data: { actorId: actor.id, action: 'TUTOR_SESSION_CREATE', resourceType: 'TutorSession', resourceId: session.id } });
 
     const live = await this.ensureLive(session.id);
@@ -109,9 +107,18 @@ export class TutorService implements OnModuleDestroy {
     return this.sessionView(session);
   }
 
-  async list(actor: TutorActor, weekId?: string) {
-    const rows = await this.prisma.tutorSession.findMany({ where: { ownerId: actor.id, ...(weekId ? { weekId } : {}) }, orderBy: { createdAt: 'desc' } });
-    return rows.map((row) => this.sessionView(row));
+  /** The caller's sessions, newest first; narrowed to one week, or to every week of a course (`courseId`). */
+  async list(actor: TutorActor, filter: { weekId?: string; courseId?: string } = {}) {
+    const rows = await this.prisma.tutorSession.findMany({
+      where: { ownerId: actor.id, ...(filter.weekId ? { weekId: filter.weekId } : filter.courseId ? { week: { courseId: filter.courseId } } : {}) },
+      orderBy: { createdAt: 'desc' },
+      include: { week: { select: { title: true } }, nodes: { select: { status: true } } }
+    });
+    return rows.map((row) => ({
+      ...this.sessionView(row),
+      weekTitle: row.week.title,
+      plan: { total: row.nodes.length, known: row.nodes.filter((n) => n.status === 'KNOWN').length, checked: row.nodes.filter((n) => n.status === 'CHECKED').length }
+    }));
   }
 
   async get(actor: TutorActor, sessionId: string) {
@@ -262,16 +269,18 @@ export class TutorService implements OnModuleDestroy {
 
   private async spawn(session: TutorSession, opener: string): Promise<void> {
     const live = await this.ensureLive(session.id);
-    const owner: { child: ClaudeCliProcess | null } = { child: null };
+    const owner: { child: TutorRuntimeProcess | null } = { child: null };
     const stored = await this.prisma.tutorSession.findFirst({ where: { id: session.id } });
     live.costBase = stored?.costUsd === null || stored?.costUsd === undefined ? 0 : Number(stored.costUsd);
     live.unbilledUsd = 0;
+    // A session keeps the runtime it started with, whatever the host's default is now.
+    const runtime = this.runtimes.get(session.runtime);
+    if (!runtime) return this.fail(session.id, `Runtime ${session.runtime} không còn được hỗ trợ trên server này.`);
     try {
-      const child = await this.startProcessFn({
+      const child = await runtime.start({
         model: session.model,
         systemPrompt: live.systemPrompt ?? loadSystemPrompt(live.pack?.text ?? ''),
         tools: this.bridgeTools(session.id),
-        env: process.env,
         turnTimeoutMs: this.config.get('CLAUDE_TURN_TIMEOUT_MS', { infer: true }),
         idleMs: this.config.get('CLAUDE_IDLE_MS', { infer: true }),
         onEvent: (event) => this.queueCli(session.id, () => this.onCliEvent(session.id, event)),
@@ -281,7 +290,7 @@ export class TutorService implements OnModuleDestroy {
       live.process = child;
       child.sendUser(opener);
     } catch (error) {
-      await this.fail(session.id, `Không chạy được Claude CLI: ${error instanceof Error ? error.message : String(error)}`);
+      await this.fail(session.id, `Không chạy được ${runtime.label}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
@@ -411,26 +420,27 @@ export class TutorService implements OnModuleDestroy {
       live.process?.abort();
       return;
     }
+    const runtime = this.runtimes.get(session.runtime);
     if (!event.ok) {
       if (event.authError) {
-        this.readiness.invalidate();
-        return this.fail(sessionId, 'Server mất đăng nhập Claude, cần đăng nhập lại.');
+        runtime?.invalidate();
+        return this.fail(sessionId, `Server mất đăng nhập ${runtime?.label ?? 'runtime'}, cần đăng nhập lại.`);
       }
-      await this.append(sessionId, 'error', { message: event.text.slice(0, 500) || 'Claude trả về lỗi.' });
+      await this.append(sessionId, 'error', { message: event.text.slice(0, 500) || `${runtime?.label ?? 'Runtime'} trả về lỗi.` });
       await this.prisma.tutorSession.update({ where: { id: sessionId }, data: { status: 'IDLE', lastError: event.text.slice(0, 500) || null } });
       return;
     }
     if (live.pending.size === 0 && live.process?.alive) {
       if (live.nudges < MAX_NUDGES) {
         live.nudges++;
-        live.process.sendUser(NUDGE);
+        live.process.sendUser(nudgeText(runtime?.toolPrefix ?? 'mcp__studysnap__'));
       } else {
         await this.prisma.tutorSession.update({ where: { id: sessionId }, data: { status: 'IDLE' } });
       }
     }
   }
 
-  private async onExit(sessionId: string, child: ClaudeCliProcess | null, info: ExitInfo): Promise<void> {
+  private async onExit(sessionId: string, child: TutorRuntimeProcess | null, info: ExitInfo): Promise<void> {
     const live = await this.ensureLive(sessionId);
     // A child that was already replaced by a respawn must not detach the new one.
     if (live.process && live.process !== child) return;
@@ -439,15 +449,16 @@ export class TutorService implements OnModuleDestroy {
     await this.settleUnbilled(sessionId, live);
     const session = await this.prisma.tutorSession.findFirst({ where: { id: sessionId } });
     if (!session || CLOSED.includes(session.status)) return;
+    const runtime = this.runtimes.get(session.runtime);
     const stderr = (child?.stderrTail ?? '').trim();
     if (info.reason === 'exit' && info.code !== 0 && AUTH_FAILURE_TEXT.test(stderr)) {
-      this.readiness.invalidate();
-      return this.fail(sessionId, 'Server mất đăng nhập Claude, cần đăng nhập lại.');
+      runtime?.invalidate();
+      return this.fail(sessionId, `Server mất đăng nhập ${runtime?.label ?? 'runtime'}, cần đăng nhập lại.`);
     }
     if (session.status === 'WAITING_LEARNER') return;
     if (info.reason === 'turn-timeout' || (info.reason === 'exit' && info.code !== 0)) {
       const detail = stderr ? `: ${stderr.slice(-200)}` : '';
-      await this.append(sessionId, 'error', { message: info.reason === 'turn-timeout' ? 'Claude quá thời gian trả lời.' : `Claude CLI dừng (mã ${info.code})${detail}` });
+      await this.append(sessionId, 'error', { message: info.reason === 'turn-timeout' ? `${runtime?.label ?? 'Runtime'} quá thời gian trả lời.` : `${runtime?.label ?? 'Runtime'} dừng (mã ${info.code})${detail}` });
     }
     await this.prisma.tutorSession.update({ where: { id: sessionId }, data: { status: 'IDLE' } });
   }
@@ -549,10 +560,10 @@ export class TutorService implements OnModuleDestroy {
   }
 
   /** A new lesson needs the host to offer the tutor (or an admin) and the learner to have opted in. */
-  private async assertAccess(actor: TutorActor): Promise<void> {
+  private async assertAccess(actor: TutorActor, runtime: TutorRuntime): Promise<void> {
     const { offered, optedIn } = await this.gate.access(actor);
     if (!offered) {
-      throw new DomainException(HttpStatus.FORBIDDEN, 'TUTOR_NOT_OFFERED', 'Máy chủ này chưa mở gia sư Claude Agent cho thành viên.');
+      throw new DomainException(HttpStatus.FORBIDDEN, 'TUTOR_NOT_OFFERED', `Máy chủ này chưa mở gia sư ${runtime.label} cho thành viên.`);
     }
     if (!optedIn) {
       throw new DomainException(HttpStatus.FORBIDDEN, 'TUTOR_NOT_ENABLED', 'Hãy bật gia sư AI trong Cài đặt trước.');
@@ -573,6 +584,7 @@ export class TutorService implements OnModuleDestroy {
       phase: session.phase,
       preferences: session.preferences,
       status: session.status,
+      runtime: session.runtime,
       model: session.model,
       cliVersion: session.cliVersion,
       inputTokens: session.inputTokens,

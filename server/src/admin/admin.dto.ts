@@ -11,6 +11,12 @@ export class ClaudeAccessDto {
   tutorForMembers!: boolean;
 }
 
+export class DefaultRuntimeDto {
+  @IsString()
+  @MaxLength(30)
+  runtime!: string;
+}
+
 export class CourseSharingDto {
   @IsBoolean()
   courseSharing!: boolean;
