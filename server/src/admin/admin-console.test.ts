@@ -39,7 +39,7 @@ describe('AdminWebController', () => {
     const script = response();
     web.script(script);
     assert.equal(script.contentType, 'application/javascript');
-    assert.match(script.body, /\/admin\/claude/);
+    assert.match(script.body, /\/admin\/runtimes/);
     for (const [method, pattern] of [['dbScript', /\/admin\/db\//], ['graphScript', /renderSessionDetail/]] as const) {
       const extra = response();
       web[method](extra);

@@ -204,6 +204,7 @@ function sessionRow(row: {
     goal: row.goal,
     phase: row.phase,
     status: row.status,
+    runtime: row.runtime,
     model: row.model,
     inputTokens: row.inputTokens,
     outputTokens: row.outputTokens,
