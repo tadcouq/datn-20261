@@ -1,27 +1,16 @@
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { createCourse, listCourses, type CourseMode, type CourseSummary } from '@/api/courses';
+import { listCourses, type CourseSummary } from '@/api/courses';
 import { listSharedCourses, type SharedCourseSummary } from '@/api/shared';
 import { getSession } from '@/auth/session';
 import { DataState } from '@/components/DataState';
-import { listCachedCourses, replaceCourseCache, upsertCourseCache } from '@/db/course.repository';
+import { listCachedCourses, replaceCourseCache } from '@/db/course.repository';
+import { courseModeLabel } from '@/domain/course-mode';
 import { t } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
-import { Alert } from '@/platform/alert';
 import { useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
-
-/** Order and copy of the mode picker; the mode cannot be changed after creation. */
-const MODES: readonly { mode: CourseMode; label: string; description: string }[] = [
-  { mode: 'FULL', label: 'Đầy đủ', description: 'Chia theo tuần, thêm slide, chụp ảnh gắn slide, tạo thẻ và học với gia sư.' },
-  { mode: 'PHOTO_NOTES', label: 'Ảnh chụp phụ trợ', description: 'Chụp vở hoặc bảng; thẻ và gia sư dựa trên chữ trong ảnh. Không có tuần hay slide.' },
-  { mode: 'TUTOR_FREE', label: 'Gia sư tự do', description: 'Chỉ học với gia sư AI theo mục tiêu bạn gõ. Không tài liệu, ảnh hay thẻ.' }
-];
-
-function courseModeLabel(mode: CourseMode): string {
-  return t(MODES.find((item) => item.mode === mode)?.label ?? 'Đầy đủ');
-}
 
 export default function CoursesScreen() {
   useLanguage();
@@ -31,12 +20,6 @@ export default function CoursesScreen() {
   const [courses, setCourses] = useState<CourseSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  const [name, setName] = useState('');
-  const [code, setCode] = useState('');
-  const [mode, setMode] = useState<CourseMode>('FULL');
-  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
-  const [totalWeeks, setTotalWeeks] = useState('12');
-  const [busy, setBusy] = useState(false);
   const [shared, setShared] = useState<SharedCourseSummary[]>([]);
 
   const load = useCallback(async () => {
@@ -64,58 +47,16 @@ export default function CoursesScreen() {
     return () => { generation.current++; };
   }, [load]));
 
-  async function submit(): Promise<void> {
-    setBusy(true);
-    try {
-      const course = await createCourse({ title: name, code, mode, startDate, totalWeeks: Number(totalWeeks) });
-      await upsertCourseCache(course);
-      setName('');
-      setCode('');
-      setMode('FULL');
-      router.push(('/courses/' + course.id) as never);
-    } catch (cause) {
-      Alert.alert(t('Không tạo được môn học'), cause instanceof Error ? t(cause.message) : t('Vui lòng thử lại.'));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   if (loading && courses.length === 0) return <DataState loading message="" onRetry={() => void load()} />;
   if (error && courses.length === 0) return <DataState loading={false} message={t('Không tải được môn học. Kiểm tra đăng nhập và kết nối.')} onRetry={() => void load()} />;
 
   return <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-    <View style={styles.hero}>
-      <Text style={styles.title}>{t('Môn học')}</Text>
-      <Text style={styles.description}>{t('Chọn cách học cho từng môn: đầy đủ theo tuần, ảnh chụp ghi chú, hoặc chỉ học với gia sư.')}</Text>
-    </View>
-    <View style={styles.form}>
-      <Text style={styles.sectionTitle}>{t('Tạo môn học')}</Text>
-      <TextInput accessibilityLabel={t('Tên môn học')} value={name} onChangeText={setName} placeholder={t('Tên môn học')} style={styles.input} />
-      <Text style={styles.label}>{t('Loại môn học')}</Text>
-      <View accessibilityRole="radiogroup" style={styles.modes}>
-        {MODES.map((item) => <Pressable
-          key={item.mode}
-          accessibilityRole="radio"
-          accessibilityState={{ checked: mode === item.mode }}
-          onPress={() => setMode(item.mode)}
-          style={[styles.modeOption, mode === item.mode && styles.modeSelected]}
-        >
-          <Text style={styles.modeLabel}>{t(item.label)}</Text>
-          <Text style={styles.caption}>{t(item.description)}</Text>
-        </Pressable>)}
-      </View>
-      <Text style={styles.caption}>{t('Không đổi được loại sau khi tạo.')}</Text>
-      {mode === 'FULL' ? <>
-        <TextInput accessibilityLabel={t('Ngày bắt đầu')} value={startDate} onChangeText={setStartDate} placeholder="YYYY-MM-DD" style={styles.input} />
-        <TextInput accessibilityLabel={t('Số tuần')} value={totalWeeks} onChangeText={setTotalWeeks} keyboardType="number-pad" style={styles.input} />
-      </> : null}
-      <TextInput accessibilityLabel={t('Mã môn (không bắt buộc)')} value={code} onChangeText={setCode} placeholder={t('Mã môn (không bắt buộc)')} style={styles.input} autoCapitalize="characters" />
-      <Pressable accessibilityRole="button" disabled={!name.trim() || busy} onPress={() => void submit()} style={[styles.primaryButton, (!name.trim() || busy) && styles.disabled]}>
-        {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>{t('Tạo')}</Text>}
-      </Pressable>
-    </View>
+    <Text style={styles.title}>{t('Môn học')}</Text>
+    <Pressable accessibilityRole="button" onPress={() => router.push('/courses/new' as never)} style={styles.primaryButton}>
+      <Text style={styles.primaryText}>{t('Tạo môn học')}</Text>
+    </Pressable>
     <Text style={styles.sectionTitle}>{t('Môn học của bạn')}</Text>
-    {courses.length === 0 ? <Text style={styles.empty}>{t('Chưa có môn học. Tạo môn đầu tiên ở trên.')}</Text> : null}
+    {courses.length === 0 ? <Text style={styles.empty}>{t('Chưa có môn học. Nhấn Tạo môn học để bắt đầu.')}</Text> : null}
     {courses.map((course) => <Pressable
       key={course.id}
       accessibilityRole="button"

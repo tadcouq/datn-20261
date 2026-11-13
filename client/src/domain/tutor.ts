@@ -17,11 +17,11 @@ export interface TutorEnding { by: 'tutor' | 'learner'; recap: string | null; ne
 export type TimelineItem =
   | { type: 'goal'; seq: number; goal: string }
   | { type: 'tutor_text'; seq: number; text: string }
-  | { type: 'question'; seq: number; toolCallId: string; kind: QuestionKind; question: string; options: string[] | null; nodeTitle: string | null; answered: boolean }
+  | { type: 'question'; seq: number; toolCallId: string; kind: QuestionKind; question: string; options: string[] | null; nodeTitle: string | null; nodeKey: string | null; answered: boolean }
   | { type: 'answer'; seq: number; answer: string; confidence: number | null }
   | { type: 'summary'; seq: number; summary: string; known: string[]; gaps: string[] }
   | { type: 'plan'; seq: number; titles: string[] }
-  | { type: 'explain'; seq: number; nodeTitle: string | null; markdown: string; sources: string[] }
+  | { type: 'explain'; seq: number; nodeTitle: string | null; nodeKey: string | null; markdown: string; sources: string[] }
   | { type: 'error'; seq: number; message: string };
 
 export interface TutorState {
@@ -79,7 +79,7 @@ export function reduceTutor(events: TutorEvent[]): TutorState {
         if (p.name === 'probe' || p.name === 'quiz' || p.name === 'ask_pref') {
           const kind: QuestionKind = p.name === 'probe' ? 'probe' : p.name === 'ask_pref' ? 'pref' : args.kind === 'predict' ? 'predict' : 'check';
           const options = p.name === 'ask_pref' ? (strings(args.options).length ? strings(args.options) : null) : args.format === 'choice' ? strings(args.options) : null;
-          state.items.push({ type: 'question', seq: event.seq, toolCallId, kind, question: text(args.question), options, nodeTitle: titleOf(args.nodeKey), answered: false });
+          state.items.push({ type: 'question', seq: event.seq, toolCallId, kind, question: text(args.question), options, nodeTitle: titleOf(args.nodeKey), nodeKey: text(args.nodeKey) || null, answered: false });
           if (p.name === 'quiz') {
             const node = state.nodes.find((candidate) => candidate.key === args.nodeKey);
             if (node) { state.activeNodeKey = node.key; if (kind === 'check') node.quizAsked += 1; }
@@ -101,7 +101,7 @@ export function reduceTutor(events: TutorEvent[]): TutorState {
           state.items.push({ type: 'plan', seq: event.seq, titles: state.nodes.map((node) => node.title) });
         } else if (p.name === 'explain') {
           if (state.nodes.some((node) => node.key === args.nodeKey)) state.activeNodeKey = text(args.nodeKey);
-          state.items.push({ type: 'explain', seq: event.seq, nodeTitle: titleOf(args.nodeKey), markdown: text(args.markdown), sources: strings(args.sources) });
+          state.items.push({ type: 'explain', seq: event.seq, nodeTitle: titleOf(args.nodeKey), nodeKey: text(args.nodeKey) || null, markdown: text(args.markdown), sources: strings(args.sources) });
         } else if (p.name === 'mark_node') {
           const node = state.nodes.find((candidate) => candidate.key === args.nodeKey);
           if (node) { node.status = args.status as TutorNodeStatus; node.note = text(args.note) || null; }
@@ -118,6 +118,27 @@ export function reduceTutor(events: TutorEvent[]): TutorState {
     ? { toolCallId: open.toolCallId, kind: open.kind, question: open.question, options: open.options, nodeTitle: open.nodeTitle }
     : null;
   return state;
+}
+
+/** Server node rows (GET /tutor/sessions/:id) → the nodes the graph draws. */
+export function nodesFromDetail(detail: { nodes: { key: string; title: string; dependsOn: string[]; status: TutorNodeStatus; note: string | null; summary?: string | null; quizTarget?: number; quizAsked?: number }[] }): TutorNode[] {
+  return detail.nodes.map((node) => ({
+    key: node.key, title: node.title, status: node.status, note: node.note, dependsOn: node.dependsOn ?? [],
+    summary: node.summary ?? null, quizTarget: node.quizTarget && node.quizTarget >= 1 ? node.quizTarget : 1, quizAsked: node.quizAsked ?? 0
+  }));
+}
+
+export interface PlanCounts { total: number; known: number; checked: number }
+/** Progress of a roadmap: `done` counts checked steps; `ratio` is 0..1 (0 when there is no plan). */
+export function planProgress(plan: PlanCounts): { done: number; total: number; ratio: number } {
+  const total = Math.max(0, plan.total);
+  const done = Math.min(total, Math.max(0, plan.checked));
+  return { done, total, ratio: total ? done / total : 0 };
+}
+
+/** Runtime entry the tutor card reads: the new `tutor` key wins, older servers only send `claudeAgent`. */
+export function pickTutorRuntime<T>(runtimes: { tutor?: T; claudeAgent?: T }): T | null {
+  return runtimes.tutor ?? runtimes.claudeAgent ?? null;
 }
 
 export function sourceLabel(source: string, refs: TutorRefs): { kind: 'slide' | 'capture'; number: number } {

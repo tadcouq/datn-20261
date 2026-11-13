@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Switch } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import { pickTutorRuntime } from '@/domain/tutor';
 import { getAiRuntimes, setTutorPreference, type AiRuntimes } from '@/api/tutor';
 import { ListRow } from '@/components/ui';
 import { t } from '@/i18n/core';
@@ -13,11 +14,11 @@ import { useAppTheme } from '@/theme/theme';
  */
 export function TutorSetting() {
   const { colors } = useAppTheme();
-  const [runtime, setRuntime] = useState<AiRuntimes['claudeAgent'] | null>(null);
+  const [runtime, setRuntime] = useState<NonNullable<AiRuntimes['tutor']> | null>(null);
   const [saving, setSaving] = useState(false);
 
   useFocusEffect(useCallback(() => {
-    void getAiRuntimes().then((runtimes) => setRuntime(runtimes.claudeAgent ?? null)).catch(() => setRuntime(null));
+    void getAiRuntimes().then((runtimes) => setRuntime(pickTutorRuntime<NonNullable<AiRuntimes['tutor']>>({ tutor: runtimes.tutor, claudeAgent: runtimes.claudeAgent as NonNullable<AiRuntimes['tutor']> | undefined }))).catch(() => setRuntime(null));
   }, []));
 
   if (!runtime) return null;

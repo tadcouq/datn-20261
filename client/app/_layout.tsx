@@ -91,18 +91,20 @@ function RootContent() {
     <SafeAreaProvider>
       <ThemeProvider value={{ ...(dark ? DarkTheme : DefaultTheme), colors: { ...(dark ? DarkTheme : DefaultTheme).colors, background: colors.background, card: colors.surface, text: colors.text, border: colors.border, primary: colors.primary } }}>
         <StatusBar style={dark ? 'light' : 'dark'} />
-        <Stack screenOptions={{ headerShown: false, headerStyle: { backgroundColor: colors.surface }, headerTintColor: colors.text, contentStyle: { backgroundColor: colors.background } }}>
+        <Stack screenOptions={{ headerShown: false, headerBackTitle: t('Quay lại'), headerStyle: { backgroundColor: colors.surface }, headerTintColor: colors.text, contentStyle: { backgroundColor: colors.background } }}>
           <Stack.Protected guard={state === 'authenticated'}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="settings" />
             <Stack.Screen name="library" />
             <Stack.Screen name="developer-settings" />
             <Stack.Screen name="ai-provider" />
+            <Stack.Screen name="courses/new" />
             <Stack.Screen name="courses/[courseId]" />
             <Stack.Screen name="shared/[courseId]" />
             <Stack.Screen name="captures/new" />
             <Stack.Screen name="captures/[captureId]" />
             <Stack.Screen name="tutor/[sessionId]" />
+            <Stack.Screen name="tutor/plan/[sessionId]" />
           </Stack.Protected>
           <Stack.Protected guard={state === 'unauthenticated'}>
             <Stack.Screen name="login" />
