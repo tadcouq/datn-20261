@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { authSourceOf } from '../ai/claude-cli/child-env';
 import { ClaudeLoginService } from '../ai/claude-cli/login';
@@ -6,6 +6,7 @@ import { ClaudeReadinessService } from '../ai/claude-cli/readiness.service';
 import type { Environment } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
 import { StatusService } from '../status/status.service';
+import { layoutPlan } from '../tutor/plan-layout';
 
 /** Backs the /admin web console: server overview, the Claude CLI login, tutor sessions. */
 @Injectable()
@@ -102,24 +103,49 @@ export class AdminConsoleService {
       take: 50,
       include: { owner: { select: { email: true } }, week: { select: { title: true } } }
     });
-    return rows.map((row) => ({
-      id: row.id,
-      owner: row.owner.email,
-      week: row.week.title,
-      goal: row.goal,
-      phase: row.phase,
-      status: row.status,
-      model: row.model,
-      inputTokens: row.inputTokens,
-      outputTokens: row.outputTokens,
-      costUsd: row.costUsd === null ? null : Number(row.costUsd),
-      lastError: row.lastError,
-      createdAt: row.createdAt,
-      endedAt: row.endedAt
+    return rows.map((row) => sessionRow(row));
+  }
+
+  /** One tutor session with its preferences, plan nodes and the graph layout the web draws. */
+  async tutorSession(id: string) {
+    const row = await this.prisma.tutorSession.findUnique({
+      where: { id },
+      include: {
+        owner: { select: { email: true } },
+        week: { select: { title: true } },
+        nodes: { orderBy: { key: 'asc' } }
+      }
+    }).catch(() => null);
+    if (!row) throw new NotFoundException('Không tìm thấy phiên gia sư.');
+    const nodes = row.nodes.map((node) => ({
+      key: node.key, title: node.title, status: node.status, note: node.note, summary: node.summary,
+      quizTarget: node.quizTarget, quizAsked: node.quizAsked, dependsOn: node.dependsOn
     }));
+    return { session: sessionRow(row), preferences: row.preferences, nodes, layout: layoutPlan(nodes) };
   }
 
   private async audit(actorId: string, action: string, metadata?: Record<string, string | null>, resourceType = 'ClaudeAgent') {
     await this.prisma.auditLog.create({ data: { actorId, action, resourceType, ...(metadata ? { metadata } : {}) } });
   }
+}
+
+function sessionRow(row: {
+  id: string; goal: string; phase: string; status: string; model: string | null; inputTokens: number; outputTokens: number;
+  costUsd: unknown; lastError: string | null; createdAt: Date; endedAt: Date | null; owner: { email: string }; week: { title: string };
+}) {
+  return {
+    id: row.id,
+    owner: row.owner.email,
+    week: row.week.title,
+    goal: row.goal,
+    phase: row.phase,
+    status: row.status,
+    model: row.model,
+    inputTokens: row.inputTokens,
+    outputTokens: row.outputTokens,
+    costUsd: row.costUsd === null ? null : Number(row.costUsd),
+    lastError: row.lastError,
+    createdAt: row.createdAt,
+    endedAt: row.endedAt
+  };
 }

@@ -20,7 +20,7 @@ export const ADMIN_WEB_CSP = [
 ].join('; ');
 
 /** Routes served outside the API prefix (see main.ts). */
-export const ADMIN_WEB_PATHS = ['admin', 'admin/app.js', 'admin/app.css'];
+export const ADMIN_WEB_PATHS = ['admin', 'admin/app.js', 'admin/app.css', 'admin/db.js', 'admin/graph.js'];
 
 /** Static, build-free admin console. Its data comes from /<prefix>/admin/* with the admin's JWT. */
 @Controller()
@@ -55,6 +55,12 @@ export class AdminWebController {
 
   @Get('admin/app.js')
   script(@Res() response: Response): void { this.send(response, 'app.js', 'application/javascript'); }
+
+  @Get('admin/db.js')
+  dbScript(@Res() response: Response): void { this.send(response, 'db.js', 'application/javascript'); }
+
+  @Get('admin/graph.js')
+  graphScript(@Res() response: Response): void { this.send(response, 'graph.js', 'application/javascript'); }
 
   @Get('admin/app.css')
   style(@Res() response: Response): void { this.send(response, 'app.css', 'css'); }

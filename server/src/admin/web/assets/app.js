@@ -24,9 +24,9 @@ function el(tag, props, ...children) {
 
 const badge = (label, tone) => el('span', { class: `badge ${tone}`, text: label });
 const when = (value) => (value ? new Date(value).toLocaleString('vi-VN') : '—');
-const table = (headers, rows) => el('table', {},
+const table = (headers, rows, onRow) => el('table', {},
   el('thead', {}, el('tr', {}, headers.map((header) => el('th', { text: header })))),
-  el('tbody', {}, rows.length ? rows.map((cells) => el('tr', {}, cells.map((cell) => el('td', {}, cell))))
+  el('tbody', {}, rows.length ? rows.map((cells, index) => el('tr', onRow ? { class: 'click', tabindex: 0, onclick: () => onRow(index) } : {}, cells.map((cell) => el('td', {}, cell))))
     : el('tr', {}, el('td', { class: 'muted', colspan: headers.length, text: 'Không có dữ liệu.' }))));
 const kv = (pairs) => el('dl', { class: 'kv' }, pairs.flatMap(([key, value]) => [el('dt', { text: key }), el('dd', {}, value ?? '—')]));
 
@@ -295,11 +295,24 @@ async function renderTutor() {
   const tone = { RUNNING: 'ok', WAITING_LEARNER: 'ok', IDLE: 'warn', ENDED: 'muted', FAILED: 'bad' };
   return el('div', { class: 'card' },
     el('div', { class: 'row bar' }, el('h2', { text: `Phiên gia sư gần đây (${sessions.length})` }), el('button', { class: 'ghost', text: 'Làm mới', onclick: reload })),
+    el('p', { class: 'muted', text: 'Bấm một dòng để xem điều kiện học và sơ đồ lộ trình.' }),
     table(['Bắt đầu', 'Người học', 'Tuần', 'Mục tiêu', 'Giai đoạn', 'Trạng thái', 'Token vào/ra', 'Chi phí'], sessions.map((s) => [
       when(s.createdAt), s.owner, s.week, s.goal, s.phase,
       el('span', {}, badge(s.status, tone[s.status] || 'warn'), s.lastError ? el('div', { class: 'muted', text: s.lastError }) : null),
       `${s.inputTokens} / ${s.outputTokens}`, s.costUsd === null ? '—' : `$${s.costUsd.toFixed(4)}`
-    ])));
+    ]), (index) => openSession(sessions[index].id)));
+}
+
+async function openSession(id) {
+  flash('');
+  const panel = $('panel');
+  panel.replaceChildren(el('p', { class: 'muted', text: 'Đang tải…' }));
+  try {
+    panel.replaceChildren(await renderSessionDetail(id, reload));
+  } catch (error) {
+    panel.replaceChildren();
+    fail(error);
+  }
 }
 
 // ---------- start ----------
