@@ -1,6 +1,6 @@
 # StudySnap — triển khai server (local LAN và production)
 
-Cập nhật 31/10/2026. Hai cách chạy dùng chung một image `server/Dockerfile` (API và
+Cập nhật 13/11/2026. Hai cách chạy dùng chung một image `server/Dockerfile` (API và
 deck-worker). Image đã cài sẵn LibreOffice Impress, Poppler (`pdfinfo`, `pdftoppm`,
 `pdftotext`) và font DejaVu/Liberation; bước build **dừng với lỗi** nếu thiếu một
 trong các công cụ này, nên không có trường hợp server chạy mà upload tài liệu mới
@@ -45,23 +45,34 @@ Chạy lại script thì file `.env.production` cũ được giữ nguyên. Lệ
 cập nhật sau khi `git pull`. Sao lưu file env cùng bản backup (`deploy/backup.sh`):
 mất file này thì không đọc lại được dữ liệu MinIO/Postgres.
 
-Không dùng script thì làm thủ công: `cp deploy/.env.production.example
-deploy/.env.production`, điền giá trị, rồi chạy lệnh compose trong README.
+Không dùng script thì làm thủ công (sau khi DNS đã trỏ về máy):
 
-### Nâng cấp lên Đợt 8: build lại image
+```bash
+cp deploy/.env.production.example deploy/.env.production
+# Điền secret thật và allowlist ADMIN_EMAILS, sau đó:
+docker compose --env-file deploy/.env.production \
+  -f deploy/docker-compose.production.yml up -d --build
+curl -fsS "https://$(sed -n 's/^API_DOMAIN=//p' deploy/.env.production)/v1/health/ready"
+```
 
-Đợt 8 thêm bốn migration (`20261112090000_tutor_access`, `20261112100000_remove_groups_shares`,
-`20261112110000_course_mode`, `20261112120000_course_sharing`). Sau khi `git pull`, build lại
-image `api` và `deck-worker` để `prisma migrate deploy` chạy trước khi dùng bản app mới; container
-còn chạy image cũ thì API thiếu cột/bảng mới và app báo lỗi thao tác database. Local:
-`docker compose --profile app up -d --build`. Production: chạy lại lệnh compose
-trong README (có `--build`).
+Backup và restore dùng `deploy/backup.sh` và `deploy/restore.sh`.
 
-### Nâng cấp qua bản gỡ nhóm/chia sẻ ảnh (Đợt 8.2)
+### Nâng cấp sau khi `git pull`
 
-Migration `20261112100000_remove_groups_shares` xoá các bảng nhóm, mã mời, ảnh chia sẻ
-và báo cáo. Ảnh chia sẻ cũ vẫn nằm trong MinIO dưới prefix `groups/` và không còn bảng
-nào trỏ tới. Chạy **một lần** khi nâng cấp để xoá chúng:
+Luôn build lại image `api` và `deck-worker` để `prisma migrate deploy` chạy trước khi dùng bản app mới;
+container còn chạy image cũ thì API thiếu cột/bảng và app báo lỗi thao tác database. Local:
+`docker compose --profile app up -d --build`. Production: chạy lại lệnh compose ở trên (có `--build`)
+hoặc `scripts/setup-server.sh production`.
+
+Migration gần đây: `20261112090000_tutor_access`, `20261112100000_remove_groups_shares`,
+`20261112110000_course_mode`, `20261112120000_course_sharing`, `20261113090000_tutor_prefs_roadmap`,
+`20261113100000_tutor_runtime` (cột `server_settings.tutor_runtime`, mặc định `CLAUDE_CLI`).
+
+App có `react-native-svg` (native): build lại dev build hoặc bản Release, không chỉ tải lại JS, và đóng gói
+lại IPA trước khi phát hành.
+
+**Dọn ảnh chia sẻ cũ (một lần, sau khi gỡ nhóm/chia sẻ ảnh).** Ảnh chia sẻ cũ vẫn nằm trong MinIO dưới
+prefix `groups/` và không còn bảng nào trỏ tới:
 
 ```bash
 # Production (image đã build, dùng env của container)
@@ -73,9 +84,8 @@ docker compose exec -w /app/server api node dist/scripts/cleanup-group-shares.js
 pnpm --filter @studysnap/server run cleanup:group-shares
 ```
 
-Lệnh in số object đã xoá. Lệnh chỉ đọc cấu hình storage, không đọc database, nên chạy
-trước hay sau migration đều được, và chạy lại an toàn (lần sau in `Removed 0`). Tài liệu
-và ảnh của tài khoản nằm dưới `users/<id>/`, không bị đụng tới.
+Lệnh in số object đã xoá, chỉ đọc cấu hình storage (không đọc database), chạy trước hay sau migration đều
+được và chạy lại an toàn (`Removed 0`). Tài liệu và ảnh của tài khoản nằm dưới `users/<id>/`, không bị đụng tới.
 
 ## 3. Worker chạy ngoài Docker
 
@@ -126,7 +136,7 @@ tài khoản StudySnap có email trong `ADMIN_EMAILS`; tài khoản khác bị t
 `sessionStorage` của tab. Gồm bốn tab:
 
 - **Tổng quan**: cùng dữ liệu với `/status`, không cần `STATUS_PAGE_TOKEN`; thêm thẻ **Chia sẻ môn học trong server** có công tắc tổng `courseSharing` (mặc định bật). Tắt thì mọi môn đã chia sẻ biến mất khỏi thành viên khác (`/v1/shared/*` rỗng hoặc 404), cài đặt chia sẻ của từng môn được giữ nguyên.
-- **Gia sư AI** (tab đổi tên từ "Claude Agent" ở Đợt 10): công tắc **Cho thành viên dùng gia sư** (chung cho mọi runtime), một thẻ cho mỗi runtime (Claude Agent, Codex) với trạng thái sẵn sàng, phiên bản, tài khoản của CLI, model, nút Kiểm tra lại, Đăng nhập, Đăng xuất và **Đặt làm mặc định**. Xem §6 và §7.
+- **Gia sư AI** (trước là "Claude Agent"): công tắc **Cho thành viên dùng gia sư** (chung cho mọi runtime), một thẻ cho mỗi runtime (Claude Agent, Codex) với trạng thái sẵn sàng, phiên bản, tài khoản của CLI, model, nút Kiểm tra lại, Đăng nhập, Đăng xuất và **Đặt làm mặc định**. Xem §6 và §7.
 - **Phiên gia sư**: 50 phiên gần nhất kèm trạng thái, token và chi phí. Bấm một phiên để xem điều kiện học, sơ đồ lộ trình (chỉ đọc, kéo và zoom bằng chuột) và số câu đã hỏi theo node.
 - **Dữ liệu**: trình quản lý DB, duyệt từng bảng có phân trang và lọc. Chỉ bảng và cột nằm trong chính sách mới sửa hoặc xoá được; cột mật khẩu, token và khoá API đã mã hoá luôn hiện `•••`. Xoá hiện số bản ghi con sẽ mất theo và phải gõ lại tên bảng.
 
@@ -135,25 +145,6 @@ API phía sau là `/v1/admin/*` (JWT + `ADMIN_EMAILS`); tab Gia sư AI dùng `/v
 (`TUTOR_RUNTIME_DEFAULT_CHANGED`) và đổi công tắc gia sư cho thành viên, công tắc chia sẻ môn học
 (`COURSE_SHARING_CHANGED`) đều ghi `audit_logs`. Sửa và xoá bản ghi trong tab Dữ liệu ghi `DB_ROW_UPDATED`
 và `DB_ROW_DELETED`.
-
-### Nâng cấp lên Đợt 9: migration và build lại app
-
-Đợt 9 thêm migration `20261113090000_tutor_prefs_roadmap` (cột `preferences` của phiên và `summary`,
-`quiz_target`, `quiz_asked` của node). Sau khi `git pull`, build lại image `api` và `deck-worker` như Đợt 8
-để migration chạy trước khi dùng bản mới. Local: `docker compose --profile app up -d --build`.
-
-App có thêm `react-native-svg` (native): phải build lại dev build hoặc bản Release, không chỉ tải lại JS,
-và đóng gói lại IPA trước khi phát hành.
-
-### Nâng cấp lên Đợt 10: migration, Codex và build lại image
-
-Đợt 10 thêm migration `20261113100000_tutor_runtime` (cột `tutor_runtime` ở `server_settings`, mặc định
-`CLAUDE_CLI`; mỗi phiên gia sư giữ runtime lúc bắt đầu). Image `api` cài thêm `@openai/codex` 0.163.0 và
-volume `codex_home` (xem §7). Sau khi `git pull`, build lại `api` và `deck-worker` để migration chạy trước:
-`docker compose --profile app up -d --build`. Không cần cấu hình gì thêm nếu chỉ dùng Claude Agent như trước.
-
-App Đợt 10 không có native module mới, nhưng có màn tạo môn học mới (`courses/new`) và màn lộ trình toàn màn
-hình; đóng gói lại IPA như Đợt 9 trước khi phát hành.
 
 ## 5. Client trỏ tới server nào
 
@@ -242,10 +233,12 @@ Chọn runtime mặc định: trong cùng tab, bấm **Đặt làm mặc định
 trạng thái ngay; runtime chưa `ready` bị từ chối (HTTP 400) và mặc định cũ được giữ. App đọc runtime đang dùng
 từ `GET /v1/ai/runtimes` (`tutor.runtime`) và hiện nhãn tương ứng; trong bảng phiên gia sư của `/admin` có cột runtime.
 
-Lưu ý về đăng nhập bằng gói thuê bao cá nhân (áp dụng cho cả Claude Agent và Codex): nhà cung cấp có thể không
-cho dùng đăng nhập gói cá nhân để phục vụ người khác. Khi mở gia sư cho thành viên, nên dùng API key của nhà cung
-cấp (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`). Server không chặn việc này; `/admin` chỉ cảnh báo khi nguồn xác thực
-không phải API key, và chủ host tự chịu trách nhiệm.
+Khi mở gia sư cho thành viên, nên dùng `OPENAI_API_KEY` thay cho đăng nhập gói cá nhân; cảnh báo và trách nhiệm như ở §6.
 
-Trạng thái kiểm chứng: đăng nhập Codex từ `/admin` và một buổi học chạy trên Codex chưa được kiểm chứng end-to-end
-trên môi trường thật; các bước trên là hướng dẫn theo thiết kế, xem [docs/mvp-readiness.md](mvp-readiness.md).
+Codex trong production: `deploy/docker-compose.production.yml` hiện chỉ truyền biến và volume của Claude
+(`CLAUDE_*`, `ANTHROPIC_API_KEY`, `claude_home`); các biến `CODEX_*`, `OPENAI_API_KEY` và volume `codex_home`
+mới có trong `docker-compose.yml` (local). Muốn dùng Codex ở production phải thêm chúng vào file compose
+production.
+
+Trạng thái kiểm chứng: đăng nhập Codex từ `/admin` và một buổi học trên Codex chưa được chạy thật; các
+bước trên theo thiết kế. Xem [mvp-readiness.md](mvp-readiness.md).

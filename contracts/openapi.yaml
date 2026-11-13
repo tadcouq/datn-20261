@@ -6,8 +6,8 @@ info:
     Contract StudySnap v2 cho MVP iPhone-first: Auth, Course/Week, Deck/Slide, Capture,
     Card, Review, AI provider và Job. Group/Share/Report v1 đã gỡ ở 0.3.0. Từ 0.3.0 môn học
     có `mode` (TUTOR_FREE, PHOTO_NOTES, FULL); thao tác không hợp mode trả 409 COURSE_MODE_UNSUPPORTED.
-    Course/Deck/Slide/Job/Capture đã có implementation. Card, Review, AI provider được
-    mô tả trước khi triển khai (x-implementation-status: planned).
+    Mọi endpoint trong file đã có implementation (x-implementation-status: implemented),
+    gồm Card, Review, AI provider, gia sư (`/tutor/*`, `/me/tutor`, `/ai/runtimes`) và `/admin/*`.
   license:
     name: Proprietary - academic project
     identifier: LicenseRef-Proprietary
@@ -16,7 +16,7 @@ servers:
     description: Relative URL on the current StudySnap API host
 tags:
   - name: Tutor
-    description: Gia sư Claude Agent chạy trên server, chỉ dành cho admin.
+    description: Gia sư chạy trên server qua runtime đã đăng ký (Claude CLI, Codex CLI); admin luôn dùng được, thành viên khi host bật và họ tự bật.
   - name: Auth
     description: Xác thực và quản lý phiên.
   - name: Courses

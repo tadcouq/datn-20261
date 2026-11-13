@@ -1,9 +1,8 @@
 # StudySnap — các bước triển khai MVP iPhone-first
 
-- **Ngày lập:** 30/10/2026; cập nhật quyết định phạm vi 31/10/2026
-- **Mục đích:** cung cấp bản đồ triển khai ngắn gọn, giúp theo dõi đúng trọng tâm trước khi sửa diện rộng client và server.
-- **Đặc tả liên quan:** [StudySnap v2](studysnap-v2-solution-spec.md)
-- **Phân tích repository:** [Migration guide](studysnap-v2-repo-migration-guide.md)
+> **Vai trò: lịch sử.** Checklist của lát dọc MVP iPhone-first (lập 30/10/2026, phạm vi chốt 31/10/2026). Các bước 1–8 đã có code và test; những ô `[ ]` còn lại là việc chưa làm (UAT thiết bị, đo dataset, vận hành). Trạng thái hiện hành: [trace](trace.md) và [mvp-readiness](mvp-readiness.md). Từ Đợt 7 trở đi (gia sư AI, môn học theo loại, chia sẻ trong server, roadmap, runtime Claude/Codex) nằm ngoài checklist này, xem [đặc tả](studysnap-v2-solution-spec.md) §8.1 và `docs/superpowers/`.
+
+- **Đặc tả liên quan:** [StudySnap v2](studysnap-v2-solution-spec.md); **lịch sử chuyển đổi:** [Migration guide](studysnap-v2-repo-migration-guide.md)
 
 ## 1. Đích đến của MVP
 
@@ -345,30 +344,6 @@ Chỉ pilot khi:
 
 ---
 
-## 13. Trọng tâm gần nhất
+## 13. Cách theo dõi tiến độ
 
-Thứ tự công việc ngay sau tài liệu này:
-
-Course/Week, Deck ingest và Files picker đã có code (xem checkbox). Thứ tự tiếp theo:
-
-1. **Sửa lỗi đã biết** trong [mvp-readiness](mvp-readiness.md) (auth gate, cache theo người dùng, file bền vững, enum Deck, múi giờ, job treo).
-2. **Bổ sung OpenAPI** cho Capture, Card, Review và AI provider.
-3. **Capture + Vision OCR + màn xác nhận slide.**
-4. **AI provider (BYOK) + Card AI nháp + duyệt.**
-5. **Ôn Card `ACCEPTED`.**
-6. **Dataset nhỏ, đo matching/Card và device UAT.**
-
-Không làm Share Extension, widget mới hoặc migration Photo v1 trong MVP.
-
-## 14. Cách theo dõi tiến độ
-
-Checkbox từng mục được tick khi có code và test tự động. Mỗi **bước** chỉ được coi là hoàn tất khi có đủ:
-
-- contract/schema;
-- implementation client/server/worker liên quan;
-- automated test;
-- kết quả chạy thực tế;
-- kiểm tra security/privacy tương ứng;
-- cập nhật [ma trận truy vết](trace.md).
-
-Có code hoặc có màn hình chưa đồng nghĩa đã hoàn thành nếu chưa qua luồng end-to-end và tiêu chí của bước.
+Checkbox được tick khi có code và test tự động. Mỗi **bước** chỉ hoàn tất khi có contract/schema, implementation, automated test, kết quả chạy thực tế, kiểm tra security/privacy tương ứng và [ma trận truy vết](trace.md) đã cập nhật. Có code hoặc màn hình chưa đồng nghĩa hoàn thành nếu chưa qua luồng end-to-end và tiêu chí của bước.
