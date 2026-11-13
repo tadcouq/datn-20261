@@ -48,6 +48,15 @@ mất file này thì không đọc lại được dữ liệu MinIO/Postgres.
 Không dùng script thì làm thủ công: `cp deploy/.env.production.example
 deploy/.env.production`, điền giá trị, rồi chạy lệnh compose trong README.
 
+### Nâng cấp lên Đợt 8: build lại image
+
+Đợt 8 thêm bốn migration (`20261112090000_tutor_access`, `20261112100000_remove_groups_shares`,
+`20261112110000_course_mode`, `20261112120000_course_sharing`). Sau khi `git pull`, build lại
+image `api` và `deck-worker` để `prisma migrate deploy` chạy trước khi dùng bản app mới; container
+còn chạy image cũ thì API thiếu cột/bảng mới và app báo lỗi thao tác database. Local:
+`docker compose --profile app up -d --build`. Production: chạy lại lệnh compose
+trong README (có `--build`).
+
 ### Nâng cấp qua bản gỡ nhóm/chia sẻ ảnh (Đợt 8.2)
 
 Migration `20261112100000_remove_groups_shares` xoá các bảng nhóm, mã mời, ảnh chia sẻ
