@@ -123,14 +123,25 @@ Trang này do container `api` (local) hoặc `server` (production) phục vụ s
 
 Trang web tĩnh (không framework, không bước build), nằm ngoài prefix `/v1`. Đăng nhập bằng
 tài khoản StudySnap có email trong `ADMIN_EMAILS`; tài khoản khác bị từ chối. Token chỉ lưu trong
-`sessionStorage` của tab. Gồm ba tab:
+`sessionStorage` của tab. Gồm bốn tab:
 
 - **Tổng quan**: cùng dữ liệu với `/status`, không cần `STATUS_PAGE_TOKEN`; thêm thẻ **Chia sẻ môn học trong server** có công tắc tổng `courseSharing` (mặc định bật). Tắt thì mọi môn đã chia sẻ biến mất khỏi thành viên khác (`/v1/shared/*` rỗng hoặc 404), cài đặt chia sẻ của từng môn được giữ nguyên.
 - **Claude Agent**: trạng thái sẵn sàng, tài khoản Claude của CLI, công tắc cho thành viên dùng gia sư, nút Kiểm tra lại, Đăng nhập và Đăng xuất (xem §6).
-- **Phiên gia sư**: 50 phiên gần nhất kèm trạng thái, token và chi phí.
+- **Phiên gia sư**: 50 phiên gần nhất kèm trạng thái, token và chi phí. Bấm một phiên để xem điều kiện học, sơ đồ lộ trình (chỉ đọc, kéo và zoom bằng chuột) và số câu đã hỏi theo node.
+- **Dữ liệu**: trình quản lý DB, duyệt từng bảng có phân trang và lọc. Chỉ bảng và cột nằm trong chính sách mới sửa hoặc xoá được; cột mật khẩu, token và khoá API đã mã hoá luôn hiện `•••`. Xoá hiện số bản ghi con sẽ mất theo và phải gõ lại tên bảng.
 
 API phía sau là `/v1/admin/*` (JWT + `ADMIN_EMAILS`). Đăng nhập, đăng xuất Claude và đổi công tắc gia sư
-cho thành viên, công tắc chia sẻ môn học (`COURSE_SHARING_CHANGED`) đều ghi `audit_logs`.
+cho thành viên, công tắc chia sẻ môn học (`COURSE_SHARING_CHANGED`) đều ghi `audit_logs`. Sửa và xoá
+bản ghi trong tab Dữ liệu ghi `DB_ROW_UPDATED` và `DB_ROW_DELETED`.
+
+### Nâng cấp lên Đợt 9: migration và build lại app
+
+Đợt 9 thêm migration `20261113090000_tutor_prefs_roadmap` (cột `preferences` của phiên và `summary`,
+`quiz_target`, `quiz_asked` của node). Sau khi `git pull`, build lại image `api` và `deck-worker` như Đợt 8
+để migration chạy trước khi dùng bản mới. Local: `docker compose --profile app up -d --build`.
+
+App có thêm `react-native-svg` (native): phải build lại dev build hoặc bản Release, không chỉ tải lại JS,
+và đóng gói lại IPA trước khi phát hành.
 
 ## 5. Client trỏ tới server nào
 

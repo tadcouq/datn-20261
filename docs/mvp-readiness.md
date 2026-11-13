@@ -276,6 +276,32 @@ Số liệu quan sát ngày 12–13/11/2026; mục "Chưa kiểm chứng" liệt
 - `/admin` không hiển thị phiên bản server (chỉ app có nhãn phiên bản).
 - Bảy giả định thiết kế ở mục 6 của spec Đợt 8 đang chờ chủ dự án duyệt.
 
+### Đợt 9 — sơ đồ lộ trình và trình quản lý DB (13/11/2026)
+
+Số liệu là kết quả `pnpm test` trên nhánh `dot9-tutor-roadmap` ngày 13/11/2026; mục "Chưa kiểm chứng" liệt kê những gì chưa làm.
+
+**Đã làm**
+- Gia sư: pha `PREFS` giữa `PROBE` và `PLAN`. `ask_pref` (tối đa 4 lần mỗi phiên) hỏi điều kiện học dạng trắc nghiệm; `prefs_done` lưu điều kiện vào `TutorSession.preferences`, và `plan_init` bị từ chối khi chưa có.
+- Lộ trình: tối đa 16 node, mỗi node có `summary`, `quizTarget` (1–3) và `quizAsked` (đếm câu `check` được chấp nhận). `finish` bị chặn khi còn node chưa có câu kiểm tra, trừ khi `early: true`. Migration `20261113090000_tutor_prefs_roadmap` thêm ba cột cho node và gán `preferences = '{}'` cho phiên cũ để không bị chặn.
+- App: sơ đồ lộ trình trong màn gia sư (`client/src/features/tutor/PlanGraph.tsx`, dùng `react-native-svg` 15.15.4, thu/phóng bằng nút), thẻ chi tiết node, câu hỏi "Điều kiện học". Bố cục là hàm thuần `layoutPlan` ở client và bản riêng ở server, cùng bộ test mẫu.
+- `/admin`: tab **Dữ liệu** duyệt mọi bảng qua `GET/PATCH/DELETE /admin/db/*`, chỉ sửa và xoá các cột/bảng nằm trong chính sách, không có SQL tự do, mọi thay đổi ghi `AuditLog`. Chi tiết phiên gia sư có sơ đồ SVG chỉ đọc và bảng điều kiện học.
+
+**Tự động**
+- Server 297 test, client 122 test, pass toàn bộ.
+- Lưu ý: mốc trong spec là server 267 và client 111; server hiện 297 vì đã thêm test cho pha PREFS, lộ trình và trình DB.
+
+**Chưa kiểm chứng**
+- Docker build của `api` và `deck-worker` với code Đợt 9.
+- Migration `20261113090000_tutor_prefs_roadmap` trên Postgres thật (chưa chạy `prisma migrate deploy` trên database có dữ liệu).
+- App: sơ đồ lộ trình trên simulator, và toàn bộ buổi học qua các pha PROBE → PREFS → PLAN → TEACH → DONE. Cần build lại app vì `react-native-svg` là dependency native mới, rồi đóng gói lại IPA.
+- `/admin` trên trình duyệt: tab Dữ liệu (lọc, sắp xếp, sửa, xoá kèm cảnh báo cascade) và sơ đồ trong chi tiết phiên.
+- Pha PREFS với Claude thật: chất lượng câu hỏi, việc Claude đủ số câu `quizTarget`, và việc `finish` bị chặn đúng lúc.
+- `redocly lint` cho `contracts/openapi.yaml`: chưa chạy.
+
+**Cần làm trước khi dùng**
+- Build lại image `api` và `deck-worker` để migration chạy (xem `docs/deployment.md`), và build lại app.
+- Chủ dự án duyệt sáu giả định ở mục 9 của spec Đợt 9 (trần 16 node, chặn `finish`, admin không xoá User, node/event/audit chỉ đọc, phiên cũ không buộc qua PREFS, zoom bằng nút).
+
 ## Gate tiếp theo
 
 - UAT các lỗi K2/K3/K4/K13 trên thiết bị.
@@ -286,6 +312,7 @@ Số liệu quan sát ngày 12–13/11/2026; mục "Chưa kiểm chứng" liệt
 - Đợt 6: xin entitlement PCC rồi UAT trên iPhone iOS 27; thử một key DeepSeek thật; UAT deep link và thông báo sau khi chuyển sang UIScene life cycle.
 - Đợt 7: UAT một buổi gia sư trọn vẹn trên app (tới `finish`), cả khi mất mạng giữa chừng và khi app vào nền; đo chất lượng giảng và trích dẫn slide; xử lý các lỗi nhỏ còn hoãn (mục Đợt 7 ở trên).
 - Đợt 8: làm các mục "Chưa kiểm chứng" ở trên (UAT giao diện ba mode, chia sẻ môn, công tắc `/admin`; nâng cấp SQLite v9 → v10; sinh thẻ `PHOTO_NOTES` đầu-cuối; một buổi gia sư trọn vẹn trong `TUTOR_FREE`), sửa ba chuỗi "ảnh chụp slide", và chủ dự án duyệt bảy giả định của spec.
+- Đợt 9: làm các mục "Chưa kiểm chứng" ở trên (Docker build, migration trên Postgres thật, sơ đồ trên simulator, tab Dữ liệu và sơ đồ phiên trên trình duyệt, pha PREFS với Claude thật, `redocly lint`) và chủ dự án duyệt sáu giả định của spec Đợt 9.
 - UAT ít nhất một iPhone cũ và một iPhone mới; kiểm tra dark mode, VoiceOver và màn hình nhỏ.
 - Đo ingest 30 trang, matching top-1/top-3 và chất lượng Card theo rubric trong `trace.md`.
 
