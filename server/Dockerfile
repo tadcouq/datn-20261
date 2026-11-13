@@ -36,6 +36,13 @@ RUN npm install -g @anthropic-ai/claude-code@2.1.311 \
     && claude --version \
     && mkdir -p /home/node/.claude \
     && chown node:node /home/node/.claude
+# Codex (server tutor runtime): pinned CLI; its login lives in the codex-home volume at CODEX_HOME.
+# The runtime stays off unless CODEX_AGENT_ENABLED=true.
+ENV CODEX_HOME=/home/node/.codex
+RUN npm install -g @openai/codex@0.163.0 \
+    && codex --version \
+    && mkdir -p /home/node/.codex \
+    && chown node:node /home/node/.codex
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/server/node_modules ./server/node_modules
 COPY --from=build /app/server/dist ./server/dist
