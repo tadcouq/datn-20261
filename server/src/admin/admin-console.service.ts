@@ -194,7 +194,7 @@ const auditPrefix = (runtime: TutorRuntime) => runtime.id.replace(/_CLI$/, '');
 const auditResource = (runtime: TutorRuntime) => (runtime.id === DEFAULT_RUNTIME_ID ? 'ClaudeAgent' : 'TutorRuntime');
 
 function sessionRow(row: {
-  id: string; goal: string; phase: string; status: string; model: string | null; inputTokens: number; outputTokens: number;
+  id: string; goal: string; phase: string; status: string; runtime: string; model: string | null; inputTokens: number; outputTokens: number;
   costUsd: unknown; lastError: string | null; createdAt: Date; endedAt: Date | null; owner: { email: string }; week: { title: string };
 }) {
   return {

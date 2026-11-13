@@ -1,0 +1,7 @@
+{"type":"thread.started","thread_id":"01a1d482-0a00-73f2-aac2-42515a459d60"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll call the echo tool once.\n"}}
+{"type":"item.started","item":{"id":"item_1","type":"mcp_tool_call","server":"studysnap","tool":"echo","arguments":{"text":"hi"},"result":null,"error":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"studysnap","tool":"echo","arguments":{"text":"hi"},"result":{"content":[{"type":"text","text":"echoed:{\"text\":\"hi\"}"}],"structured_content":null},"error":null,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"ok"}}
+{"type":"turn.completed","usage":{"input_tokens":28890,"cached_input_tokens":26368,"cache_write_input_tokens":0,"output_tokens":99,"reasoning_output_tokens":0}}

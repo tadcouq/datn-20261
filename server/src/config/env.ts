@@ -68,6 +68,12 @@ export const envSchema = z.object({
   CLAUDE_PROBE_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
   CLAUDE_TURN_TIMEOUT_MS: z.coerce.number().int().positive().default(300_000),
   CLAUDE_IDLE_MS: z.coerce.number().int().positive().default(600_000),
+  // Codex (server): the API spawns the host's `codex exec` CLI as an alternative tutor runtime.
+  CODEX_AGENT_ENABLED: z.stringbool().default(false),
+  CODEX_BIN: z.string().min(1).default('codex'),
+  CODEX_CLI_MIN_VERSION: z.string().regex(/^\d+\.\d+\.\d+$/).default('0.163.0'),
+  // Empty = the CLI's own default model.
+  CODEX_MODEL: z.string().default(''),
   TUTOR_CONTEXT_MAX_CHARS: z.coerce.number().int().positive().default(60_000),
   // Guards GET /status. Unset in production hides the page; unset elsewhere leaves it open.
   STATUS_PAGE_TOKEN: z.preprocess(
