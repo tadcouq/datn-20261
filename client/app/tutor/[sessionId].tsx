@@ -5,8 +5,9 @@ import { answerTutor, endTutor, getTutorSession, resumeTutor, type TutorSessionV
 import { followTutorSession } from '@/api/tutor-stream';
 import { listSlides, type SlideSummary } from '@/api/slides';
 import { DataState } from '@/components/DataState';
-import { Button, Card, StatusBadge, type BadgeTone } from '@/components/ui';
-import { isTutorActive, mergeEvents, parseMarkdown, reduceTutor, sourceLabel, type PendingQuestion, type Span, type TimelineItem, type TutorEvent, type TutorNodeStatus, type TutorRefs } from '@/domain/tutor';
+import { Button, Card } from '@/components/ui';
+import { PlanGraph } from '@/features/tutor/PlanGraph';
+import { isTutorActive, mergeEvents, parseMarkdown, reduceTutor, sourceLabel, type PendingQuestion, type Span, type TimelineItem, type TutorEvent, type TutorRefs } from '@/domain/tutor';
 import { t } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
 import { Alert } from '@/platform/alert';
@@ -14,8 +15,6 @@ import { useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 
 const CONFIDENCE = ['Đoán', 'Hơi chắc', 'Khá chắc', 'Chắc chắn'] as const;
-const NODE_TONE: Record<TutorNodeStatus, BadgeTone> = { UNKNOWN: 'neutral', SHAKY: 'warning', KNOWN: 'success', TAUGHT: 'success', CHECKED: 'success' };
-const NODE_LABEL: Record<TutorNodeStatus, string> = { UNKNOWN: 'Chưa học', SHAKY: 'Còn lung lay', KNOWN: 'Đã biết', TAUGHT: 'Đã giảng', CHECKED: 'Đã kiểm tra' };
 
 export default function TutorSessionScreen() {
   useLanguage();
@@ -31,6 +30,7 @@ export default function TutorSessionScreen() {
   const [slide, setSlide] = useState<SlideSummary | null>(null);
   const slidesCache = useRef<SlideSummary[] | null>(null);
   const scroll = useRef<ScrollView>(null);
+  const [planOpen, setPlanOpen] = useState(true);
 
   const refreshSession = useCallback(async () => {
     const detail = await getTutorSession(sessionId);
@@ -105,10 +105,11 @@ export default function TutorSessionScreen() {
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
       <ScrollView ref={scroll} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         {state.nodes.length ? <View style={styles.plan}>
-          {state.nodes.map((node) => <View key={node.key} style={styles.planRow}>
-            <Text style={styles.planTitle} numberOfLines={2}>{node.title}</Text>
-            <StatusBadge label={t(NODE_LABEL[node.status])} tone={NODE_TONE[node.status]} />
-          </View>)}
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: planOpen }} onPress={() => setPlanOpen((open) => !open)} style={styles.planHeader}>
+            <Text style={styles.planTitle}>{t('Lộ trình')}</Text>
+            <Text style={styles.link}>{planOpen ? '▾' : '▸'}</Text>
+          </Pressable>
+          {planOpen ? <PlanGraph nodes={state.nodes} activeKey={state.activeNodeKey} /> : null}
         </View> : null}
         {state.items.map((item) => <TimelineEntry key={item.seq} item={item} refs={state.refs} onSource={(source) => void openSource(source)} styles={styles} />)}
         {state.ended ? <Card>
@@ -162,7 +163,7 @@ function TimelineEntry({ item, refs, onSource, styles }: { item: TimelineItem; r
       return <View style={styles.tutorBubble}><Text style={styles.body}>{item.text}</Text></View>;
     case 'question':
       return <View style={[styles.tutorBubble, styles.question]}>
-        <Text style={styles.label}>{item.kind === 'probe' ? t('Câu hỏi thăm dò') : item.kind === 'predict' ? t('Đoán trước') : t('Kiểm tra')}{item.nodeTitle ? ` · ${item.nodeTitle}` : ''}</Text>
+        <Text style={styles.label}>{item.kind === 'pref' ? t('Điều kiện học') : item.kind === 'probe' ? t('Câu hỏi thăm dò') : item.kind === 'predict' ? t('Đoán trước') : t('Kiểm tra')}{item.nodeTitle ? ` · ${item.nodeTitle}` : ''}</Text>
         <Text style={styles.body}>{item.question}</Text>
         {item.options && item.answered ? item.options.map((option, i) => <Text key={i} style={styles.muted}>• {option}</Text>) : null}
       </View>;
@@ -229,11 +230,11 @@ function AnswerComposer({ question, busy, onSubmit, styles }: {
         <Text style={[styles.body, answer === option && styles.optionTextSelected]}>{option}</Text>
       </Pressable>)}
     </ScrollView> : <TextInput value={answer} onChangeText={setAnswer} multiline maxLength={4000} placeholder={t('Câu trả lời của bạn')} placeholderTextColor={styles.placeholder.color} style={styles.input} />}
-    <View style={styles.confidenceRow}>
+    {question.kind === 'pref' ? null : <View style={styles.confidenceRow}>
       {CONFIDENCE.map((label, i) => <Pressable key={label} accessibilityRole="radio" accessibilityState={{ selected: confidence === i + 1 }} onPress={() => setConfidence(confidence === i + 1 ? null : i + 1)} style={[styles.confidence, confidence === i + 1 && styles.optionSelected]}>
         <Text style={[styles.confidenceText, confidence === i + 1 && styles.optionTextSelected]}>{t(label)}</Text>
       </Pressable>)}
-    </View>
+    </View>}
     {showThinking
       ? <TextInput value={thinking} onChangeText={setThinking} multiline maxLength={4000} placeholder={t('Bạn đã nghĩ thế nào? (không bắt buộc)')} placeholderTextColor={styles.placeholder.color} style={styles.input} />
       : <Pressable accessibilityRole="button" onPress={() => setShowThinking(true)}><Text style={styles.link}>{t('Thêm suy nghĩ của bạn')}</Text></Pressable>}
@@ -250,7 +251,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   container: { padding: 16, paddingBottom: 32, gap: 12, backgroundColor: colors.background },
   headerAction: { color: colors.danger, fontWeight: '700', fontSize: 16 },
   plan: { gap: 8, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  planRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  planHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   planTitle: { flex: 1, color: colors.text, fontWeight: '700' },
   goal: { gap: 4 },
   label: { color: colors.muted, fontSize: 13, fontWeight: '700' },

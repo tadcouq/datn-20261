@@ -528,5 +528,12 @@
   "Chỉ xem. Môn học này do thành viên khác chia sẻ.": "View only. This course is shared by another member.",
   "Chưa có thẻ đã duyệt trong tuần này.": "No accepted cards in this week yet.",
   "Thẻ đã duyệt": "Accepted cards",
-  "Phiên bản {0}": "Version {0}"
+  "Phiên bản {0}": "Version {0}",
+  "Lộ trình": "Roadmap",
+  "Điều kiện học": "Study preferences",
+  "Đã hỏi {a}/{b} câu": "Asked {a}/{b} questions",
+  "Thu nhỏ": "Zoom out",
+  "Vừa": "Fit",
+  "Vừa khung": "Fit to screen",
+  "Phóng to": "Zoom in"
 }
