@@ -50,10 +50,13 @@ Các chức năng dưới đây là baseline đã có code, không phải covera
 - System Admin được allowlist qua `ADMIN_EMAILS`.
 - Trang quản trị web `/admin` (không cần build): tình trạng server, đăng nhập
   Claude Code cho container ngay trên trình duyệt, xem phiên gia sư.
-- Gia sư AI (self-host): Claude Code CLI trong container hỏi thăm dò, lập kế hoạch,
-  giảng theo tài liệu hoặc ảnh chụp của môn học và kiểm tra lại. Admin luôn dùng được;
-  thành viên dùng khi host bật công tắc trong `/admin` và tự bật trong Cài đặt. App mở từ
-  màn môn học.
+- Gia sư AI (self-host): Claude Code CLI trong container hỏi thăm dò, hỏi điều kiện học,
+  lập lộ trình dạng sơ đồ node, giảng theo tài liệu hoặc ảnh chụp của môn học và kiểm tra
+  từng node. Admin luôn dùng được; thành viên dùng khi host bật công tắc trong `/admin` và
+  tự bật trong Cài đặt. App mở từ màn môn học và vẽ lộ trình bằng `react-native-svg`
+  (thay đổi native: cần build lại app).
+- Trình quản lý DB trên `/admin` (tab Dữ liệu): duyệt bảng, lọc, sửa và xoá bản ghi theo chính sách
+  có kiểm soát, không có SQL tự do; mọi thay đổi ghi audit log.
 - API có rate limit toàn cục cấu hình được và trả mã ổn định `RATE_LIMITED`.
 - Bộ deploy production gồm server image, PostgreSQL/Redis/MinIO, Caddy HTTPS và
   script backup/restore có bước xác nhận an toàn.
