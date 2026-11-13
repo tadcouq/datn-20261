@@ -5,11 +5,13 @@ import { StatusModule } from '../status/status.module';
 import { AdminConsoleController } from './admin-console.controller';
 import { AdminConsoleService } from './admin-console.service';
 import { AdminGuard } from './admin.guard';
+import { AdminDbController } from './db/admin-db.controller';
+import { AdminDbService } from './db/admin-db.service';
 import { AdminWebController } from './web/admin-web.controller';
 
 @Module({
   imports: [AuthModule, StatusModule, ClaudeAgentModule],
-  controllers: [AdminConsoleController, AdminWebController],
-  providers: [AdminGuard, AdminConsoleService]
+  controllers: [AdminConsoleController, AdminDbController, AdminWebController],
+  providers: [AdminGuard, AdminConsoleService, AdminDbService]
 })
 export class AdminModule {}
