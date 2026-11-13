@@ -124,7 +124,7 @@ $('logout').addEventListener('click', async () => {
   signedOut();
 });
 
-const tabs = { overview: renderOverview, claude: renderClaude, tutor: renderTutor };
+const tabs = { overview: renderOverview, claude: renderRuntimes, tutor: renderTutor };
 let current = 'overview';
 
 async function show(tab) {
@@ -187,117 +187,167 @@ async function renderOverview() {
         el('div', { class: 'row' }, worker.tools.map((tool) => badge(tool.name, tool.ok ? 'ok' : 'bad')))]))));
 }
 
-// ---------- Claude Agent ----------
+// ---------- Gia sư AI ----------
 const READINESS = {
   ready: ['Sẵn sàng', 'ok'], disabled: ['Đang tắt', 'warn'], 'not-installed': ['Chưa cài CLI', 'bad'],
   'update-required': ['Cần cập nhật CLI', 'bad'], 'not-authenticated': ['Chưa đăng nhập', 'bad'], error: ['Lỗi', 'bad']
 };
+let pollTimer = null;
+const stopPolling = () => { clearTimeout(pollTimer); pollTimer = null; };
 
-async function renderClaude(force = false) {
-  const c = await api('GET', '/admin/claude' + (force ? '?refresh=1' : ''));
-  const [label, tone] = READINESS[c.readiness.status] || [c.readiness.status, 'warn'];
-  const loggedIn = Boolean(c.auth?.loggedIn);
+async function renderRuntimes(force = false) {
+  stopPolling();
+  const data = await api('GET', '/admin/runtimes' + (force ? '?refresh=1' : ''));
   const busy = (button, text) => { button.disabled = true; button.textContent = text; };
+  const defaultRuntime = data.runtimes.find((runtime) => runtime.isDefault);
 
-  const status = el('div', { class: 'card' },
-    el('h2', { text: 'Trạng thái' }),
-    kv([
-      ['Gia sư', c.enabled ? badge('Bật', 'ok') : badge('Tắt (CLAUDE_AGENT_ENABLED=false)', 'warn')],
-      ['Sẵn sàng', el('span', {}, badge(label, tone), c.readiness.message ? ` ${c.readiness.message}` : '')],
-      ['CLI', c.readiness.version ? `${c.readiness.version} (tối thiểu ${c.readiness.minVersion})` : `tối thiểu ${c.readiness.minVersion}`],
-      ['Model', c.model],
-      ['Đăng nhập CLI', c.auth === null ? badge('Không đọc được', 'bad') : loggedIn ? badge('Đã đăng nhập', 'ok') : badge('Chưa đăng nhập', 'bad')],
-      ['Tài khoản', c.auth?.email ? `${c.auth.email}${c.auth.subscriptionType ? ` · ${c.auth.subscriptionType}` : ''}${c.auth.authMethod ? ` · ${c.auth.authMethod}` : ''}` : '—'],
-      ['Nguồn xác thực', c.authSource],
-      ['Kiểm tra lúc', when(c.readiness.checkedAt)]
-    ]),
-    c.authSource !== 'cli-login'
-      ? el('p', { class: 'warn', text: 'CLAUDE_CODE_OAUTH_TOKEN hoặc ANTHROPIC_API_KEY trong env đang được dùng cho gia sư; đăng nhập CLI bên dưới chỉ có hiệu lực khi bỏ biến đó.' })
-      : null,
-    !c.enabled ? el('p', { class: 'muted', text: 'Có thể đăng nhập trước. Muốn bật gia sư: đặt CLAUDE_AGENT_ENABLED=true rồi khởi động lại container api.' }) : null,
-    el('div', { class: 'row' },
-      el('button', { text: 'Kiểm tra lại', onclick: async (event) => {
-        busy(event.target, 'Đang kiểm tra… (tối đa ~30s)');
-        try { $('panel').replaceChildren(await renderClaude(true)); } catch (error) { fail(error); reload(); }
-      } }),
-      c.login ? null : el('button', { class: loggedIn ? 'ghost' : '', text: loggedIn ? 'Đăng nhập lại' : 'Đăng nhập Claude', onclick: async (event) => {
-        busy(event.target, 'Đang mở phiên đăng nhập…');
-        try { await api('POST', '/admin/claude/login'); reload(); } catch (error) { fail(error); reload(); }
-      } }),
-      loggedIn && !c.login ? el('button', { class: 'danger', text: 'Đăng xuất Claude', onclick: async (event) => {
-        if (!confirm('Đăng xuất Claude CLI trên server? Gia sư sẽ ngừng hoạt động tới khi đăng nhập lại.')) return;
-        busy(event.target, 'Đang đăng xuất…');
-        try { await api('POST', '/admin/claude/logout'); flash('Đã đăng xuất Claude.'); } catch (error) { fail(error); }
-        reload();
-      } }) : null));
+  const cards = data.runtimes.map((r) => runtimeCard(r, busy));
 
   const access = el('div', { class: 'card' },
-    el('h2', { text: 'Cho thành viên dùng gia sư Claude' }),
+    el('h2', { text: 'Cho thành viên dùng gia sư' }),
     kv([
-      ['Thành viên được dùng', c.tutorForMembers ? badge('Đã mở', 'ok') : badge('Đang đóng (chỉ admin)', 'warn')],
-      ['Đã tự bật trong app', String(c.tutorOptInCount)]
+      ['Thành viên được dùng', data.tutorForMembers ? badge('Đã mở', 'ok') : badge('Đang đóng (chỉ admin)', 'warn')],
+      ['Đã tự bật trong app', String(data.tutorOptInCount)]
     ]),
-    c.tutorForMembers && c.authSource !== 'api-key'
-      ? el('p', { class: 'warn', text: 'Server đang dùng đăng nhập gói Claude. Anthropic không cho dùng hạn mức gói Claude để phục vụ người khác; hãy chuyển sang ANTHROPIC_API_KEY. Hệ thống không chặn, bạn tự chịu trách nhiệm.' })
+    data.tutorForMembers && defaultRuntime && defaultRuntime.authSource !== 'api-key'
+      ? el('p', { class: 'warn', text: 'Runtime mặc định đang dùng đăng nhập gói thuê bao cá nhân. Nhà cung cấp thường không cho dùng hạn mức gói cá nhân để phục vụ người khác; hãy chuyển sang API key. Hệ thống không chặn, bạn tự chịu trách nhiệm.' })
       : null,
     el('p', { class: 'muted', text: 'Mỗi thành viên vẫn phải tự bật gia sư trong Cài đặt của app. Tắt công tắc chỉ chặn buổi học mới; buổi đang dở vẫn kết thúc được.' }),
     el('div', { class: 'row' },
-      el('button', { class: c.tutorForMembers ? 'ghost' : '', text: c.tutorForMembers ? 'Đóng cho thành viên' : 'Mở cho thành viên', onclick: async (event) => {
+      el('button', { class: data.tutorForMembers ? 'ghost' : '', text: data.tutorForMembers ? 'Đóng cho thành viên' : 'Mở cho thành viên', onclick: async (event) => {
         busy(event.target, 'Đang lưu…');
         try {
-          await api('PUT', '/admin/claude/access', { tutorForMembers: !c.tutorForMembers });
-          flash(c.tutorForMembers ? 'Đã đóng gia sư với thành viên.' : 'Đã mở gia sư cho thành viên.');
+          await api('PUT', '/admin/runtimes/access', { tutorForMembers: !data.tutorForMembers });
+          flash(data.tutorForMembers ? 'Đã đóng gia sư với thành viên.' : 'Đã mở gia sư cho thành viên.');
         } catch (error) { fail(error); }
         reload();
+      } }),
+      el('button', { class: 'ghost', text: 'Kiểm tra lại', onclick: async (event) => {
+        busy(event.target, 'Đang kiểm tra… (tối đa ~30s)');
+        try { $('panel').replaceChildren(await renderRuntimes(true)); } catch (error) { fail(error); reload(); }
       } })));
 
-  return el('div', {}, status, access, c.login ? loginCard(c.login) : null,
-    el('p', { class: 'muted', text: 'Dùng tài khoản Claude cá nhân thì chỉ nên một mình bạn dùng. Muốn mở cho người khác thì chuyển sang ANTHROPIC_API_KEY.' }));
+  const pending = data.runtimes.find((r) => r.login);
+  if (pending) startPolling(pending);
+  return el('div', {}, access, ...cards);
 }
 
-function loginCard(login) {
-  const code = el('input', { name: 'code', autocomplete: 'off', spellcheck: 'false', placeholder: 'Dán mã ở đây', required: true });
-  const submit = el('button', { type: 'submit', text: 'Xác nhận mã' });
+// A device-auth login has no code to paste: re-read the list until the runtime's auth or readiness changes.
+function startPolling(runtime) {
+  if (runtime.needsLoginCode) return;
+  const before = JSON.stringify([runtime.auth, runtime.readiness?.status]);
+  const tick = async () => {
+    if (current !== 'claude') return;
+    try {
+      const data = await api('GET', '/admin/runtimes');
+      const now = data.runtimes.find((r) => r.id === runtime.id);
+      if (!now || !now.login || JSON.stringify([now.auth, now.readiness?.status]) !== before) {
+        if (now && !now.login) flash(`Đã đăng nhập ${now.label}.`);
+        return reload();
+      }
+    } catch (error) { return fail(error); }
+    pollTimer = setTimeout(tick, 3000);
+  };
+  pollTimer = setTimeout(tick, 3000);
+}
+
+function runtimeCard(r, busy) {
+  const [label, tone] = READINESS[r.readiness.status] || [r.readiness.status, 'warn'];
+  const loggedIn = Boolean(r.auth?.loggedIn);
+  const path = (suffix) => `/admin/runtimes/${encodeURIComponent(r.id)}${suffix}`;
+  const canDefault = r.readiness.status === 'ready' && !r.isDefault;
+  return el('div', { class: r.isDefault ? 'card default' : 'card' },
+    el('div', { class: 'row bar' }, el('h2', { text: r.label }), r.isDefault ? badge('Mặc định', 'ok') : null, badge(label, tone)),
+    kv([
+      ['Kích hoạt', r.enabled ? badge('Bật', 'ok') : badge('Chưa bật trên server', 'warn')],
+      ['Trạng thái', r.readiness.message || '—'],
+      ['CLI', r.readiness.version ? `${r.readiness.version}${r.readiness.minVersion ? ` (tối thiểu ${r.readiness.minVersion})` : ''}` : r.readiness.minVersion ? `tối thiểu ${r.readiness.minVersion}` : '—'],
+      ['Model', r.model],
+      ['Đăng nhập CLI', !r.canLogin ? '—' : r.auth === null ? badge('Không đọc được', 'bad') : loggedIn ? badge('Đã đăng nhập', 'ok') : badge('Chưa đăng nhập', 'bad')],
+      ['Tài khoản', r.auth?.email ? `${r.auth.email}${r.auth.subscriptionType ? ` · ${r.auth.subscriptionType}` : ''}${r.auth.authMethod ? ` · ${r.auth.authMethod}` : ''}` : '—'],
+      ['Nguồn xác thực', r.authSource],
+      ['Kiểm tra lúc', r.readiness.checkedAt ? when(r.readiness.checkedAt) : '—']
+    ]),
+    !r.enabled ? el('p', { class: 'muted', text: 'Runtime này chưa bật trên server. Bật bằng biến môi trường tương ứng của runtime rồi khởi động lại container api; có thể đăng nhập trước.' }) : null,
+    r.authSource && r.authSource !== 'cli-login' && r.canLogin
+      ? el('p', { class: 'warn', text: 'Server đang dùng khoá/token trong env cho runtime này; đăng nhập CLI bên dưới chỉ có hiệu lực khi bỏ biến đó.' })
+      : null,
+    el('div', { class: 'row' },
+      el('button', { class: r.isDefault ? 'ghost' : '', text: r.isDefault ? 'Đang là mặc định' : 'Đặt làm mặc định', disabled: !canDefault, onclick: async (event) => {
+        busy(event.target, 'Đang lưu…');
+        try { await api('PUT', '/admin/runtimes/default', { runtime: r.id }); flash(`Đã đặt ${r.label} làm mặc định.`); } catch (error) { fail(error); }
+        reload();
+      } }),
+      r.canLogin && !r.login ? el('button', { class: loggedIn ? 'ghost' : '', text: loggedIn ? 'Đăng nhập lại' : `Đăng nhập ${r.label}`, onclick: async (event) => {
+        busy(event.target, 'Đang mở phiên đăng nhập…');
+        try { await api('POST', path('/login')); } catch (error) { fail(error); }
+        reload();
+      } }) : null,
+      r.canLogin && loggedIn && !r.login ? el('button', { class: 'danger', text: `Đăng xuất ${r.label}`, onclick: async (event) => {
+        if (!confirm(`Đăng xuất ${r.label} trên server? Gia sư dùng runtime này sẽ ngừng hoạt động tới khi đăng nhập lại.`)) return;
+        busy(event.target, 'Đang đăng xuất…');
+        try { await api('POST', path('/logout')); flash(`Đã đăng xuất ${r.label}.`); } catch (error) { fail(error); }
+        reload();
+      } }) : null),
+    r.login ? loginPanel(r) : null);
+}
+
+function loginPanel(r) {
+  const login = r.login;
+  const path = `/admin/runtimes/${encodeURIComponent(r.id)}/login/${encodeURIComponent(login.loginId)}`;
   const copy = el('button', { type: 'button', class: 'ghost', text: 'Sao chép URL', onclick: async () => {
     try { await navigator.clipboard.writeText(login.url); copy.textContent = 'Đã sao chép'; } catch { copy.textContent = 'Không sao chép được'; }
   } });
+  const cancel = el('button', { type: 'button', class: 'ghost', text: 'Huỷ', onclick: async () => {
+    stopPolling();
+    await api('DELETE', path).catch(fail);
+    reload();
+  } });
+  const link = el('div', { class: 'row' }, el('a', { href: login.url, target: '_blank', rel: 'noopener noreferrer', text: 'Mở trang đăng nhập ↗' }), copy);
+  const expiry = el('p', { class: 'muted', text: `Phiên đăng nhập hết hạn lúc ${when(login.expiresAt)}.` });
+
+  if (!r.needsLoginCode) {
+    return el('div', { class: 'login' },
+      el('h3', { text: `Đăng nhập ${r.label} cho server` }),
+      el('ol', { class: 'steps' },
+        el('li', {}, 'Mở trang đăng nhập và đăng nhập bằng tài khoản của bạn: ', link),
+        login.userCode ? el('li', {}, 'Nhập mã thiết bị: ', el('code', { text: login.userCode })) : null,
+        el('li', {}, 'Cho phép truy cập. Trang này tự cập nhật khi đăng nhập xong, không cần dán mã.')),
+      expiry, el('div', { class: 'row' }, cancel));
+  }
+
+  const code = el('input', { name: 'code', autocomplete: 'off', spellcheck: 'false', placeholder: 'Dán mã ở đây', required: true });
+  const submit = el('button', { type: 'submit', text: 'Xác nhận mã' });
   const form = el('form', { onsubmit: async (event) => {
     event.preventDefault();
     submit.disabled = true;
     submit.textContent = 'Đang xác nhận…';
     try {
-      const result = await api('POST', `/admin/claude/login/${encodeURIComponent(login.loginId)}/code`, { code: code.value });
-      flash(`Đã đăng nhập Claude${result.auth?.email ? ' với ' + result.auth.email : ''}. Bấm “Kiểm tra lại” để thử gia sư.`);
-      $('panel').replaceChildren(await renderClaude(false));
-    } catch (error) {
-      fail(error);
-      reload();
-    }
-  } }, el('label', {}, 'Mã xác nhận', code), el('div', { class: 'row' }, submit,
-    el('button', { type: 'button', class: 'ghost', text: 'Huỷ', onclick: async () => {
-      await api('DELETE', `/admin/claude/login/${encodeURIComponent(login.loginId)}`).catch(fail);
-      reload();
-    } })));
+      const result = await api('POST', `${path}/code`, { code: code.value });
+      flash(`Đã đăng nhập ${r.label}${result.auth?.email ? ' với ' + result.auth.email : ''}. Bấm “Kiểm tra lại” để thử gia sư.`);
+    } catch (error) { fail(error); }
+    reload();
+  } }, el('label', {}, 'Mã xác nhận', code), el('div', { class: 'row' }, submit, cancel));
 
-  return el('div', { class: 'card' },
-    el('h2', { text: 'Đăng nhập Claude cho server' }),
+  return el('div', { class: 'login' },
+    el('h3', { text: `Đăng nhập ${r.label} cho server` }),
     el('ol', { class: 'steps' },
-      el('li', {}, 'Mở trang đăng nhập Claude và đăng nhập bằng tài khoản Claude của bạn: ',
-        el('div', { class: 'row' }, el('a', { href: login.url, target: '_blank', rel: 'noopener noreferrer', text: 'Mở trang đăng nhập ↗' }), copy)),
-      el('li', {}, 'Sau khi cho phép, trang Claude hiện một mã. Sao chép mã đó.'),
+      el('li', {}, 'Mở trang đăng nhập và đăng nhập bằng tài khoản của bạn: ', link),
+      el('li', {}, 'Sau khi cho phép, trang hiện một mã. Sao chép mã đó.'),
       el('li', {}, 'Dán mã vào ô dưới rồi bấm “Xác nhận mã”.', form)),
-    el('p', { class: 'muted', text: `Phiên đăng nhập hết hạn lúc ${when(login.expiresAt)}.` }));
+    expiry);
 }
 
 // ---------- Phiên gia sư ----------
 async function renderTutor() {
   const sessions = await api('GET', '/admin/tutor/sessions');
+  const hasRuntime = sessions.some((s) => 'runtime' in s);
   const tone = { RUNNING: 'ok', WAITING_LEARNER: 'ok', IDLE: 'warn', ENDED: 'muted', FAILED: 'bad' };
   return el('div', { class: 'card' },
     el('div', { class: 'row bar' }, el('h2', { text: `Phiên gia sư gần đây (${sessions.length})` }), el('button', { class: 'ghost', text: 'Làm mới', onclick: reload })),
     el('p', { class: 'muted', text: 'Bấm một dòng để xem điều kiện học và sơ đồ lộ trình.' }),
-    table(['Bắt đầu', 'Người học', 'Tuần', 'Mục tiêu', 'Giai đoạn', 'Trạng thái', 'Token vào/ra', 'Chi phí'], sessions.map((s) => [
-      when(s.createdAt), s.owner, s.week, s.goal, s.phase,
+    table(['Bắt đầu', 'Người học', 'Tuần', 'Mục tiêu', ...(hasRuntime ? ['Runtime'] : []), 'Giai đoạn', 'Trạng thái', 'Token vào/ra', 'Chi phí'], sessions.map((s) => [
+      when(s.createdAt), s.owner, s.week, s.goal, ...(hasRuntime ? [s.runtime || '—'] : []), s.phase,
       el('span', {}, badge(s.status, tone[s.status] || 'warn'), s.lastError ? el('div', { class: 'muted', text: s.lastError }) : null),
       `${s.inputTokens} / ${s.outputTokens}`, s.costUsd === null ? '—' : `$${s.costUsd.toFixed(4)}`
     ]), (index) => openSession(sessions[index].id)));
