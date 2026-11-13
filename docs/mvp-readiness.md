@@ -28,8 +28,8 @@ Course/Week/Deck/Slide và Capture/OCR/xác nhận slide (Đợt 2) đã có cod
 
 ## Bằng chứng tự động hiện tại
 
-- Client: 81 test và TypeScript typecheck.
-- Server: 130 test và TypeScript typecheck.
+- Client: 111 test và TypeScript typecheck sạch.
+- Server: 267 test và TypeScript typecheck sạch.
 - Module `vision-ocr` (Swift) đã build trong bản Release iOS (Xcode 26.3) và cài chạy được trên iPhone 15 Pro; chức năng OCR chưa UAT.
 - Expo web export và public config đã chạy.
 - Stack Docker local (`studysnap-local`, profile `app`) chạy API + deck-worker: `/v1/health/ready` báo database/redis/storage `up`; `/status` báo `overall: ok`, worker thấy LibreOffice 7.4.7.2 và Poppler 22.12.0; 4 migration đã áp.
@@ -203,7 +203,7 @@ Simulator (build Release bằng Xcode 27.2): trước khi chuyển sang UIScene,
 - Trang `/admin` (HTML/JS tĩnh, CSP chặt) gồm 3 tab: Tổng quan, Claude Agent, Phiên gia sư (tab Báo cáo đã gỡ ở Đợt 8.2). Đăng nhập Claude: server chạy `claude auth login` không TTY, đưa link OAuth lên trang, admin dán mã. Login lưu trong volume `claude_home` (`CLAUDE_CONFIG_DIR`), giữ được sau khi restart. Đăng nhập/đăng xuất ghi audit log.
 - Token và chi phí: tính theo từng lần gọi API (`message_delta`), chi phí lấy từ `total_cost_usd` của CLI cộng dồn qua các tiến trình con; phần bị cắt giữa lượt ước tính theo giá niêm yết (`pricing.ts`).
 - CORS: request cùng origin với server (trang `/admin`) luôn được chấp nhận; origin lạ không còn làm server trả 500.
-- App: thẻ **Gia sư AI** trên màn tuần học, chỉ hiện khi `/ai/runtimes` có Claude Agent (admin, hoặc thành viên khi host đã mở) và `ready`; người chưa bật thấy thẻ mời bật nhanh, và có dòng **Gia sư AI** (công tắc) trong Cài đặt. Màn `tutor/[sessionId]` đọc SSE bằng `expo/fetch`, tự nối lại kèm `Last-Event-ID`. Timeline gồm câu hỏi, câu trả lời, thẻ thăm dò, kế hoạch và bài giảng (markdown rút gọn, chip Slide/Ảnh mở slide được trích). Ô trả lời có lựa chọn hoặc ô tự gõ, mức tự tin 1–4 và phần suy nghĩ không bắt buộc; có nút Tiếp tục cho buổi tạm dừng và Kết thúc.
+- App: thẻ **Gia sư AI** trên màn môn học (`client/app/courses/[courseId].tsx`, theo tuần đang chọn), chỉ hiện khi `/ai/runtimes` có Claude Agent (admin, hoặc thành viên khi host đã mở) và `ready`; người chưa bật thấy thẻ mời bật nhanh, và có dòng **Gia sư AI** (công tắc) trong Cài đặt. Màn `tutor/[sessionId]` đọc SSE bằng `expo/fetch`, tự nối lại kèm `Last-Event-ID`. Timeline gồm câu hỏi, câu trả lời, thẻ thăm dò, kế hoạch và bài giảng (markdown rút gọn, chip Slide/Ảnh mở slide được trích). Ô trả lời có lựa chọn hoặc ô tự gõ, mức tự tin 1–4 và phần suy nghĩ không bắt buộc; có nút Tiếp tục cho buổi tạm dừng và Kết thúc.
 
 Kiểm chứng: server 237 test, client 106 test, typecheck sạch, redocly lint hợp lệ (2 warning cũ). Docker local:
 - Đăng nhập Claude qua `/admin` (tài khoản pro): readiness `ready`; mã sai → CLI thoát mã 1 và báo lỗi rõ ràng; restart `api` vẫn `ready`; tài khoản thường → 403.
@@ -239,6 +239,43 @@ Kiểm chứng: server 255 test, client 111 test, typecheck sạch. Migration ch
 
 Kiểm chứng: server 267 test, client 111 test, typecheck sạch. Migration chạy trên Postgres 16 tạm trong Docker, `prisma migrate diff` không còn khác biệt. Chưa chạy với hai tài khoản thật hay trên simulator.
 
+### Đợt 8 — kiểm chứng (12–13/11/2026)
+
+Số liệu quan sát ngày 12–13/11/2026; mục "Chưa kiểm chứng" liệt kê những gì chưa làm.
+
+**Tự động**
+- Server 267 test, client 111 test, typecheck sạch cả hai.
+- Ba migration của 8.2–8.4 đã áp từng cái bằng `prisma migrate deploy` trên Postgres 16 tạm trong Docker; `prisma migrate diff` không còn khác biệt với schema.
+- Script dọn 8.2 chạy với MinIO tạm: xoá 3 object `groups/`, lần hai xoá 0, object `users/` không bị đụng tới.
+
+**Stack Docker local** (container `studysnap-local-*`, build lại 12/11 từ code hiện tại)
+- Cả 4 migration (`20261112090000_tutor_access`, `20261112100000_remove_groups_shares`, `20261112110000_course_mode`, `20261112120000_course_sharing`) đã áp trên database local có sẵn; `/v1/health/ready` 200.
+- Smoke API trực tiếp với `owner@studysnap.local` (admin) và `member@studysnap.local`, tất cả PASS, không phát hiện lỗi server:
+  - Sau migration, 7 môn cũ đều là `FULL`, thẻ đến hạn vẫn tải được.
+  - Tạo môn theo mode: `FULL` có 3 tuần; `PHOTO_NOTES` và `TUTOR_FREE` không có ngày thì có đúng một tuần `Chung` (`totalWeeks` gửi lên bị bỏ qua); `FULL` không có ngày hoặc mode lạ → 422.
+  - Ảnh chụp: `PHOTO_NOTES` → 201 với `NONE` (có và không có OCR text), gửi lại cùng khoá trả đúng capture cũ, cùng khoá khác payload → 409 `IDEMPOTENCY_KEY_REUSED`; `FULL` không có deck → `PENDING` như trước; `TUTOR_FREE` → 409 `COURSE_MODE_UNSUPPORTED`; upload deck vào `PHOTO_NOTES`/`TUTOR_FREE` → 409.
+  - Quyền gia sư: host tắt công tắc → `/ai/runtimes` rỗng và tự bật → 403 `TUTOR_NOT_OFFERED`; bật công tắc → thành viên thấy `claudeAgent` `ready` và tự bật được; tạo phiên khi chưa tự bật → 403 `TUTOR_NOT_ENABLED`; tạo được một phiên thật trong môn `TUTOR_FREE` (phase PROBE) rồi kết thúc.
+  - Chia sẻ: thành viên liệt kê và đọc được môn `FULL`, `PHOTO_NOTES` được chia sẻ và thẻ `ACCEPTED` của chủ môn, response không có email; endpoint chỉ dành cho chủ → 404 với thành viên; chia sẻ `TUTOR_FREE` → 409; bỏ chia sẻ → 404; host tắt công tắc → danh sách rỗng và 404, cờ theo môn được giữ, bật lại thì hiện lại.
+  - `/v1/groups`, `/v1/admin/reports` → 404; đăng ký + tạo môn + `DELETE /auth/account` chạy được và token cũ sau đó bị 401; `/admin` và `/status` → 200.
+- Migration SQLite phía client v1–v10 đã chạy thật trên database SQLite mới (qua stub của `expo-sqlite`): áp đủ, `course_cache` có `mode` và `shared_with_server`, ba bảng chia sẻ không còn.
+
+**App**
+- Bản Release cho simulator (iPhone 17, iOS 27.2) build và mở được; tab Chụp mở camera với nhãn môn ("Giải tích 3 · Tuần 1"), thanh tab có năm tab (không còn tab Nhóm). Chưa thao tác thêm gì trên giao diện.
+- Cài đặt có nhãn phiên bản `năm.tháng.ngày.mã_commit` lấy từ `client/app.config.js` (giá trị sinh cho bản đó: `2026.11.12.c0ae6ba`); chưa nhìn thấy trên màn hình.
+
+**Ghi chú vận hành.** Báo cáo "thao tác database trong app bị lỗi" của chủ dự án truy ra do container API local vẫn chạy image trước Đợt 8 (build 09/11); đã build lại. Sau khi kéo code Đợt 8 phải build lại image `api` và `deck-worker` để migration chạy trước khi dùng bản app mới (xem `docs/deployment.md`).
+
+**Chưa kiểm chứng**
+- Giao diện trên simulator hoặc thiết bị: form tạo môn với ba mode, bộ chọn môn ở tab Chụp, chi tiết ảnh chụp `PHOTO_NOTES`, thẻ tài khoản và công tắc gia sư trong Cài đặt, màn môn được chia sẻ, các công tắc `/admin` trên trình duyệt.
+- Nâng cấp database app đang có dữ liệu v9 lên v10 (mới chạy trên database trống).
+- Sinh thẻ cho ảnh chụp `PHOTO_NOTES` đầu-cuối: server tạo job `CARD_GENERATION` nhưng job nằm ở `QUEUED` với `runs_on_device = true` vì tài khoản thử dùng provider on-device; runner phía app chưa chạy.
+- Deck/slide được chia sẻ với dữ liệu thật (các môn thử không có deck); số dòng còn lại sau khi xoá tài khoản; một buổi gia sư trọn vẹn trong `TUTOR_FREE` và `PHOTO_NOTES`; `redocly lint` contract.
+
+**Còn mở (lỗi chữ, không phải tài liệu)**
+- Ba chuỗi ở màn thẻ nháp và màn AI provider còn ghi "ảnh chụp slide", sai với môn `PHOTO_NOTES`.
+- `/admin` không hiển thị phiên bản server (chỉ app có nhãn phiên bản).
+- Bảy giả định thiết kế ở mục 6 của spec Đợt 8 đang chờ chủ dự án duyệt.
+
 ## Gate tiếp theo
 
 - UAT các lỗi K2/K3/K4/K13 trên thiết bị.
@@ -248,7 +285,7 @@ Kiểm chứng: server 267 test, client 111 test, typecheck sạch. Migration ch
 - UAT Đợt 5 trên iPhone 15 Pro trở lên (iOS 26.1+): chọn Apple Intelligence, chụp → xác nhận → thẻ nháp; đo tỉ lệ Accept so với provider ngoài.
 - Đợt 6: xin entitlement PCC rồi UAT trên iPhone iOS 27; thử một key DeepSeek thật; UAT deep link và thông báo sau khi chuyển sang UIScene life cycle.
 - Đợt 7: UAT một buổi gia sư trọn vẹn trên app (tới `finish`), cả khi mất mạng giữa chừng và khi app vào nền; đo chất lượng giảng và trích dẫn slide; xử lý các lỗi nhỏ còn hoãn (mục Đợt 7 ở trên).
-- Đợt 8 (thiết kế 12/11/2026, `docs/superpowers/specs/2026-11-12-server-scoped-features-design.md`): gia sư do host mở và thành viên tự bật; loại môn học (gia sư tự do / ảnh chụp phụ trợ / đầy đủ); ảnh chụp luôn gắn với môn học; bỏ nhóm, thay bằng chia sẻ môn học với thành viên trong server.
+- Đợt 8: làm các mục "Chưa kiểm chứng" ở trên (UAT giao diện ba mode, chia sẻ môn, công tắc `/admin`; nâng cấp SQLite v9 → v10; sinh thẻ `PHOTO_NOTES` đầu-cuối; một buổi gia sư trọn vẹn trong `TUTOR_FREE`), sửa ba chuỗi "ảnh chụp slide", và chủ dự án duyệt bảy giả định của spec.
 - UAT ít nhất một iPhone cũ và một iPhone mới; kiểm tra dark mode, VoiceOver và màn hình nhỏ.
 - Đo ingest 30 trang, matching top-1/top-3 và chất lượng Card theo rubric trong `trace.md`.
 

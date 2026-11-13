@@ -53,7 +53,7 @@ Các chức năng dưới đây là baseline đã có code, không phải covera
 - Gia sư AI (self-host): Claude Code CLI trong container hỏi thăm dò, lập kế hoạch,
   giảng theo tài liệu hoặc ảnh chụp của môn học và kiểm tra lại. Admin luôn dùng được;
   thành viên dùng khi host bật công tắc trong `/admin` và tự bật trong Cài đặt. App mở từ
-  màn tuần học.
+  màn môn học.
 - API có rate limit toàn cục cấu hình được và trả mã ổn định `RATE_LIMITED`.
 - Bộ deploy production gồm server image, PostgreSQL/Redis/MinIO, Caddy HTTPS và
   script backup/restore có bước xác nhận an toàn.
