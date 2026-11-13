@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createSseParser, isTutorActive, mergeEvents, parseMarkdown, reduceTutor, sourceLabel, type TutorEvent } from './tutor';
+import { createSseParser, isTutorActive, mergeEvents, nodesFromDetail, parseMarkdown, pickTutorRuntime, planProgress, reduceTutor, sourceLabel, type TutorEvent } from './tutor';
 
 const ev = (seq: number, kind: string, payload: unknown): TutorEvent => ({ seq, kind, payload });
 const REFS = { 'slide:1': { slideId: 's1', deckId: 'd1', index: 3 }, 'capture:1': { captureId: 'c1' } };
@@ -150,5 +150,39 @@ describe('sourceLabel', () => {
     assert.deepEqual(sourceLabel('slide:1', REFS), { kind: 'slide', number: 3 });
     assert.deepEqual(sourceLabel('capture:1', REFS), { kind: 'capture', number: 1 });
     assert.deepEqual(sourceLabel('slide:9', REFS), { kind: 'slide', number: 9 });
+  });
+});
+
+describe('roadmap surfaces', () => {
+  it('maps server nodes to graph nodes with defaults', () => {
+    const nodes = nodesFromDetail({ nodes: [
+      { key: 'a', title: 'A', dependsOn: [], status: 'CHECKED', note: null, summary: 'S', quizTarget: 3, quizAsked: 2 },
+      { key: 'b', title: 'B', dependsOn: ['a'], status: 'UNKNOWN', note: 'n' }
+    ] });
+    assert.deepEqual(nodes[0], { key: 'a', title: 'A', status: 'CHECKED', note: null, dependsOn: [], summary: 'S', quizTarget: 3, quizAsked: 2 });
+    assert.deepEqual(nodes[1], { key: 'b', title: 'B', status: 'UNKNOWN', note: 'n', dependsOn: ['a'], summary: null, quizTarget: 1, quizAsked: 0 });
+  });
+
+  it('keeps nodeKey on question and explain items', () => {
+    const state = reduceTutor([
+      ev(1, 'tool_call', { toolCallId: 'p', name: 'plan_init', args: { nodes: [{ key: 'a', title: 'A', dependsOn: [] }] } }),
+      ev(2, 'tool_call', { toolCallId: 'e', name: 'explain', args: { nodeKey: 'a', markdown: 'x', sources: [] } }),
+      ev(3, 'tool_call', { toolCallId: 'q', name: 'quiz', args: { nodeKey: 'a', kind: 'check', question: '?', format: 'free' } }),
+      ev(4, 'tool_call', { toolCallId: 'r', name: 'probe', args: { question: '??', format: 'free' } })
+    ]);
+    const keys = state.items.flatMap((item) => item.type === 'question' || item.type === 'explain' ? [item.nodeKey] : []);
+    assert.deepEqual(keys, ['a', 'a', null]);
+  });
+
+  it('computes plan progress', () => {
+    assert.deepEqual(planProgress({ total: 4, known: 1, checked: 1 }), { done: 1, total: 4, ratio: 0.25 });
+    assert.deepEqual(planProgress({ total: 0, known: 0, checked: 0 }), { done: 0, total: 0, ratio: 0 });
+    assert.equal(planProgress({ total: 2, known: 0, checked: 5 }).done, 2);
+  });
+
+  it('prefers the tutor runtime and falls back to claudeAgent', () => {
+    assert.equal(pickTutorRuntime({ tutor: 'T', claudeAgent: 'C' }), 'T');
+    assert.equal(pickTutorRuntime({ claudeAgent: 'C' }), 'C');
+    assert.equal(pickTutorRuntime({}), null);
   });
 });

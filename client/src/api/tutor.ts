@@ -17,9 +17,15 @@ export interface TutorSessionView {
   endedAt: string | null;
 }
 
+export interface TutorSessionListItem extends TutorSessionView {
+  runtime: string;
+  weekTitle: string;
+  plan: { total: number; known: number; checked: number };
+}
+
 export interface TutorSessionDetail {
   session: TutorSessionView;
-  nodes: { key: string; title: string; dependsOn: string[]; status: TutorNodeStatus; note: string | null }[];
+  nodes: { key: string; title: string; dependsOn: string[]; status: TutorNodeStatus; note: string | null; summary: string | null; quizTarget: number; quizAsked: number }[];
   events: TutorEvent[];
 }
 
@@ -27,6 +33,8 @@ export type ClaudeAgentStatus = 'disabled' | 'not-installed' | 'update-required'
 
 /** Server-run AI runtimes; Claude Agent is present for the admin, or for members once the host opens it. */
 export interface AiRuntimes {
+  /** Newer servers describe the tutor's runtime here; older ones only send `claudeAgent`. */
+  tutor?: { runtime: string; label: string; status: ClaudeAgentStatus; optedIn: boolean; version?: string | null; message?: string | null };
   claudeAgent?: { status: ClaudeAgentStatus; version: string | null; message: string | null; optedIn: boolean };
 }
 
@@ -49,8 +57,9 @@ export function createTutorSession(weekId: string, goal: string): Promise<TutorS
   return apiRequest('/tutor/sessions', { method: 'POST', body: JSON.stringify({ weekId, goal }) });
 }
 
-export function listTutorSessions(weekId: string): Promise<TutorSessionView[]> {
-  return apiRequest(`/tutor/sessions?weekId=${encodeURIComponent(weekId)}`);
+export function listTutorSessions(scope: { weekId: string } | { courseId: string }): Promise<TutorSessionListItem[]> {
+  const query = 'weekId' in scope ? `weekId=${encodeURIComponent(scope.weekId)}` : `courseId=${encodeURIComponent(scope.courseId)}`;
+  return apiRequest(`/tutor/sessions?${query}`);
 }
 
 export function getTutorSession(sessionId: string): Promise<TutorSessionDetail> {

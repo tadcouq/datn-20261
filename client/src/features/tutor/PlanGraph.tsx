@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, G, Marker, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { StatusBadge, type BadgeTone } from '@/components/ui';
@@ -33,7 +33,11 @@ export function titleLines(title: string): string[] {
   return [lines[0]!, `${second.slice(0, LINE_CHARS)}…`];
 }
 
-export function PlanGraph({ nodes, activeKey }: { nodes: TutorNode[]; activeKey: string | null }) {
+/**
+ * `compact`: no zoom buttons, fitted to the width, not selectable (a preview that its parent makes tappable).
+ * `fill`: takes the height its parent gives instead of the 260px cap. `renderDetail` adds content to the selected node's card.
+ */
+export function PlanGraph({ nodes, activeKey, compact = false, fill = false, renderDetail }: { nodes: TutorNode[]; activeKey: string | null; compact?: boolean; fill?: boolean; renderDetail?: (node: TutorNode) => ReactNode }) {
   const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const [scale, setScale] = useState(1);
@@ -42,7 +46,8 @@ export function PlanGraph({ nodes, activeKey }: { nodes: TutorNode[]; activeKey:
   const layout = useMemo(() => layoutPlan(nodes.map((node) => ({ key: node.key, dependsOn: node.dependsOn }))), [nodes]);
   const byKey = useMemo(() => new Map(nodes.map((node) => [node.key, node])), [nodes]);
   const at = useMemo(() => new Map(layout.nodes.map((node) => [node.key, node])), [layout]);
-  const chosen = selected ? byKey.get(selected) ?? null : null;
+  const chosen = !compact && selected ? byKey.get(selected) ?? null : null;
+  const shown = compact && boxWidth > 0 && layout.width > 0 ? Math.min(1, boxWidth / layout.width) : scale;
 
   const colorOf = (status: TutorNodeStatus) => status === 'UNKNOWN' ? colors.border : status === 'SHAKY' ? colors.accent : colors.primary;
   const step = (direction: 1 | -1) => setScale((current) => {
@@ -51,11 +56,11 @@ export function PlanGraph({ nodes, activeKey }: { nodes: TutorNode[]; activeKey:
   });
   const fit = () => { if (boxWidth > 0 && layout.width > 0) setScale(Math.min(1, Math.max(0.5, boxWidth / layout.width))); };
 
-  return <View style={styles.wrap}>
-    <View style={styles.viewport} onLayout={(event) => setBoxWidth(event.nativeEvent.layout.width)}>
-      <ScrollView style={styles.vertical} nestedScrollEnabled>
-        <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator>
-          <Svg width={layout.width * scale} height={layout.height * scale} viewBox={`0 0 ${layout.width} ${layout.height}`}>
+  return <View style={[styles.wrap, fill && styles.fill]}>
+    <View style={[styles.viewport, fill && styles.fill]} pointerEvents={compact ? 'none' : 'auto'} onLayout={(event) => setBoxWidth(event.nativeEvent.layout.width)}>
+      <ScrollView style={compact ? styles.compact : fill ? styles.fill : styles.vertical} nestedScrollEnabled scrollEnabled={!compact}>
+        <ScrollView horizontal nestedScrollEnabled scrollEnabled={!compact} showsHorizontalScrollIndicator={!compact}>
+          <Svg width={layout.width * shown} height={layout.height * shown} viewBox={`0 0 ${layout.width} ${layout.height}`}>
             <Defs>
               <Marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
                 <Path d="M0,0 L8,4 L0,8 Z" fill={colors.muted} />
@@ -83,11 +88,11 @@ export function PlanGraph({ nodes, activeKey }: { nodes: TutorNode[]; activeKey:
           </Svg>
         </ScrollView>
       </ScrollView>
-      <View style={styles.zoom}>
+      {compact ? null : <View style={styles.zoom}>
         <ZoomButton label="−" a11y={t('Thu nhỏ')} onPress={() => step(-1)} styles={styles} />
         <ZoomButton label={t('Vừa')} a11y={t('Vừa khung')} onPress={fit} styles={styles} />
         <ZoomButton label="+" a11y={t('Phóng to')} onPress={() => step(1)} styles={styles} />
-      </View>
+      </View>}
     </View>
     {chosen ? <View style={styles.card}>
       <View style={styles.cardHead}>
@@ -97,6 +102,7 @@ export function PlanGraph({ nodes, activeKey }: { nodes: TutorNode[]; activeKey:
       {chosen.summary ? <Text style={styles.body}>{chosen.summary}</Text> : null}
       <Text style={styles.muted}>{t('Đã hỏi {a}/{b} câu', { a: chosen.quizAsked, b: chosen.quizTarget })}</Text>
       {chosen.note ? <Text style={styles.muted}>{chosen.note}</Text> : null}
+      {renderDetail ? renderDetail(chosen) : null}
     </View> : null}
   </View>;
 }
@@ -109,6 +115,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   wrap: { gap: 8 },
   viewport: { borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, overflow: 'hidden' },
   vertical: { maxHeight: 260 },
+  compact: { maxHeight: 180 },
+  fill: { flex: 1 },
   zoom: { position: 'absolute', right: 8, bottom: 8, flexDirection: 'row', gap: 6 },
   zoomButton: { minWidth: 36, height: 36, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   zoomText: { color: colors.text, fontWeight: '800' },

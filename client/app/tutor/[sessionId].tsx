@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { answerTutor, endTutor, getTutorSession, resumeTutor, type TutorSessionView } from '@/api/tutor';
 import { followTutorSession } from '@/api/tutor-stream';
 import { listSlides, type SlideSummary } from '@/api/slides';
@@ -19,6 +19,7 @@ const CONFIDENCE = ['Đoán', 'Hơi chắc', 'Khá chắc', 'Chắc chắn'] as 
 export default function TutorSessionScreen() {
   useLanguage();
   const styles = useThemedStyles(createStyles);
+  const router = useRouter();
   const params = useLocalSearchParams<{ sessionId: string }>();
   const sessionId = Array.isArray(params.sessionId) ? params.sessionId[0]! : params.sessionId;
   const [session, setSession] = useState<TutorSessionView>();
@@ -105,10 +106,15 @@ export default function TutorSessionScreen() {
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
       {/* Pinned above the timeline: the timeline scrolls to its end on every new message. */}
       {state.nodes.length ? <View style={styles.plan}>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: planOpen }} onPress={() => setPlanOpen((open) => !open)} style={styles.planHeader}>
-          <Text style={styles.planTitle}>{t('Lộ trình')}</Text>
-          <Text style={styles.link}>{planOpen ? '▾' : '▸'}</Text>
-        </Pressable>
+        <View style={styles.planHeader}>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: planOpen }} onPress={() => setPlanOpen((open) => !open)} style={styles.planToggle}>
+            <Text style={styles.planTitle}>{t('Lộ trình')}</Text>
+            <Text style={styles.link}>{planOpen ? '▾' : '▸'}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('Mở rộng lộ trình')} hitSlop={10} onPress={() => router.push({ pathname: '/tutor/plan/[sessionId]', params: { sessionId } })}>
+            <Text style={styles.link}>{t('Mở rộng')} ⤢</Text>
+          </Pressable>
+        </View>
         {planOpen ? <PlanGraph nodes={state.nodes} activeKey={state.activeNodeKey} /> : null}
       </View> : null}
       <ScrollView ref={scroll} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
@@ -253,6 +259,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   headerAction: { color: colors.danger, fontWeight: '700', fontSize: 16 },
   plan: { gap: 8, padding: 12, marginHorizontal: 16, marginTop: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   planHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  planToggle: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   planTitle: { flex: 1, color: colors.text, fontWeight: '700' },
   goal: { gap: 4 },
   label: { color: colors.muted, fontSize: 13, fontWeight: '700' },

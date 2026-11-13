@@ -10,6 +10,7 @@ import { slidesOfDeck } from '@/domain/deck-slides';
 import { DataState } from '@/components/DataState';
 import { cacheCourseDetail, getCachedCourse, upsertCourseCache, listCachedDecks, replaceDeckCache } from '@/db/course.repository';
 import { chooseWeekId } from '@/features/course-selection';
+import { CourseRoadmaps } from '@/features/tutor/CourseRoadmaps';
 import { TutorEntry } from '@/features/tutor/TutorEntry';
 import { t } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
@@ -252,6 +253,7 @@ export default function CourseDetailScreen() {
         <TutorEntry weekId={selectedWeek.id} mode="PHOTO_NOTES" courseTitle={course.title} />
       </> : null}
       {course.mode === 'TUTOR_FREE' && selectedWeek ? <TutorEntry weekId={selectedWeek.id} mode="TUTOR_FREE" courseTitle={course.title} /> : null}
+      <CourseRoadmaps courseId={courseId} />
       {captures.length ? <Text style={styles.sectionTitle}>{course.mode === 'FULL' ? t('Ảnh chụp trong tuần') : t('Ảnh chụp')}</Text> : null}
       {course.mode === 'PHOTO_NOTES' && selectedWeek && captures.length === 0 ? <Text style={styles.empty}>{t('Chưa có ảnh chụp nào trong môn này.')}</Text> : null}
       {captures.map((capture) => <Pressable
