@@ -49,12 +49,13 @@ Các chức năng dưới đây là baseline đã có code, không phải covera
 - Đăng xuất và xóa tài khoản server (có xác nhận mật khẩu) trong Cài đặt.
 - System Admin được allowlist qua `ADMIN_EMAILS`.
 - Trang quản trị web `/admin` (không cần build): tình trạng server, đăng nhập
-  Claude Code cho container ngay trên trình duyệt, xem phiên gia sư.
-- Gia sư AI (self-host): Claude Code CLI trong container hỏi thăm dò, hỏi điều kiện học,
-  lập lộ trình dạng sơ đồ node, giảng theo tài liệu hoặc ảnh chụp của môn học và kiểm tra
-  từng node. Admin luôn dùng được; thành viên dùng khi host bật công tắc trong `/admin` và
-  tự bật trong Cài đặt. App mở từ màn môn học và vẽ lộ trình bằng `react-native-svg`
-  (thay đổi native: cần build lại app).
+  CLI của gia sư cho container ngay trên trình duyệt, xem phiên gia sư.
+- Gia sư AI (self-host): CLI của runtime (Claude Code hoặc OpenAI Codex, host chọn một mặc định
+  trong tab "Gia sư AI" của `/admin`) hỏi thăm dò, hỏi điều kiện học, lập lộ trình dạng sơ đồ
+  node, giảng theo tài liệu hoặc ảnh chụp của môn học và kiểm tra từng node. Admin luôn dùng
+  được; thành viên dùng khi host bật công tắc trong `/admin` và tự bật trong Cài đặt. Lộ trình
+  hiện trong khung chat, thẻ gia sư của tuần, phần tổng hợp của môn và màn toàn màn hình; app
+  vẽ bằng `react-native-svg` (thay đổi native: cần build lại app).
 - Trình quản lý DB trên `/admin` (tab Dữ liệu): duyệt bảng, lọc, sửa và xoá bản ghi theo chính sách
   có kiểm soát, không có SQL tự do; mọi thay đổi ghi audit log.
 - API có rate limit toàn cục cấu hình được và trả mã ổn định `RATE_LIMITED`.
@@ -98,7 +99,7 @@ scripts/setup-server.sh production   # sinh secret, Caddy TLS, https://<API_DOMA
 ```
 
 Chi tiết, trang trạng thái `/status`, trang quản trị `/admin` và cách bật gia sư
-Claude Agent: [docs/deployment.md](docs/deployment.md).
+(Claude Agent hoặc Codex): [docs/deployment.md](docs/deployment.md).
 
 Triển khai production thủ công sau khi DNS của `API_DOMAIN` và `MEDIA_DOMAIN` cùng trỏ về
 máy chủ:

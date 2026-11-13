@@ -1592,9 +1592,10 @@ paths:
       description: >-
         Admin (ADMIN_EMAILS) luôn nhận claudeAgent; thành viên chỉ nhận khi host đã bật "Cho thành
         viên dùng gia sư Claude" trong /admin, nếu không nhận object rỗng. claudeAgent.optedIn là lựa
-        chọn của chính người gọi (PUT /me/tutor). App chỉ hiện lựa chọn "Claude Agent (server)" khi
-        claudeAgent.status là ready. refresh=1 kiểm tra lại ngay
-        (chạy Claude CLI một lần), nếu không dùng kết quả cache 5 phút.
+        chọn của chính người gọi (PUT /me/tutor). tutor là runtime gia sư mặc định của server
+        (CLAUDE_CLI hoặc CODEX_CLI, host chọn trong /admin tab "Gia sư AI"), kèm status và optedIn
+        của người gọi; app dùng tutor.status để quyết định hiện thẻ gia sư. refresh=1 kiểm tra lại
+        ngay (chạy CLI của runtime một lần), nếu không dùng kết quả cache 5 phút.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -1658,7 +1659,9 @@ paths:
         "404":
           $ref: "#/components/responses/WeekNotFound"
         "409":
-          description: CLAUDE_AGENT_NOT_READY hoặc TUTOR_SESSION_ACTIVE
+          description: >-
+            CLAUDE_AGENT_NOT_READY (runtime mặc định là CLAUDE_CLI), TUTOR_RUNTIME_NOT_READY (runtime
+            khác, ví dụ CODEX_CLI) hoặc TUTOR_SESSION_ACTIVE
           content:
             application/json:
               schema:
@@ -1675,11 +1678,18 @@ paths:
       tags: [Tutor]
       operationId: listTutorSessions
       summary: Các buổi học của admin, mới nhất trước
+      description: >-
+        Lọc theo một tuần (weekId) hoặc theo mọi tuần của một môn (courseId). Mỗi dòng có runtime,
+        weekTitle và plan (tổng số node, số KNOWN, số CHECKED) để vẽ tiến độ lộ trình.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
       parameters:
         - name: weekId
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+        - name: courseId
           in: query
           required: false
           schema: { type: string, format: uuid }
@@ -1696,7 +1706,7 @@ paths:
                       data:
                         type: array
                         items:
-                          $ref: "#/components/schemas/TutorSession"
+                          $ref: "#/components/schemas/TutorSessionListItem"
         "401":
           $ref: "#/components/responses/Unauthorized"
   /tutor/sessions/{id}:
@@ -1970,6 +1980,319 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/AdminRequired"
+
+  /admin/runtimes:
+    get:
+      tags: [Admin]
+      operationId: getAdminRuntimes
+      summary: Mọi runtime gia sư của server (readiness, đăng nhập, model) và runtime mặc định
+      description: >-
+        Tab "Gia sư AI" trong /admin đọc route này. Các route /admin/claude* còn lại là alias của
+        runtime CLAUDE_CLI, giữ cho web admin cũ.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: refresh
+          in: query
+          required: false
+          schema: { type: string, enum: ["1"] }
+          description: "1 = chạy lại probe của mọi runtime"
+      responses:
+        "200":
+          description: Trạng thái các runtime
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AdminRuntimes"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /admin/runtimes/access:
+    put:
+      tags: [Admin]
+      operationId: setAdminRuntimesAccess
+      summary: Mở hoặc đóng gia sư AI cho thành viên
+      description: >-
+        Công tắc chung cho mọi runtime, áp cho runtime mặc định. Lưu trong DB (server_settings), ghi
+        audit CLAUDE_ACCESS_CHANGED. Đóng chỉ chặn buổi học mới; buổi đang dở vẫn xem, trả lời và kết
+        thúc được.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [tutorForMembers]
+              properties:
+                tutorForMembers: { type: boolean }
+      responses:
+        "200":
+          description: Đã lưu
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [tutorForMembers]
+                        properties:
+                          tutorForMembers: { type: boolean }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "422":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /admin/runtimes/default:
+    put:
+      tags: [Admin]
+      operationId: setAdminDefaultRuntime
+      summary: Chọn runtime gia sư mặc định cho cả server
+      description: >-
+        Chỉ nhận runtime đang ready (kiểm tra lại ngay khi lưu), nếu không trả 400 kèm lý do. Lưu
+        vào ServerSetting.tutorRuntime, ghi audit TUTOR_RUNTIME_DEFAULT_CHANGED. Buổi học đã tạo giữ
+        runtime cũ.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [runtime]
+              properties:
+                runtime: { type: string, enum: [CLAUDE_CLI, CODEX_CLI] }
+      responses:
+        "200":
+          description: Đã đặt mặc định
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [default]
+                        properties:
+                          default: { type: string, enum: [CLAUDE_CLI, CODEX_CLI] }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "422":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /admin/runtimes/{id}/login:
+    post:
+      tags: [Admin]
+      operationId: startRuntimeLogin
+      summary: Bắt đầu đăng nhập CLI của runtime trên server (dùng lại phiên đang chờ nếu có)
+      description: >-
+        CLAUDE_CLI: `claude auth login`, URL rồi mã dán lại qua route /code. CODEX_CLI: `codex login
+        --device-auth`, trả URL và userCode để host nhập trên thiết bị khác; không cần route /code.
+        Codex không đăng nhập được khi server đặt OPENAI_API_KEY (CODEX_LOGIN_NOT_NEEDED).
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, enum: [CLAUDE_CLI, CODEX_CLI] }
+      responses:
+        "201":
+          description: "Phiên đăng nhập, hết hạn sau 10 phút (Codex theo mã thiết bị của Codex, khoảng 15 phút)"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/RuntimeLoginTicket"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "409":
+          description: "`CODEX_LOGIN_NOT_NEEDED`: Codex đang dùng OPENAI_API_KEY"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          description: "`CLAUDE_LOGIN_FAILED` hoặc `CODEX_LOGIN_FAILED`: CLI không chạy được hoặc không đưa ra URL"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /admin/runtimes/{id}/login/{loginId}/code:
+    post:
+      tags: [Admin]
+      operationId: submitRuntimeLoginCode
+      summary: Gửi mã từ trang callback vào CLI đang chờ (chỉ runtime có needsLoginCode, tức CLAUDE_CLI)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, enum: [CLAUDE_CLI, CODEX_CLI] }
+        - name: loginId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code: { type: string, maxLength: 2048 }
+      responses:
+        "200":
+          description: CLI đã đăng nhập
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [auth]
+                        properties:
+                          auth:
+                            $ref: "#/components/schemas/RuntimeAuth"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "404":
+          description: "`CLAUDE_LOGIN_NOT_FOUND`: phiên đăng nhập hết hạn hoặc không tồn tại"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: "`CLAUDE_LOGIN_BUSY`: mã đang được gửi"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          description: "`CLAUDE_LOGIN_CODE_INVALID` hoặc `VALIDATION_FAILED`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          description: "`CLAUDE_LOGIN_FAILED`: CLI từ chối mã; phiên đăng nhập bị huỷ, cần bắt đầu lại"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /admin/runtimes/{id}/login/{loginId}:
+    delete:
+      tags: [Admin]
+      operationId: cancelRuntimeLogin
+      summary: Huỷ phiên đăng nhập đang chờ
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, enum: [CLAUDE_CLI, CODEX_CLI] }
+        - name: loginId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Đã huỷ (không lỗi nếu phiên không còn)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+
+  /admin/runtimes/{id}/logout:
+    post:
+      tags: [Admin]
+      operationId: logoutRuntime
+      summary: Đăng xuất CLI của runtime trên server
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, enum: [CLAUDE_CLI, CODEX_CLI] }
+      responses:
+        "200":
+          description: Đã đăng xuất
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          description: "`CLAUDE_LOGIN_FAILED` hoặc `CODEX_LOGIN_FAILED`: CLI báo lỗi khi đăng xuất"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
 
   /admin/claude:
     get:
@@ -3554,6 +3877,16 @@ components:
               required: [optedIn]
               properties:
                 optedIn: { type: boolean, description: "Người gọi đã bật gia sư trong Cài đặt (User.tutorOptIn)" }
+        tutor:
+          type: object
+          additionalProperties: false
+          required: [runtime, label, status, optedIn]
+          description: Runtime gia sư mặc định của server, áp cho buổi học mới; buổi đang dở giữ runtime lúc bắt đầu.
+          properties:
+            runtime: { type: string, enum: [CLAUDE_CLI, CODEX_CLI] }
+            label: { type: string }
+            status: { type: string, enum: [disabled, not-installed, update-required, not-authenticated, error, ready] }
+            optedIn: { type: boolean, description: "Người gọi đã bật gia sư trong Cài đặt (User.tutorOptIn)" }
     TutorPreference:
       type: object
       additionalProperties: false
@@ -3590,6 +3923,56 @@ components:
         loginId: { type: string }
         url: { type: string, format: uri }
         expiresAt: { type: string, format: date-time }
+    RuntimeAuth:
+      type: object
+      required: [loggedIn]
+      properties:
+        loggedIn: { type: boolean }
+        email: { type: string }
+    RuntimeLoginTicket:
+      type: object
+      required: [loginId, url, expiresAt]
+      properties:
+        loginId: { type: string }
+        url: { type: string, format: uri }
+        userCode:
+          type: string
+          description: Chỉ có với luồng mã thiết bị (CODEX_CLI); host nhập mã này trên trang của nhà cung cấp.
+        expiresAt: { type: string, format: date-time }
+    AdminRuntime:
+      type: object
+      required: [id, label, enabled, isDefault, model, models, authSource, canLogin, needsLoginCode, readiness, auth, login]
+      properties:
+        id: { type: string, enum: [CLAUDE_CLI, CODEX_CLI] }
+        label: { type: string }
+        enabled: { type: boolean }
+        isDefault: { type: boolean, description: "Runtime đang là mặc định của server" }
+        model: { type: string }
+        models: { type: array, items: { type: string } }
+        authSource: { type: [string, "null"] }
+        canLogin: { type: boolean, description: "Runtime có luồng đăng nhập trong /admin" }
+        needsLoginCode: { type: boolean, description: "Đăng nhập cần dán mã qua route /code (CLAUDE_CLI)" }
+        readiness:
+          $ref: "#/components/schemas/ClaudeAgentReadiness"
+        auth:
+          oneOf:
+            - $ref: "#/components/schemas/RuntimeAuth"
+            - type: "null"
+        login:
+          oneOf:
+            - $ref: "#/components/schemas/RuntimeLoginTicket"
+            - type: "null"
+    AdminRuntimes:
+      type: object
+      required: [default, tutorForMembers, tutorOptInCount, runtimes]
+      properties:
+        default: { type: string, enum: [CLAUDE_CLI, CODEX_CLI], description: "Runtime mặc định của server" }
+        tutorForMembers: { type: boolean, description: "Host cho thành viên dùng gia sư (server_settings)" }
+        tutorOptInCount: { type: integer, minimum: 0, description: "Số người dùng đã tự bật gia sư" }
+        runtimes:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminRuntime"
     AdminClaudeState:
       type: object
       required: [enabled, model, authSource, tutorForMembers, tutorOptInCount, readiness, auth, login]
@@ -3723,7 +4106,7 @@ components:
         thinking: { type: string, maxLength: 4000 }
     TutorSession:
       type: object
-      required: [id, weekId, goal, phase, preferences, status, model, createdAt]
+      required: [id, weekId, goal, phase, preferences, status, model, runtime, createdAt]
       properties:
         id: { type: string, format: uuid }
         weekId: { type: string, format: uuid }
@@ -3738,12 +4121,31 @@ components:
         status: { type: string, enum: [RUNNING, WAITING_LEARNER, IDLE, FAILED, ENDED] }
         model: { type: string }
         cliVersion: { type: [string, "null"] }
+        runtime:
+          type: string
+          enum: [CLAUDE_CLI, CODEX_CLI]
+          description: Runtime lúc phiên bắt đầu; phiên cũ giữ runtime này khi được tiếp tục, không đổi theo mặc định mới.
         inputTokens: { type: integer }
         outputTokens: { type: integer }
         costUsd: { type: [number, "null"] }
         lastError: { type: [string, "null"] }
         createdAt: { type: string, format: date-time }
         endedAt: { type: [string, "null"], format: date-time }
+    TutorSessionListItem:
+      allOf:
+        - $ref: "#/components/schemas/TutorSession"
+        - type: object
+          required: [weekTitle, plan]
+          properties:
+            weekTitle: { type: string }
+            plan:
+              type: object
+              additionalProperties: false
+              required: [total, known, checked]
+              properties:
+                total: { type: integer, minimum: 0 }
+                known: { type: integer, minimum: 0, description: "Số node có status KNOWN" }
+                checked: { type: integer, minimum: 0, description: "Số node có status CHECKED" }
     TutorPlanNode:
       type: object
       required: [key, title, summary, dependsOn, status, quizTarget, quizAsked]
