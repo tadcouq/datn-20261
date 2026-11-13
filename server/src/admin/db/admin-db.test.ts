@@ -176,4 +176,18 @@ describe('AdminDbService', () => {
     await assert.rejects(service.remove(ADMIN, 'Session', UUID), ForbiddenException);
     assert.deepEqual(await service.remove(ADMIN, 'Session', other), { deleted: true });
   });
+
+  it('q that matches no column filters to nothing on any primary key name', async () => {
+    const { service, calls } = setup();
+    await service.list('IdempotencyRecord', { q: 'zzz' });
+    assert.deepEqual(calls.find((c) => c.op === 'findMany').args.where, { key: { in: [] } });
+  });
+
+  it('turns a database constraint failure into a 400', async () => {
+    const refused = async () => { throw new Prisma.PrismaClientKnownRequestError('too long', { code: 'P2000', clientVersion: 'test' }); };
+    const table = { findUnique: async () => ({ id: UUID, displayName: 'A' }), update: refused, delete: refused };
+    const service = new AdminDbService({ user: table, card: table, auditLog: { create: async () => undefined } } as any);
+    await assert.rejects(service.update(ADMIN, 'User', UUID, { displayName: 'x' }), BadRequestException);
+    await assert.rejects(service.remove(ADMIN, 'Card', UUID), BadRequestException);
+  });
 });

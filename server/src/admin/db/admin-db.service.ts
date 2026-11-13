@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { DbColumn, DbModel, MASK, catalog, parseValue, plain } from './db-catalog';
 
@@ -46,7 +47,7 @@ export class AdminDbService {
     const id = this.id(model, rawId);
     const data = this.coerce(model, changes);
     const before = await this.find(model, rawId);
-    const row = (await this.delegate(model).update({ where: { [model.idColumn.name]: id }, data, select: this.select(model) })) as Row;
+    const row = (await this.write(() => this.delegate(model).update({ where: { [model.idColumn.name]: id }, data, select: this.select(model) }))) as Row;
     const audited = Object.fromEntries(Object.keys(data).map((name) => [name, { from: plain(before[name]), to: plain(row[name]) }]));
     await this.audit(actorId, 'DB_ROW_UPDATED', model, rawId, { changes: audited });
     return { row: this.view(model, row) };
@@ -58,9 +59,20 @@ export class AdminDbService {
     const row = await this.find(model, rawId);
     if (model.name === 'TutorSession' && !row.endedAt) throw new ForbiddenException('Phiên gia sư còn đang chạy, chưa thể xoá.');
     if (model.name === 'Session' && row.userId === actorId) throw new ForbiddenException('Không thể thu hồi phiên đăng nhập của chính bạn.');
-    await this.delegate(model).delete({ where: { [model.idColumn.name]: this.id(model, rawId) } });
+    await this.write(() => this.delegate(model).delete({ where: { [model.idColumn.name]: this.id(model, rawId) } }));
     await this.audit(actorId, 'DB_ROW_DELETED', model, rawId);
     return { deleted: true as const };
+  }
+
+  /** A constraint the database enforces (length, unique, foreign key) is the admin's input error, not a server fault. */
+  private async write<T>(run: () => Promise<T>): Promise<T> {
+    try {
+      return await run();
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) throw new BadRequestException(`Cơ sở dữ liệu từ chối thay đổi (${error.code}).`);
+      if (error instanceof Prisma.PrismaClientValidationError) throw new BadRequestException('Giá trị không hợp lệ với cơ sở dữ liệu.');
+      throw error;
+    }
   }
 
   private model(name: string): DbModel {
@@ -104,7 +116,7 @@ export class AdminDbService {
         if (value !== undefined) OR.push({ [c.name]: value });
       }
     }
-    return OR.length ? { OR } : { id: { in: [] } };
+    return OR.length ? { OR } : { [model.idColumn.name]: { in: [] } };
   }
 
   private coerce(model: DbModel, changes: Row): Row {
