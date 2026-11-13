@@ -58,6 +58,8 @@ export function TutorEntry({ weekId, mode = 'FULL', courseTitle }: { weekId: str
       <Text style={styles.muted}>{t('Server này chưa mở gia sư AI. Môn Gia sư tự do chỉ học được khi chủ server bật gia sư.')}</Text>
     </Card> : null;
   }
+  // An older server only reports claudeAgent, which has no label.
+  const runtimeName = (runtime as { label?: string }).label ?? 'Claude Agent';
   if (!runtime.optedIn) {
     return <Card>
       <Text style={styles.title}>{t('Gia sư AI')}</Text>
@@ -68,7 +70,7 @@ export function TutorEntry({ weekId, mode = 'FULL', courseTitle }: { weekId: str
   if (runtime.status !== 'ready') {
     return <Card>
       <Text style={styles.title}>{t('Gia sư AI')}</Text>
-      <Text style={styles.muted}>{t('Claude Agent trên server chưa sẵn sàng.')}{runtime.message ? ` ${runtime.message}` : ''}</Text>
+      <Text style={styles.muted}>{t('{name} trên server chưa sẵn sàng.', { name: runtimeName })}{runtime.message ? ` ${runtime.message}` : ''}</Text>
     </Card>;
   }
 
@@ -115,7 +117,7 @@ export function TutorEntry({ weekId, mode = 'FULL', courseTitle }: { weekId: str
   return <Card>
     <View style={styles.header}>
       <Text style={styles.title}>{t('Gia sư AI')}</Text>
-      <StatusBadge label={t('Claude · do server cung cấp')} tone="success" />
+      <StatusBadge label={t('{name} · do server cung cấp', { name: runtimeName })} tone="success" />
     </View>
     <Text style={styles.muted}>{copy.description}</Text>
     {active ? <Button label={t('Tiếp tục buổi học')} icon="play.fill" onPress={() => open(active.id)} /> : null}
