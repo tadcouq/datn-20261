@@ -108,7 +108,7 @@ function ZoomButton({ label, a11y, onPress, styles }: { label: string; a11y: str
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   wrap: { gap: 8 },
   viewport: { borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, overflow: 'hidden' },
-  vertical: { maxHeight: 360 },
+  vertical: { maxHeight: 260 },
   zoom: { position: 'absolute', right: 8, bottom: 8, flexDirection: 'row', gap: 6 },
   zoomButton: { minWidth: 36, height: 36, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   zoomText: { color: colors.text, fontWeight: '800' },

@@ -103,14 +103,15 @@ export default function TutorSessionScreen() {
       headerRight: () => active ? <Pressable accessibilityRole="button" onPress={confirmEnd} hitSlop={10}><Text style={styles.headerAction}>{t('Kết thúc')}</Text></Pressable> : null
     }} />
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
+      {/* Pinned above the timeline: the timeline scrolls to its end on every new message. */}
+      {state.nodes.length ? <View style={styles.plan}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: planOpen }} onPress={() => setPlanOpen((open) => !open)} style={styles.planHeader}>
+          <Text style={styles.planTitle}>{t('Lộ trình')}</Text>
+          <Text style={styles.link}>{planOpen ? '▾' : '▸'}</Text>
+        </Pressable>
+        {planOpen ? <PlanGraph nodes={state.nodes} activeKey={state.activeNodeKey} /> : null}
+      </View> : null}
       <ScrollView ref={scroll} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        {state.nodes.length ? <View style={styles.plan}>
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: planOpen }} onPress={() => setPlanOpen((open) => !open)} style={styles.planHeader}>
-            <Text style={styles.planTitle}>{t('Lộ trình')}</Text>
-            <Text style={styles.link}>{planOpen ? '▾' : '▸'}</Text>
-          </Pressable>
-          {planOpen ? <PlanGraph nodes={state.nodes} activeKey={state.activeNodeKey} /> : null}
-        </View> : null}
         {state.items.map((item) => <TimelineEntry key={item.seq} item={item} refs={state.refs} onSource={(source) => void openSource(source)} styles={styles} />)}
         {state.ended ? <Card>
           <Text style={styles.cardTitle}>{state.ended.by === 'tutor' ? t('Tổng kết buổi học') : t('Bạn đã kết thúc buổi học')}</Text>
@@ -250,7 +251,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   flex: { flex: 1 },
   container: { padding: 16, paddingBottom: 32, gap: 12, backgroundColor: colors.background },
   headerAction: { color: colors.danger, fontWeight: '700', fontSize: 16 },
-  plan: { gap: 8, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  plan: { gap: 8, padding: 12, marginHorizontal: 16, marginTop: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   planHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   planTitle: { flex: 1, color: colors.text, fontWeight: '700' },
   goal: { gap: 4 },
