@@ -1,16 +1,17 @@
 // Pure tutor logic: server events → what the lesson screen shows. No React, no network.
 
 export type TutorStatus = 'RUNNING' | 'WAITING_LEARNER' | 'IDLE' | 'FAILED' | 'ENDED';
-export type TutorPhase = 'PROBE' | 'PLAN' | 'TEACH' | 'DONE';
+export type TutorPhase = 'PREFS' | 'PROBE' | 'PLAN' | 'TEACH' | 'DONE';
 export type TutorNodeStatus = 'UNKNOWN' | 'SHAKY' | 'KNOWN' | 'TAUGHT' | 'CHECKED';
 
 export interface TutorEvent { seq: number; kind: string; payload: unknown; createdAt?: string }
 /** `slide:N` / `capture:N` → what the tutor cited; numbers follow the order the server packed the week. */
 export type TutorRefs = Record<string, { slideId?: string; deckId?: string; index?: number; captureId?: string }>;
 
-export type QuestionKind = 'probe' | 'predict' | 'check';
+export type QuestionKind = 'probe' | 'predict' | 'check' | 'pref';
 export interface PendingQuestion { toolCallId: string; kind: QuestionKind; question: string; options: string[] | null; nodeTitle: string | null }
-export interface TutorNode { key: string; title: string; status: TutorNodeStatus; note: string | null }
+export interface TutorNode { key: string; title: string; status: TutorNodeStatus; note: string | null; dependsOn: string[]; summary: string | null; quizTarget: number; quizAsked: number }
+export interface TutorPreferences { summary: string; minutes: number | null; depth: string; quizStyle: string; notes: string | null }
 export interface TutorEnding { by: 'tutor' | 'learner'; recap: string | null; nextSteps: string[] }
 
 export type TimelineItem =
@@ -28,6 +29,8 @@ export interface TutorState {
   refs: TutorRefs;
   items: TimelineItem[];
   nodes: TutorNode[];
+  activeNodeKey: string | null;
+  preferences: TutorPreferences | null;
   pending: PendingQuestion | null;
   ended: TutorEnding | null;
 }
@@ -46,7 +49,7 @@ export function mergeEvents(existing: TutorEvent[], incoming: TutorEvent[]): Tut
 }
 
 export function reduceTutor(events: TutorEvent[]): TutorState {
-  const state: TutorState = { goal: null, refs: {}, items: [], nodes: [], pending: null, ended: null };
+  const state: TutorState = { goal: null, refs: {}, items: [], nodes: [], activeNodeKey: null, preferences: null, pending: null, ended: null };
   const answered = new Set<string>();
   const titleOf = (key: unknown) => state.nodes.find((node) => node.key === key)?.title ?? null;
   for (const event of events) {
@@ -73,17 +76,31 @@ export function reduceTutor(events: TutorEvent[]): TutorState {
       case 'tool_call': {
         const args = (p.args ?? {}) as Record<string, any>;
         const toolCallId = text(p.toolCallId);
-        if (p.name === 'probe' || p.name === 'quiz') {
-          const kind: QuestionKind = p.name === 'probe' ? 'probe' : args.kind === 'predict' ? 'predict' : 'check';
-          const options = args.format === 'choice' ? strings(args.options) : null;
+        if (p.name === 'probe' || p.name === 'quiz' || p.name === 'ask_pref') {
+          const kind: QuestionKind = p.name === 'probe' ? 'probe' : p.name === 'ask_pref' ? 'pref' : args.kind === 'predict' ? 'predict' : 'check';
+          const options = p.name === 'ask_pref' ? (strings(args.options).length ? strings(args.options) : null) : args.format === 'choice' ? strings(args.options) : null;
           state.items.push({ type: 'question', seq: event.seq, toolCallId, kind, question: text(args.question), options, nodeTitle: titleOf(args.nodeKey), answered: false });
+          if (p.name === 'quiz') {
+            const node = state.nodes.find((candidate) => candidate.key === args.nodeKey);
+            if (node) { state.activeNodeKey = node.key; if (kind === 'check') node.quizAsked += 1; }
+          }
+        } else if (p.name === 'prefs_done') {
+          state.preferences = {
+            summary: text(args.summary), minutes: typeof args.minutes === 'number' ? args.minutes : null,
+            depth: text(args.depth), quizStyle: text(args.quizStyle), notes: text(args.notes) || null
+          };
         } else if (p.name === 'probe_done') {
           state.items.push({ type: 'summary', seq: event.seq, summary: text(args.summary), known: strings(args.known), gaps: strings(args.gaps) });
         } else if (p.name === 'plan_init') {
           const nodes = Array.isArray(args.nodes) ? args.nodes : [];
-          state.nodes = nodes.map((node: any) => ({ key: text(node.key), title: text(node.title), status: 'UNKNOWN' as TutorNodeStatus, note: null }));
+          state.nodes = nodes.map((node: any) => ({ key: text(node.key), title: text(node.title), status: 'UNKNOWN' as TutorNodeStatus, note: null,
+            dependsOn: strings(node.dependsOn), summary: text(node.summary) || null,
+            quizTarget: typeof node.quizTarget === 'number' && node.quizTarget >= 1 ? Math.floor(node.quizTarget) : 1, quizAsked: 0
+          }));
+          state.activeNodeKey = null;
           state.items.push({ type: 'plan', seq: event.seq, titles: state.nodes.map((node) => node.title) });
         } else if (p.name === 'explain') {
+          if (state.nodes.some((node) => node.key === args.nodeKey)) state.activeNodeKey = text(args.nodeKey);
           state.items.push({ type: 'explain', seq: event.seq, nodeTitle: titleOf(args.nodeKey), markdown: text(args.markdown), sources: strings(args.sources) });
         } else if (p.name === 'mark_node') {
           const node = state.nodes.find((candidate) => candidate.key === args.nodeKey);

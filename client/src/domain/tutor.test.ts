@@ -23,7 +23,7 @@ describe('reduceTutor', () => {
     const state = reduceTutor(LESSON);
     assert.deepEqual(state.items.map((item) => item.type), ['goal', 'question', 'answer', 'summary', 'plan', 'explain', 'tutor_text', 'question']);
     assert.equal(state.goal, 'Hiểu MSE');
-    assert.deepEqual(state.nodes, [{ key: 'mse', title: 'MSE', status: 'TAUGHT', note: null }]);
+    assert.deepEqual(state.nodes, [{ key: 'mse', title: 'MSE', status: 'TAUGHT', note: null, dependsOn: [], summary: null, quizTarget: 1, quizAsked: 1 }]);
     assert.deepEqual(state.pending, { toolCallId: 't6', kind: 'check', question: 'Chọn đúng?', options: ['A', 'B'], nodeTitle: 'MSE' });
     const explain = state.items.find((item) => item.type === 'explain');
     assert.equal(explain?.type === 'explain' && explain.nodeTitle, 'MSE');
@@ -52,6 +52,51 @@ describe('reduceTutor', () => {
   it('keeps a finish tool call out of the timeline (the ended event carries the recap)', () => {
     const state = reduceTutor([ev(1, 'tool_call', { toolCallId: 'f', name: 'finish', waits: false, args: { recap: 'r', nextSteps: [] } })]);
     assert.deepEqual(state.items, []);
+  });
+});
+
+describe('reduceTutor roadmap', () => {
+  const plan = ev(1, 'tool_call', { toolCallId: 'p', name: 'plan_init', waits: false, args: { nodes: [
+    { key: 'a', title: 'A', dependsOn: [], summary: 'Nền tảng', quizTarget: 2 },
+    { key: 'b', title: 'B', dependsOn: ['a'] }
+  ] } });
+  const quiz = (seq: number, nodeKey: string, kind: string) => ev(seq, 'tool_call', { toolCallId: `q${seq}`, name: 'quiz', waits: true, args: { nodeKey, kind, question: '?', format: 'free' } });
+
+  it('keeps dependsOn, summary and quizTarget (default 1) from plan_init', () => {
+    const { nodes } = reduceTutor([plan]);
+    assert.deepEqual(nodes[0], { key: 'a', title: 'A', status: 'UNKNOWN', note: null, dependsOn: [], summary: 'Nền tảng', quizTarget: 2, quizAsked: 0 });
+    assert.deepEqual(nodes[1], { key: 'b', title: 'B', status: 'UNKNOWN', note: null, dependsOn: ['a'], summary: null, quizTarget: 1, quizAsked: 0 });
+  });
+
+  it('counts check quizzes per node and ignores predict ones', () => {
+    const { nodes } = reduceTutor([plan, quiz(2, 'a', 'check'), quiz(3, 'a', 'predict'), quiz(4, 'a', 'check'), quiz(5, 'b', 'predict')]);
+    assert.equal(nodes[0]!.quizAsked, 2);
+    assert.equal(nodes[1]!.quizAsked, 0);
+  });
+
+  it('follows the latest explain or quiz as the active node', () => {
+    assert.equal(reduceTutor([plan]).activeNodeKey, null);
+    const explain = ev(2, 'tool_call', { toolCallId: 'e', name: 'explain', waits: false, args: { nodeKey: 'a', markdown: 'x', sources: [] } });
+    assert.equal(reduceTutor([plan, explain]).activeNodeKey, 'a');
+    assert.equal(reduceTutor([plan, explain, quiz(3, 'b', 'check')]).activeNodeKey, 'b');
+  });
+
+  it('turns ask_pref into a pending pref question and prefs_done into preferences', () => {
+    const ask = ev(1, 'tool_call', { toolCallId: 'k', name: 'ask_pref', waits: true, args: { topic: 'time', question: 'Bạn có bao nhiêu phút?', options: ['15', '30'] } });
+    const asked = reduceTutor([ask]);
+    assert.deepEqual(asked.pending, { toolCallId: 'k', kind: 'pref', question: 'Bạn có bao nhiêu phút?', options: ['15', '30'], nodeTitle: null });
+    assert.equal(asked.preferences, null);
+    const done = reduceTutor([ask, ev(2, 'learner_answer', { toolCallId: 'k', answer: '30' }),
+      ev(3, 'tool_call', { toolCallId: 'd', name: 'prefs_done', waits: false, args: { summary: 'Học nhanh', minutes: 30, depth: 'basic', quizStyle: 'mixed', notes: 'ít lý thuyết' } })]);
+    assert.deepEqual(done.preferences, { summary: 'Học nhanh', minutes: 30, depth: 'basic', quizStyle: 'mixed', notes: 'ít lý thuyết' });
+    assert.equal(done.pending, null);
+  });
+
+  it('resets counts and the active node when a second plan_init arrives', () => {
+    const state = reduceTutor([plan, quiz(2, 'a', 'check'), ev(3, 'tool_call', { toolCallId: 'p2', name: 'plan_init', waits: false, args: { nodes: [{ key: 'a', title: 'A', dependsOn: [] }] } })]);
+    assert.equal(state.nodes.length, 1);
+    assert.equal(state.nodes[0]!.quizAsked, 0);
+    assert.equal(state.activeNodeKey, null);
   });
 });
 
