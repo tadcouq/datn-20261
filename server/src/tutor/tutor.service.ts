@@ -49,6 +49,7 @@ interface Live {
 const ACTIVE: TutorStatus[] = ['RUNNING', 'WAITING_LEARNER'];
 const CLOSED: TutorStatus[] = ['ENDED', 'FAILED'];
 const MAX_TOOL_ERRORS = 3;
+const MAX_ASK_PREF = 4;
 const MAX_NUDGES = 2;
 const NUDGE = '(Hệ thống) Người học chỉ thấy nội dung qua các công cụ mcp__studysnap__*. Hãy tiếp tục buổi học bằng công cụ phù hợp.';
 
@@ -121,7 +122,7 @@ export class TutorService implements OnModuleDestroy {
     ]);
     return {
       session: this.sessionView(session),
-      nodes: nodes.map((n) => ({ key: n.key, title: n.title, dependsOn: n.dependsOn, status: n.status, note: n.note })),
+      nodes: nodes.map((n) => ({ key: n.key, title: n.title, dependsOn: n.dependsOn, status: n.status, note: n.note, summary: n.summary, quizTarget: n.quizTarget, quizAsked: n.quizAsked })),
       events: latest.reverse().map((e) => this.publicEvent(e.seq, e.kind, e.payload, e.createdAt))
     };
   }
@@ -313,11 +314,26 @@ export class TutorService implements OnModuleDestroy {
     const step = nextPhase(session.phase, tool.name, value, new Set(nodes.map((n) => n.key)));
     if (step.error) return this.toolError(sessionId, step.error);
 
+    if (tool.name === 'ask_pref') {
+      const calls = await this.prisma.tutorEvent.findMany({ where: { sessionId, kind: 'tool_call' }, select: { payload: true } });
+      if (calls.filter((e) => (e.payload as { name?: string } | null)?.name === 'ask_pref').length >= MAX_ASK_PREF) return this.toolError(sessionId, `Đã hỏi tối đa ${MAX_ASK_PREF} câu về điều kiện học. Gọi prefs_done để tiếp tục.`);
+    }
+    if (tool.name === 'prefs_done') {
+      await this.prisma.tutorSession.update({ where: { id: sessionId }, data: { preferences: value } });
+    }
     if (tool.name === 'plan_init') {
+      if (session.preferences === null) return this.toolError(sessionId, 'Chưa có điều kiện học: gọi prefs_done trước khi lập kế hoạch.');
       const problem = validatePlan(value.nodes, value.goalKey);
       if (problem) return this.toolError(sessionId, problem);
       await this.prisma.tutorPlanNode.deleteMany({ where: { sessionId } });
-      await this.prisma.tutorPlanNode.createMany({ data: value.nodes.map((n: any) => ({ sessionId, key: n.key, title: n.title, dependsOn: n.dependsOn })) });
+      await this.prisma.tutorPlanNode.createMany({ data: value.nodes.map((n: any) => ({ sessionId, key: n.key, title: n.title, dependsOn: n.dependsOn, summary: n.summary ?? null, quizTarget: n.quizTarget ?? 1 })) });
+    }
+    if (tool.name === 'quiz' && value.kind === 'check') {
+      await this.prisma.tutorPlanNode.updateMany({ where: { sessionId, key: value.nodeKey }, data: { quizAsked: { increment: 1 } } });
+    }
+    if (tool.name === 'finish' && !value.early) {
+      const untested = nodes.filter((n) => n.status !== 'KNOWN' && n.quizAsked === 0);
+      if (untested.length) return this.toolError(sessionId, `Chưa kiểm tra các bước: ${untested.map((n) => n.title).join(', ')}. Hỏi quiz check cho từng bước, hoặc finish với early: true nếu người học muốn dừng.`);
     }
     if (tool.name === 'explain') {
       const unknown = (value.sources as string[]).filter((ref) => !live.pack?.slideRefs.has(ref));
@@ -555,6 +571,7 @@ export class TutorService implements OnModuleDestroy {
       weekId: session.weekId,
       goal: session.goal,
       phase: session.phase,
+      preferences: session.preferences,
       status: session.status,
       model: session.model,
       cliVersion: session.cliVersion,

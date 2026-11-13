@@ -2,9 +2,11 @@ export interface PlanNodeInput {
   key: string;
   title: string;
   dependsOn: string[];
+  summary?: string;
+  quizTarget?: number;
 }
 
-export const MAX_PLAN_NODES = 12;
+export const MAX_PLAN_NODES = 16;
 
 /** Null when the plan is a valid DAG containing the goal; otherwise a Vietnamese message Claude can act on. */
 export function validatePlan(nodes: PlanNodeInput[], goalKey: string): string | null {

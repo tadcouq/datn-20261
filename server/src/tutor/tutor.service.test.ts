@@ -34,7 +34,7 @@ function fakePrisma(options: { emptyWeek?: boolean; slowPhaseUpdate?: boolean; m
     userAiProvider: { findUnique: async () => null },
     auditLog: { create: async ({ data }: any) => audits.push(data) },
     tutorSession: {
-      create: async ({ data }: any) => { const row = { id: `00000000-0000-4000-8000-${String(++id).padStart(12, '0')}`, phase: 'PROBE', status: 'RUNNING', inputTokens: 0, outputTokens: 0, costUsd: null, lastError: null, cliVersion: null, endedAt: null, createdAt: new Date(), ...data }; sessions.push(row); return row; },
+      create: async ({ data }: any) => { const row = { id: `00000000-0000-4000-8000-${String(++id).padStart(12, '0')}`, phase: 'PROBE', preferences: null, status: 'RUNNING', inputTokens: 0, outputTokens: 0, costUsd: null, lastError: null, cliVersion: null, endedAt: null, createdAt: new Date(), ...data }; sessions.push(row); return row; },
       findFirst: async ({ where }: any) => sessions.find((s) => match(s, where)) ?? null,
       findMany: async ({ where }: any) => sessions.filter((s) => match(s, where)),
       update: async ({ where, data }: any) => {
@@ -55,8 +55,10 @@ function fakePrisma(options: { emptyWeek?: boolean; slowPhaseUpdate?: boolean; m
     },
     tutorPlanNode: {
       deleteMany: async ({ where }: any) => { for (let i = nodes.length - 1; i >= 0; i--) if (nodes[i].sessionId === where.sessionId) nodes.splice(i, 1); },
-      createMany: async ({ data }: any) => { nodes.push(...data.map((n: any) => ({ status: 'UNKNOWN', note: null, ...n }))); },
-      updateMany: async ({ where, data }: any) => { nodes.filter((n) => match(n, where)).forEach((n) => Object.assign(n, data)); },
+      createMany: async ({ data }: any) => { nodes.push(...data.map((n: any) => ({ status: 'UNKNOWN', note: null, summary: null, quizTarget: 1, quizAsked: 0, ...n }))); },
+      updateMany: async ({ where, data }: any) => {
+        nodes.filter((n) => match(n, where)).forEach((n) => { for (const [k, v] of Object.entries(data)) n[k] = v && typeof v === 'object' && 'increment' in (v as any) ? n[k] + (v as any).increment : v; });
+      },
       findMany: async ({ where }: any) => nodes.filter((n) => match(n, where))
     }
   };
@@ -98,12 +100,15 @@ async function until(check: () => boolean, ms = 8000) {
 const kinds = (db: ReturnType<typeof fakePrisma>) => db.events.map((e) => e.kind);
 const pendingCall = (db: ReturnType<typeof fakePrisma>) => [...db.events].reverse().find((e) => e.kind === 'tool_call' && e.payload.waits);
 
-const PLAN = { nodes: [{ key: 'mse', title: 'MSE', dependsOn: [] }], goalKey: 'mse' };
+const PLAN = { nodes: [{ key: 'mse', title: 'MSE', dependsOn: [], summary: 'Sai số bình phương trung bình.', quizTarget: 2 }], goalKey: 'mse' };
+const PREFS = { summary: '30 phút, vừa phải', minutes: 30, depth: 'standard', quizStyle: 'mixed' };
 const HAPPY: FakeStep[] = [
   { expectUser: true },
   { say: 'Bắt đầu nhé.' },
   { call: { name: 'probe', args: { question: 'MSE đo gì?', format: 'free' } } },
   { call: { name: 'probe_done', args: { summary: 'Biết sơ', known: [], gaps: ['mse'] } } },
+  { call: { name: 'ask_pref', args: { topic: 'time', question: 'Bạn có bao lâu?', options: ['15 phút', '30 phút'] } } },
+  { call: { name: 'prefs_done', args: PREFS } },
   { call: { name: 'plan_init', args: PLAN } },
   { call: { name: 'explain', args: { nodeKey: 'mse', markdown: 'MSE là trung bình bình phương sai số.', sources: ['slide:2'] } } },
   { call: { name: 'quiz', args: { nodeKey: 'mse', kind: 'check', question: 'Sai số 2 thì bình phương?', format: 'free', answerKey: '4' } } },
@@ -119,6 +124,8 @@ describe('TutorService', () => {
     assert.equal(db.audits[0].action, 'TUTOR_SESSION_CREATE');
     await until(() => db.sessions[0].status === 'WAITING_LEARNER');
     await service.answer(OWNER, session.id, { toolCallId: pendingCall(db).payload.toolCallId, answer: 'sai số', confidence: 2 });
+    await until(() => pendingCall(db)?.payload.name === 'ask_pref' && db.sessions[0].status === 'WAITING_LEARNER');
+    await service.answer(OWNER, session.id, { toolCallId: pendingCall(db).payload.toolCallId, answer: '30 phút' });
     await until(() => pendingCall(db)?.payload.name === 'quiz' && db.sessions[0].status === 'WAITING_LEARNER');
     await service.answer(OWNER, session.id, { toolCallId: pendingCall(db).payload.toolCallId, answer: '4', thinking: '2 nhân 2' });
     await until(() => db.sessions[0].phase === 'DONE' && db.sessions[0].status === 'ENDED');
@@ -126,10 +133,14 @@ describe('TutorService', () => {
     assert.deepEqual(seqs, [...seqs].sort((a, b) => a - b));
     assert.equal(new Set(seqs).size, seqs.length);
     assert.deepEqual(db.nodes.map((n) => [n.key, n.status]), [['mse', 'CHECKED']]);
+    assert.deepEqual(db.sessions[0].preferences, PREFS);
+    assert.deepEqual(db.nodes.map((n) => [n.summary, n.quizTarget, n.quizAsked]), [['Sai số bình phương trung bình.', 2, 1]]);
     assert.ok(kinds(db).includes('phase_change'));
     const view = await service.get(OWNER, session.id);
     assert.ok(!JSON.stringify(view).includes('answerKey'));
     assert.equal(view.session.phase, 'DONE');
+    assert.deepEqual(view.session.preferences, PREFS);
+    assert.deepEqual(view.nodes.map((n: any) => [n.summary, n.quizTarget, n.quizAsked, n.dependsOn]), [['Sai số bình phương trung bình.', 2, 1, []]]);
   });
 
   it('replays the history into a fresh CLI when the learner answers after the child exited', async () => {
@@ -296,6 +307,7 @@ describe('TutorService', () => {
     const { service, db, logs } = harness([[
       { expectUser: true },
       { call: { name: 'probe_done', args: { summary: 's', known: [], gaps: [] } } },
+      { call: { name: 'prefs_done', args: PREFS } },
       { call: { name: 'plan_init', args: PLAN } },
       { call: { name: 'quiz', args: { nodeKey: 'mse', kind: 'predict', question: 'Đoán?', format: 'free' } } },
       { result: {} },
@@ -344,6 +356,7 @@ describe('TutorService', () => {
     const session = await service.create(OWNER, { weekId: WEEK, goal: 'g' });
     await until(() => service.isLive(session.id));
     db.sessions[0].phase = 'PLAN';
+    db.sessions[0].preferences = {};
     const tools = (service as any).bridgeTools(session.id);
     const plan = tools.find((t: any) => t.name === 'plan_init');
     const explain = tools.find((t: any) => t.name === 'explain');
@@ -355,6 +368,77 @@ describe('TutorService', () => {
     assert.notEqual(explained.isError, true, explained.text);
     assert.equal(db.sessions[0].phase, 'TEACH');
     service.abortLive(session.id);
+  });
+
+  async function liveTools(phase: string, preferences: unknown = {}) {
+    const { service, db } = harness([[{ expectUser: true }, { hang: true }]]);
+    const session = await service.create(OWNER, { weekId: WEEK, goal: 'g' });
+    await until(() => service.isLive(session.id));
+    db.sessions[0].phase = phase;
+    db.sessions[0].preferences = preferences;
+    const tools = (service as any).bridgeTools(session.id);
+    return { service, db, session, call: (name: string, args: unknown) => tools.find((t: any) => t.name === name).handle(args, { toolUseId: null }) };
+  }
+
+  it('refuses the fifth ask_pref and points at prefs_done', async () => {
+    const { service, db, session, call } = await liveTools('PREFS', null);
+    for (let seq = 100; seq < 104; seq++) db.events.push({ sessionId: session.id, seq, kind: 'tool_call', payload: { name: 'ask_pref' }, createdAt: new Date() });
+    const refused = await call('ask_pref', { topic: 'goal', question: 'Q?', options: ['A', 'B'] });
+    assert.equal(refused.isError, true);
+    assert.match(refused.text, /prefs_done/);
+    service.abortLive(session.id);
+  });
+
+  it('refuses plan_init while preferences are unset but accepts legacy sessions', async () => {
+    const fresh = await liveTools('PLAN', null);
+    const refused = await fresh.call('plan_init', PLAN);
+    assert.equal(refused.isError, true);
+    assert.match(refused.text, /prefs_done/);
+    fresh.service.abortLive(fresh.session.id);
+    const legacy = await liveTools('PLAN', {});
+    assert.notEqual((await legacy.call('plan_init', PLAN)).isError, true);
+    legacy.service.abortLive(legacy.session.id);
+  });
+
+  it('counts check questions per node but not predict questions', async () => {
+    const { service, db, session, call } = await liveTools('TEACH');
+    db.nodes.push({ sessionId: session.id, key: 'mse', title: 'MSE', dependsOn: [], status: 'UNKNOWN', note: null, summary: null, quizTarget: 1, quizAsked: 0 });
+    void call('quiz', { nodeKey: 'mse', kind: 'predict', question: 'Đoán?', format: 'free' });
+    await until(() => db.events.some((e) => e.kind === 'tool_call' && e.payload.name === 'quiz'));
+    assert.equal(db.nodes[0].quizAsked, 0);
+    void call('quiz', { nodeKey: 'mse', kind: 'check', question: 'Kiểm?', format: 'free' });
+    await until(() => db.nodes[0].quizAsked === 1);
+    service.abortLive(session.id);
+  });
+
+  it('finishes only when every non-KNOWN node has a check question, unless early', async () => {
+    const { service, db, session, call } = await liveTools('TEACH');
+    const node = (key: string, status: string, quizAsked: number) => ({ sessionId: session.id, key, title: key.toUpperCase(), dependsOn: [], status, note: null, summary: null, quizTarget: 1, quizAsked });
+    db.nodes.push(node('a', 'KNOWN', 0), node('b', 'CHECKED', 1), node('c', 'SHAKY', 0));
+    const blocked = await call('finish', { recap: 'r', nextSteps: [] });
+    assert.equal(blocked.isError, true);
+    assert.match(blocked.text, /Chưa kiểm tra các bước: C\./);
+    assert.equal(db.sessions[0].status, 'RUNNING');
+    db.nodes[2].quizAsked = 1;
+    assert.notEqual((await call('finish', { recap: 'r', nextSteps: [] })).isError, true);
+    assert.equal(db.sessions[0].status, 'ENDED');
+    const early = await liveTools('TEACH');
+    early.db.nodes.push({ sessionId: early.session.id, key: 'c', title: 'C', dependsOn: [], status: 'SHAKY', note: null, summary: null, quizTarget: 1, quizAsked: 0 });
+    assert.notEqual((await early.call('finish', { recap: 'r', nextSteps: [], early: true })).isError, true);
+    assert.equal(early.db.sessions[0].status, 'ENDED');
+    service.abortLive(session.id);
+    early.service.abortLive(early.session.id);
+  });
+
+  it('replays the preference question and answer when resumed in PREFS', () => {
+    const { service } = harness([]);
+    const text = (service as any).replayText([
+      { kind: 'tool_call', payload: { toolCallId: 't1', name: 'ask_pref', args: { topic: 'time', question: 'Bạn có bao lâu?', options: ['15 phút', '30 phút'] } } },
+      { kind: 'learner_answer', payload: { toolCallId: 't1', answer: '30 phút' } }
+    ], 'PREFS');
+    assert.match(text, /pha PREFS/);
+    assert.match(text, /Bạn có bao lâu\?/);
+    assert.match(text, /30 phút/);
   });
 
   it('streams stored events after the given sequence to a subscriber', async () => {

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MAX_PLAN_NODES } from './plan-graph';
 
-export type TutorToolName = 'probe' | 'probe_done' | 'plan_init' | 'explain' | 'quiz' | 'mark_node' | 'finish';
+export type TutorToolName = 'probe' | 'probe_done' | 'ask_pref' | 'prefs_done' | 'plan_init' | 'explain' | 'quiz' | 'mark_node' | 'finish';
 
 export interface TutorTool {
   name: TutorToolName;
@@ -23,8 +23,16 @@ const withChoices = <T extends { format: 'free' | 'choice'; options?: string[] }
 const schemas: Record<TutorToolName, z.ZodType> = {
   probe: z.strictObject({ question: text(1000), format: z.enum(['free', 'choice']), options: options.optional(), nodeHint: text(200).optional() }).superRefine(withChoices),
   probe_done: z.strictObject({ summary: text(2000), known: z.array(text(200)).max(20), gaps: z.array(text(200)).max(20) }),
+  ask_pref: z.strictObject({ topic: z.enum(['time', 'depth', 'goal', 'quiz_style', 'other']), question: text(500), options }),
+  prefs_done: z.strictObject({
+    summary: text(1000),
+    minutes: z.number().int().min(5).max(240).optional(),
+    depth: z.enum(['overview', 'standard', 'deep']),
+    quizStyle: z.enum(['choice', 'free', 'mixed']),
+    notes: text(500).optional()
+  }),
   plan_init: z.strictObject({
-    nodes: z.array(z.strictObject({ key, title: text(200), dependsOn: z.array(key).max(MAX_PLAN_NODES) })).min(1).max(MAX_PLAN_NODES),
+    nodes: z.array(z.strictObject({ key, title: text(200), dependsOn: z.array(key).max(MAX_PLAN_NODES), summary: text(300).optional(), quizTarget: z.number().int().min(1).max(3).optional() })).min(1).max(MAX_PLAN_NODES),
     goalKey: key
   }),
   explain: z.strictObject({ nodeKey: key, markdown: text(4000), sources: z.array(z.string().regex(/^(slide|capture):\d{1,4}$/)).max(10) }),
@@ -37,17 +45,19 @@ const schemas: Record<TutorToolName, z.ZodType> = {
     answerKey: text(1000).optional()
   }).superRefine(withChoices),
   mark_node: z.strictObject({ nodeKey: key, status: z.enum(['UNKNOWN', 'SHAKY', 'KNOWN', 'TAUGHT', 'CHECKED']), note: text(500).optional() }),
-  finish: z.strictObject({ recap: text(3000), nextSteps: z.array(text(300)).max(10) })
+  finish: z.strictObject({ recap: text(3000), nextSteps: z.array(text(300)).max(10), early: z.boolean().optional() })
 };
 
 const descriptions: Record<TutorToolName, [boolean, string]> = {
   probe: [true, 'Hỏi một câu thăm dò ngắn để biết người học hiểu tới đâu. Chờ câu trả lời, mức tự tin 1-4 và suy nghĩ của người học.'],
   probe_done: [false, 'Kết thúc pha thăm dò: tóm tắt điều người học đã biết và lỗ hổng.'],
-  plan_init: [false, 'Lập kế hoạch học: các bước (tối đa 12) và phụ thuộc giữa chúng, cùng bước mục tiêu.'],
+  ask_pref: [true, 'Hỏi người học một điều kiện học (thời lượng, độ sâu, mục tiêu, kiểu câu hỏi) dạng trắc nghiệm 2-5 lựa chọn. Chờ câu trả lời.'],
+  prefs_done: [false, 'Kết thúc pha hỏi điều kiện: lưu tóm tắt, thời lượng (phút), độ sâu và kiểu câu hỏi người học muốn.'],
+  plan_init: [false, 'Lập kế hoạch học: các bước (tối đa 16) và phụ thuộc giữa chúng, cùng bước mục tiêu. Mỗi bước có thể kèm summary một câu và quizTarget (1-3 câu check dự kiến).'],
   explain: [false, 'Giảng một bước của kế hoạch bằng markdown ngắn, có trích nguồn slide:N hoặc capture:N.'],
   quiz: [true, 'Hỏi người học về một bước: predict (đoán trước khi giảng) hoặc check (kiểm tra sau khi giảng). answerKey chỉ dành cho bạn, người học không thấy.'],
   mark_node: [false, 'Cập nhật mức hiểu của người học với một bước.'],
-  finish: [false, 'Kết thúc buổi học với phần tổng kết và gợi ý bước tiếp theo.']
+  finish: [false, 'Kết thúc buổi học với phần tổng kết và gợi ý bước tiếp theo. Chỉ kết thúc khi mọi bước chưa KNOWN đã có câu hỏi check; early: true chỉ khi người học muốn dừng.']
 };
 
 const toJsonSchema = (schema: z.ZodType): Record<string, unknown> => {
