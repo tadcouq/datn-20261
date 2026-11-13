@@ -1,7 +1,6 @@
 # Widget iPhone — bản đầu
 
-Ngày 23/10/2026. Đã triển khai và build Release cho iOS Simulator thành công.
-Kiểm thử UI widget do người dùng thực hiện; chưa xác nhận chạy trên iPhone thật.
+> **Vai trò:** tài liệu tham chiếu cho widget iOS hiện có (lập 23/10/2026, kiểm lại 13/11/2026). Widget đếm ảnh Photo v1 đến hạn, chưa tính Card; widget v2 là hậu kỳ. Đã build Release cho iOS Simulator; chưa xác nhận trên iPhone thật. Trạng thái nghiệm thu chung: [mvp-readiness](mvp-readiness.md).
 
 ## Phạm vi làm việc
 
@@ -94,7 +93,6 @@ nhắc nền và API release vẫn là gate phát hành; không chặn chuẩn b
 - File app: `/private/tmp/studysnap-widget-derived/Build/Products/Release-iphonesimulator/StudySnap.app`.
 - Đã cài thành công lên iPhone 17 Pro Simulator (iOS 26.3), giữ dữ liệu app
   hiện có. Chưa mở app/test giao diện theo yêu cầu người dùng.
-- Bằng chứng gần nhất toàn repository (31/10/2026): typecheck, 53 test client, 33 test server và diff check đạt; widget vẫn cần UAT hiển thị riêng.
 - Bản Release chứa JS bundle, không cần chạy Metro để test widget.
 
 Mở StudySnap một lần để app ghi timeline, về Home Screen → sửa màn hình → thêm

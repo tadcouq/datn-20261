@@ -1,15 +1,15 @@
 # StudySnap v2 — đặc tả giải pháp và kỹ thuật
 
-- **Phiên bản:** 1.1 (nháp, đã đồng bộ quyết định MVP 31/10/2026)
-- **Ngày chuẩn hóa:** 30/10/2026; cập nhật 31/10/2026
-- **Trạng thái:** kiến trúc đích; chưa phải mô tả phần mềm đã triển khai
+- **Phiên bản:** 1.2 (đã đồng bộ code đến Đợt 10, 13/11/2026)
+- **Ngày chuẩn hóa:** 30/10/2026; cập nhật 13/11/2026
+- **Trạng thái:** kiến trúc đích và quyết định sản phẩm; trạng thái triển khai từng FR xem [trace](trace.md), không suy từ tài liệu này
 - **Thay thế:** các phần giải pháp, chức năng, kiến trúc và NFR của đặc tả v1
 - **Không thay thế:** cơ sở lý thuyết và danh sách tài liệu tham khảo
-- **Triển khai:** xem [hướng dẫn chuyển đổi repository](studysnap-v2-repo-migration-guide.md)
-- **Hiện trạng v1:** xem [tổng quan implementation hiện tại](legacy-v1-notes.md)
+- **Truy vết triển khai:** [trace](trace.md); nghiệm thu: [mvp-readiness](mvp-readiness.md)
+- **Lịch sử:** [migration guide](studysnap-v2-repo-migration-guide.md), [ghi chú v1](legacy-v1-notes.md)
 - **Phạm vi MVP:** xem [các bước iPhone-first](iphone-first-mvp-implementation-steps.md). Hạng mục ghi **Post-MVP** trong tài liệu này là kiến trúc đích, không phải yêu cầu nghiệm thu MVP.
 
-> **Cập nhật Đợt 8 (12/11/2026):** nhóm, mã mời, chia sẻ ảnh Photo v1 và báo cáo vi phạm đã gỡ; thay bằng chia sẻ môn học trong server, gia sư do host mở và loại môn học. Các mục nói về Group, Invite và Report bên dưới không còn hiệu lực; Course Pack vẫn là kế hoạch Post-MVP. Xem [spec Đợt 8](superpowers/specs/2026-11-12-server-scoped-features-design.md).
+> **Đợt 8 (12/11/2026):** nhóm, mã mời, chia sẻ ảnh Photo v1 và báo cáo vi phạm đã gỡ; thay bằng chia sẻ môn học trong server (chỉ đọc), gia sư do host mở và loại môn học (`TUTOR_FREE`, `PHOTO_NOTES`, `FULL`). Course Pack vẫn là kế hoạch Post-MVP và cần thiết kế lại không dựa vào nhóm. Xem [spec Đợt 8](superpowers/specs/2026-11-12-server-scoped-features-design.md).
 
 ## 1. Mục tiêu và ranh giới
 
@@ -62,9 +62,8 @@ Các giá trị giới hạn và ngưỡng là cấu hình ban đầu, phải đ
 | ID | Tác nhân | Trách nhiệm |
 |---|---|---|
 | A1 | Người học | Khoá học, slide, capture, thẻ, ôn, AI provider, Course Pack |
-| A2 | Thành viên nhóm (nhóm đã gỡ ở Đợt 8.2) | Xem trước và nhập Course Pack |
-| A3 | Chủ nhóm (đã gỡ ở Đợt 8.2) | Quản lý nhóm và gỡ pack khỏi nhóm |
-| A4 | Quản trị | Vận hành, seed pilot, báo cáo, provider hệ thống |
+| A2 | Thành viên server | Xem môn học được chia sẻ (chỉ đọc); dùng gia sư khi host mở và tự bật. Nhập Course Pack là Post-MVP |
+| A4 | Quản trị (host) | Vận hành, seed pilot, provider hệ thống, runtime gia sư, công tắc chia sẻ (`/admin`) |
 | A5 | Hệ điều hành | Camera, file, notification, widget hậu v2 |
 | A6 | Nhà cung cấp AI | Xử lý yêu cầu LLM bên ngoài |
 
@@ -73,7 +72,7 @@ Các giá trị giới hạn và ngưỡng là cấu hình ban đầu, phải đ
 | S | Spike OCR, matching và sinh thẻ trên dữ liệu cố định |
 | 1 | Course/Week, Deck/Slide, Capture theo ngữ cảnh, matching và chọn tay |
 | 2 | AI provider (một cấu hình/người), Cards, duyệt và ôn |
-| 3 (Post-MVP) | Course Pack trong Group (nhóm đã gỡ ở Đợt 8.2, cần thiết kế lại), Highlights, StudyNote |
+| 3 (Post-MVP) | Course Pack (cần thiết kế lại sau khi nhóm bị gỡ), Highlights, StudyNote |
 | 4 | Pilot, KPI, NFR và vận hành |
 | Sau | Widget mới, Share Extension, OCR server (fallback Capture và trang PDF scan), migration Photo v1, Android, embeddings, multi-device sync đầy đủ |
 
@@ -100,7 +99,7 @@ Các giá trị giới hạn và ngưỡng là cấu hình ban đầu, phải đ
 | FR-17 | Heatmap | Vàng nếu còn việc; xanh khi tất cả Capture/Card của ngày đã review; có accessible label. |
 | FR-18 | Publish Course Pack (Post-MVP) | Snapshot bất biến theo version; không chứa media gốc/key. |
 | FR-19 | Import Course Pack (Post-MVP) | Fork độc lập; card về bậc đầu; map slide bằng file/text fingerprint. |
-| FR-20 | Report/remove Pack (Post-MVP) | Gỡ khỏi feed; bản đã import vẫn tồn tại. Báo cáo vi phạm đã gỡ ở Đợt 8.2. |
+| FR-20 | Remove Pack (Post-MVP) | Gỡ khỏi feed; bản đã import vẫn tồn tại. Báo cáo vi phạm đã gỡ ở Đợt 8.2. |
 | FR-21 | Migration v1 (Post-MVP) | Mỗi ảnh cũ thành Card `PHOTO`, giữ lịch sử và đưa vào Course “Chưa phân loại”. |
 | FR-22 | Xoá dữ liệu | Cascade DB/object/key; xoá tài khoản yêu cầu mật khẩu. |
 
@@ -179,7 +178,6 @@ Dùng `ProcessingJob`, không gọi mọi tác vụ là `AiJob`:
 | ProcessingJob | `id`, `ownerId`, `kind`, `refId`, `status`, `attempts`, `errorCode`, prompt/schema versions, timestamps |
 | AiUsage | `id`, `jobId`, `providerId`, tokens, nullable `costEstimate`, `pricingVersion` |
 | CoursePack (Post-MVP) | `id`, `ownerId`, `courseId`, `version`, `title`, `manifest`, timestamps, `removedAt` |
-| CoursePackGroup (Post-MVP) | `coursePackId`, `groupId`, timestamps |
 
 `fileHash` nhận diện cùng file/deck; `textHash` nhận diện một slide sau chuẩn hoá. Khi hash không khớp, import có thể fallback sang fuzzy matching.
 
@@ -224,16 +222,17 @@ Yêu cầu bắt buộc:
 - Consent chỉ rõ dữ liệu gửi đi (OCR text, slide text) và provider; MVP không gửi ảnh.
 - `costEstimate` nullable và gắn pricing snapshot/version.
 
-### 8.1 Runtime chạy trên server: Claude Agent (Đợt 7)
+### 8.1 Gia sư AI chạy trên server (Đợt 7–10)
 
-- Server tự spawn `claude -p` (Claude Code CLI) ở chế độ stream-json, với mọi tool có sẵn của CLI bị tắt. Claude chỉ thấy các tool gia sư do API cung cấp qua một MCP server ở loopback, có bearer token riêng cho từng tiến trình.
-- **Admin** (`ADMIN_EMAILS`) luôn dùng được. Thành viên chỉ dùng khi host bật công tắc trong `/admin` và họ tự bật trong Cài đặt (Đợt 8.1, thay cho "chỉ admin" của bản đầu). Server là self-host cá nhân và xác thực dựa trên đăng nhập CLI của owner; khi dùng đăng nhập gói Claude cho thành viên, `/admin` chỉ hiện cảnh báo về điều khoản của Anthropic. `ANTHROPIC_API_KEY`, nếu có, được ưu tiên hơn đăng nhập CLI.
-- App chỉ cho chọn runtime này khi `GET /v1/ai/runtimes` trả `ready`. Điều kiện `ready`: có binary, đủ phiên bản tối thiểu, gọi thử thành công.
-- Chức năng đầu tiên chạy trên runtime là buổi học Probe → Plan → Teach theo tài liệu của Tuần (môn `TUTOR_FREE` không có tài liệu, gia sư dạy theo mục tiêu; Đợt 8.3). Chi tiết trong `docs/superpowers/specs/2026-11-08-claude-tutor-design.md`.
+- Server tự spawn CLI của owner với mọi tool có sẵn của CLI bị tắt; mô hình chỉ thấy các tool gia sư do API cung cấp. Có registry runtime (`server/src/ai/tutor-runtime/registry.ts`) với hai runtime: **Claude CLI** (`claude -p`, stream-json, MCP loopback có bearer token riêng từng tiến trình; bật bằng `CLAUDE_AGENT_ENABLED`) và **Codex CLI** (`CODEX_AGENT_ENABLED`; đăng nhập device-auth từ `/admin`). Antigravity không được hỗ trợ ([spike](antigravity-runtime-spike.md)).
+- **Admin** (`ADMIN_EMAILS`) luôn dùng được. Thành viên chỉ dùng khi host bật công tắc trong `/admin` và họ tự bật trong Cài đặt (Đợt 8.1). Server self-host cá nhân, xác thực dựa trên đăng nhập CLI của owner; `/admin` chỉ cảnh báo về điều khoản của nhà cung cấp khi dùng gói đăng nhập cho thành viên. `ANTHROPIC_API_KEY`, nếu có, được ưu tiên hơn đăng nhập Claude CLI.
+- Host chọn runtime mặc định cho phiên mới ở tab Runtime của `/admin` (`ServerSetting.tutorRuntime`). App chỉ cho chọn runtime khi `GET /v1/ai/runtimes` báo `ready` (có binary, đủ phiên bản tối thiểu, gọi thử thành công).
+- Buổi học đi qua Probe → Plan (đồ thị lộ trình, Đợt 9) → Teach theo tài liệu của Tuần; môn `TUTOR_FREE` không có tài liệu, gia sư dạy theo mục tiêu. Có pha PREFS hỏi sở thích học trước khi lập kế hoạch (Đợt 9, lưu qua `/me/tutor`).
+- Chi tiết thiết kế: [Claude tutor](superpowers/specs/2026-11-08-claude-tutor-design.md) và các spec Đợt 9–10 trong `docs/superpowers/`; vận hành: [deployment](deployment.md).
 
 ## 9. API mục tiêu
 
-Giữ Auth, Admin, Health, response envelope và trace ID hiện có (Group, Invite và Report đã gỡ ở Đợt 8.2). Bổ sung:
+Giữ Auth, Admin, Health, response envelope và trace ID hiện có. Danh sách dưới đây là các endpoint miền của MVP; danh sách đầy đủ, kể cả `/shared/*`, `/tutor/*`, `/me/tutor`, `/ai/runtimes` và `/admin/*`, nằm trong `contracts/openapi.yaml` (v0.3.0, nguồn chân lý của API).
 
 - `POST/GET /courses`, `GET/DELETE /courses/{id}` (Week sinh tự động khi tạo Course)
 - `POST /weeks/{id}/decks`, `GET /decks/{id}`, `GET /slides/{id}/image`
@@ -242,10 +241,10 @@ Giữ Auth, Admin, Health, response envelope và trace ID hiện có (Group, Inv
 - `POST /reviews/sync`, `GET /cards/due?limit=10`
 - `GET /jobs/{id}`, `POST /jobs/{id}/cancel`
 - `GET/PUT/DELETE /me/ai-provider`, `POST /me/ai-provider/test`
-- Post-MVP: `GET /ai/usage`, `POST /packs`, `GET /groups/{id}/packs`, `GET /packs/{id}`, `POST /packs/{id}/import`, `DELETE /packs/{id}`
+- Post-MVP (chưa có trong contract): `GET /ai/usage`, `POST /packs`, `GET /packs/{id}`, `POST /packs/{id}/import`, `DELETE /packs/{id}`
 - sync pull/push theo cursor nếu client không dùng trực tiếp các endpoint miền.
 
-Hợp đồng chi tiết phải được cập nhật trong `contracts/openapi.yaml` trước khi triển khai từng phase.
+Hợp đồng phải được cập nhật trong `contracts/openapi.yaml` trước khi triển khai từng phase.
 
 ## 10. NFR và quality gate
 

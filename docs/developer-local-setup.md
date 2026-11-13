@@ -16,7 +16,14 @@ StudySnap gồm hai tiến trình độc lập:
 | MinIO S3 API | Docker | `http://localhost:19000` |
 | MinIO Console | Docker | `http://localhost:19001` |
 
-Thư viện ảnh cũ (Photo v1) chỉ đọc dữ liệu local; luồng học v2 bắt buộc đăng nhập và cần Server cho Course/Week, Deck, Capture (luôn gắn môn học), matching và Card.
+Thư viện ảnh cũ (Photo v1) chỉ đọc dữ liệu local; luồng học v2 bắt buộc đăng nhập và cần Server cho Course/Week, Deck, Capture (luôn gắn môn học), matching, Card và gia sư AI.
+
+Hai cách chạy Server: NestJS watch mode với hạ tầng Docker (mục 3, để sửa code) hoặc cả stack trong Docker
+(`docker compose --profile app up -d --build`, project `studysnap-local`: postgres, redis, minio, api,
+deck-worker; xem [deployment.md](deployment.md)). Deck PDF/PPTX cần LibreOffice và Poppler, có sẵn trong image
+Docker; chạy `pnpm dev:server` ngoài Docker thì cài bằng `scripts/setup-server.sh native`. Gia sư AI cần
+CLI `claude`/`codex` và đăng nhập trong `/admin`, dễ nhất là dùng stack Docker. Sau khi kéo code mới phải
+build lại image `api` và `deck-worker` để migration chạy.
 
 ## 2. Yêu cầu chung và cài đặt lần đầu
 
@@ -227,6 +234,9 @@ thể mở Simulator thủ công:
 open -a Simulator
 ```
 
+Với Xcode 27 cửa sổ simulator là `DeviceHub.app` (trong `Xcode.app/Contents/Applications`); dùng nó nếu
+`Simulator.app` không mở được cửa sổ.
+
 Apple Silicon và Intel Mac đều dùng được. Không chạy iOS Simulator trên Windows
 hoặc Linux.
 
@@ -272,7 +282,7 @@ pnpm --filter @studysnap/client exec expo run:ios --device
 Chọn một thiết bị trong danh sách tương tác. Nếu thiết bị chưa boot:
 
 ```bash
-xcrun simctl boot "iPhone 16 Pro"
+xcrun simctl boot "iPhone 17"
 open -a Simulator
 ```
 
@@ -400,7 +410,7 @@ docker compose config --quiet
 | Lỗi | Nguyên nhân thường gặp | Cách xử lý |
 | --- | --- | --- |
 | `ECONNREFUSED localhost:3000` | Server chưa chạy hoặc `/ready` chưa đạt | Chạy `pnpm dev:server`, kiểm tra health và Docker |
-| Login được nhưng ảnh feed không tải | `S3_PUBLIC_ENDPOINT` không truy cập được từ Client | Dùng localhost cho Simulator cùng Mac hoặc LAN IP cho máy khác |
+| Login được nhưng thumbnail slide không tải | `S3_PUBLIC_ENDPOINT` không truy cập được từ Client | Dùng localhost cho Simulator cùng Mac hoặc LAN IP cho máy khác |
 | Metro mở nhưng báo không có development build | Chưa chạy native build | Chạy `pnpm dev:client:ios` |
 | iOS build không tìm thấy simulator | Chưa cài runtime hoặc chưa boot device | Xcode Settings → Platforms; chạy `open -a Simulator` |
 | `xcodebuild` dùng sai Xcode | `xcode-select` đang trỏ Command Line Tools | Chạy `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` |
@@ -414,7 +424,7 @@ docker compose config --quiet
 Khi báo lỗi API, cung cấp HTTP status, `error.code` và `traceId`; không gửi token,
 password, signed media URL hoặc nội dung ảnh.
 
-## Dev mode trong ứng dụng (post-MVP, 21/10/2026)
+## Dev mode trong ứng dụng
 
 Mở **Cài đặt** ở đầu bất kỳ tab nào → mục **Dev mode** để vào trang cài đặt phụ. Tính năng có trong cả
 bản release, không phụ thuộc `__DEV__`. URL mặc định vẫn lấy từ
@@ -425,7 +435,7 @@ bản release, không phụ thuộc `__DEV__`. URL mặc định vẫn lấy t�
 2. Chọn **Kiểm tra kết nối** để thử URL đang nhập trước khi lưu. Hai dòng trạng
    thái kiểm tra `/health/live` và `/health/ready`, có độ trễ và thời điểm đo.
    Chỉ phản hồi đúng envelope StudySnap mới được coi là thành công. Ready
-   hiện chỉ kiểm tra PostgreSQL qua backend, không xác nhận Redis/MinIO.
+   kiểm tra PostgreSQL, Redis và MinIO qua backend.
 3. Chọn **Lưu và áp dụng** (chỉ bật khi có thay đổi). Trang giữ nguyên, đọc lại
    cấu hình đã lưu và cập nhật dòng **Đang dùng**. Nếu URL thực tế đổi, ứng dụng yêu cầu xác nhận đăng
    xuất. Ảnh gốc/lịch ôn không bị xóa; dữ liệu cache của tài khoản cũ bị xoá khi
@@ -460,7 +470,7 @@ CORS ở backend và tránh mixed content HTTPS→HTTP.
 - Thử trên iPhone và Android thật cùng LAN, sau đó thử API HTTPS trên internet.
 
 
-## Web local (22/10/2026)
+## Web local
 
 Chạy `pnpm dev:client:web`, build bằng `pnpm build:web` (output `client/dist`).
 Metro đã nhận `.wasm` và gửi các header cần cho SQLite worker:

@@ -1,11 +1,9 @@
 # Ma trận truy vết yêu cầu — StudySnap v2
 
-- **Phiên bản:** 1.2 (iPhone-first MVP, đồng bộ quyết định 31/10/2026)
-- **Ngày rà soát:** 31/10/2026
-- **Cập nhật:** 12/11/2026 (Đợt 8.5): FR-18 và FR-20 (chia sẻ ảnh, báo cáo vi phạm) đổi sang `REPLACED`; xem [spec Đợt 8](superpowers/specs/2026-11-12-server-scoped-features-design.md).
-- **Nguồn:** [đặc tả v2](studysnap-v2-solution-spec.md)
-- **Kế hoạch triển khai:** [các bước iPhone-first MVP](iphone-first-mvp-implementation-steps.md) và [migration guide](studysnap-v2-repo-migration-guide.md)
-- **Baseline v1:** [tổng quan implementation hiện tại](legacy-v1-notes.md)
+- **Phiên bản:** 1.3 (đồng bộ code đến Đợt 10)
+- **Rà soát:** 13/11/2026. Test hiện tại: server 328, client 126. Bằng chứng nghiệm thu và lỗi đã biết: [mvp-readiness](mvp-readiness.md).
+- **Nguồn:** [đặc tả v2](studysnap-v2-solution-spec.md); Đợt 8: FR-18 và FR-20 (chia sẻ ảnh, báo cáo vi phạm) đổi sang `REPLACED`, xem [spec Đợt 8](superpowers/specs/2026-11-12-server-scoped-features-design.md)
+- **Lịch sử:** [các bước iPhone-first MVP](iphone-first-mvp-implementation-steps.md), [migration guide](studysnap-v2-repo-migration-guide.md), [ghi chú v1](legacy-v1-notes.md)
 
 ## 1. Quy ước trạng thái
 
@@ -34,8 +32,8 @@ Các trạng thái trên là trạng thái triển khai, không phải kết lu�
 | FR-08 | Card/StudyNote | Draft inbox ở tab Card | Processor `CARD_GENERATION` qua `LlmPort`: 1–3 Card, kiểm `sourceQuote` trong slide text + OCR text (không khớp → `SUSPECT`), khử trùng trong Week, lưu prompt version + usage; StudyNote hoãn | Đo tỉ lệ Card được Accept trên dataset thật | 7 | IMPLEMENTED, chờ đo |
 | FR-09 | Card moderation | Draft inbox theo Week (`app/(tabs)/cards.tsx`): Accept, Sửa + Accept, Bỏ; trạng thái đang tạo/lỗi + Thử lại, poll 3 giây | `PATCH /cards/{id}` ACCEPT/REJECT (front ≤300, back ≤1000), chuyển trạng thái sai → `CARD_INVALID_TRANSITION`; chỉ ACCEPT đặt lịch ôn đầu tiên | UAT trên Simulator/thiết bị | 7 | IMPLEMENTED, chờ UAT |
 | FR-10 | AI providers | Màn `app/ai-provider.tsx` (Cài đặt → AI tạo thẻ): chọn 5 provider dùng key (thêm DeepSeek) và 2 lựa chọn Apple (trên máy, Private Cloud), model, key, base URL, Kiểm tra/Lưu/Xoá | `/me/ai-provider` GET/PUT/DELETE + test; key AES-256-GCM write-only (`last4`); SSRF guard (HTTPS, chặn IP nội bộ sau DNS, không redirect, timeout + giới hạn kích thước); provider hệ thống mặc định | Thử key thật cho từng provider | 7 | IMPLEMENTED, chờ thử key thật |
-| FR-11 | Provider probe | Không có | Không có | MVP: nút kiểm tra kết nối + JSON hợp lệ; capability matrix hoãn | 7 | MISSING |
-| FR-12 | Fallback | Không có | Chưa có LlmPort/provider adapter | Fallback chain giữa nhiều provider hoãn; MVP chỉ retry có giới hạn trên provider đã chọn | Sau MVP | DEFERRED |
+| FR-11 | Provider probe | Nút Kiểm tra ở `app/ai-provider.tsx` | `POST /me/ai-provider/test` (gọi được + JSON hợp lệ) | Capability matrix hoãn | 7 | PARTIAL (MVP rút gọn đã có) |
+| FR-12 | Fallback | Không có | `LlmPort` và các adapter đã có (`server/src/ai/adapters.ts`); chưa có fallback chain | Fallback chain giữa nhiều provider hoãn; MVP chỉ retry có giới hạn trên provider đã chọn | Sau MVP | DEFERRED |
 | FR-13 | Quota/usage | Không có | Có global rate limit và job retry; chưa có AI usage | Basic usage/limit cùng card worker; dashboard nâng cao hoãn | 7 | PARTIAL |
 | FR-14 | Card scheduling | `card_cache` + `card_review_outbox` (SQLite v9); `reviewCard` tính lịch 1/3/7/14 trên máy; `syncCardReviews` (single-flight) đẩy outbox theo batch 100 rồi làm mới cache, giữ lịch local của thẻ còn event chưa sync | `GET /cards/due`, `POST /reviews/sync`: append-only, idempotent theo `deviceEventId`, lịch theo event mới nhất, bỏ qua thẻ không thuộc user/không `ACCEPTED` | UAT offline → online, 2 thiết bị | 8 | IMPLEMENTED, chờ UAT |
 | FR-15 | Flip review | Tab Ôn tập: thẻ `ACCEPTED` trước, ảnh v1 sau, tối đa 10 mục; confidence/3 giây/lật thẻ/3 mức; ôn được offline | Như FR-14 | UAT trên thiết bị | 8 | IMPLEMENTED, chờ UAT |
@@ -45,22 +43,22 @@ Các trạng thái trên là trạng thái triển khai, không phải kết lu�
 | FR-19 | Import Course Pack | Không có | Không có | Social/Course Pack nằm ngoài MVP | Sau MVP | DEFERRED |
 | FR-20 | Report/remove Pack | Report/remove Share đã gỡ (Đợt 8.2) | Báo cáo vi phạm đã gỡ (Đợt 8.2); host dùng công tắc tổng `courseSharing` trong `/admin` | Thay bằng chia sẻ môn học trong server (Đợt 8.4, chỉ đọc); pack moderation nằm ngoài MVP | Sau MVP | REPLACED |
 | FR-21 | v1 migration | Có Photo/Review SQLite | Có model Card/Course nhưng chưa migration client | Hoãn theo quyết định 31/10/2026; Photo v1 chạy song song | Sau MVP | DEFERRED |
-| FR-23 | Gia sư AI (Claude Agent server) | Màn `client/app/tutor/[sessionId].tsx`, thẻ vào ở màn môn học (`client/src/features/tutor/TutorEntry.tsx`), công tắc ở Cài đặt (`TutorSetting.tsx`) | Đợt 7: runtime `claude -p` stream-json; admin luôn dùng, thành viên khi host mở và tự bật (Đợt 8.1), readiness `/ai/runtimes`, buổi học Probe → Plan → Teach qua tool MCP nội bộ, SSE; spec `docs/superpowers/specs/2026-11-08-claude-tutor-design.md` | Server xong kèm test với fake CLI (`src/ai/claude-cli`, `src/tutor`), contract `/ai/runtimes` + `/tutor/sessions/*`, Docker + `docs/deployment.md` §6; còn build image, smoke với Claude thật, rồi UI | 10 | IMPLEMENTED (server), chờ smoke |
+| FR-23 | Gia sư AI (runtime trên server) | `client/app/tutor/[sessionId].tsx`, thẻ vào ở màn môn học (`client/src/features/tutor/TutorEntry.tsx`), công tắc ở Cài đặt (`TutorSetting.tsx`), tên runtime của server trên thẻ gia sư, lộ trình (roadmap) ở nhiều màn, màn tạo môn học (Đợt 10) | Registry runtime Claude CLI + Codex CLI với runtime mặc định của server (Đợt 10); admin luôn dùng, thành viên khi host mở và tự bật (Đợt 8.1); `/ai/runtimes`, buổi học Probe → PREFS → Plan → Teach qua tool nội bộ, SSE, `/me/tutor` (Đợt 9); `/admin` có tab Runtime và quản lý DB; môn `TUTOR_FREE` dạy theo mục tiêu (Đợt 8.3). Specs: `docs/superpowers/specs/` | Test tự động với fake CLI; còn smoke với CLI thật (Claude, Codex) và UAT thiết bị | 10 | IMPLEMENTED, chờ smoke/UAT |
 | FR-22 | Deletion | Có local/account deletion (share deletion đã gỡ, Đợt 8.2); logout/xoá tài khoản xoá cache v5, queue và file upload (K3) | FK v2 cascade; xoá tài khoản xoá prefix `users/<id>/` trên MinIO (K12) | Xoá Course cascade object; UAT | 9 | PARTIAL |
 
 ## 3. Truy vết kiến trúc và API
 
 | Hạng mục | Bằng chứng baseline | Khoảng trống v2 | Trạng thái |
 |---|---|---|---|
-| Expo + SQLite + private files | `client/package.json`, `client/src/db/database.ts`, `client/src/db/migrations.ts` | Course/Week/Deck cache, upload queue và outbox Capture (v7) đã có; thiếu Card | PARTIAL |
-| Navigation/auth | `client/app/_layout.tsx`, `client/app/login.tsx`, `client/app/auth-settings.tsx`, `client/app/(tabs)/courses.tsx`, `client/app/courses/[courseId].tsx`, `client/app/captures/*` | Auth gate, đăng nhập/đăng ký, Cài đặt trước đăng nhập (đổi URL API), Course/Week/Deck và Capture/xác nhận có; thiếu Card routes | PARTIAL |
+| Expo + SQLite + private files | `client/package.json`, `client/src/db/database.ts`, `client/src/db/migrations.ts` | Course/Week/Deck cache, upload queue, outbox Capture (v7), capture confirm (v8), `card_cache` + outbox review (v9) đã có | IMPLEMENTED |
+| Navigation/auth | `client/app/_layout.tsx`, `client/app/login.tsx`, `client/app/auth-settings.tsx`, `client/app/(tabs)/courses.tsx`, `client/app/courses/[courseId].tsx`, `client/app/captures/*` | Auth gate, đăng nhập/đăng ký, Cài đặt trước đăng nhập (đổi URL API), Course/Week/Deck, Capture/xác nhận, tab Card/Ôn tập, `app/ai-provider.tsx`, `app/tutor/*`, `app/shared/*` | PARTIAL |
 | Review domain | `client/src/domain/review.ts` | Card-based scheduler và sync | REUSE |
-| NestJS modules | `server/src/app.module.ts` | Có Course/Deck/Job/Slide/Capture/AI provider/Card/Review | IMPLEMENTED |
-| Prisma | `server/prisma/schema.prisma` | Có Course/Week/Deck/Slide/Capture/Card/CardReview/ProcessingJob; entity sau-MVP chưa có | PARTIAL |
-| Redis | `docker-compose.yml`, `server/src/jobs/processing-queue.service.ts` | BullMQ ingest chạy; thiếu observability và các job Capture/Card | PARTIAL |
+| NestJS modules | `server/src/app.module.ts` | Có admin, ai, ai-provider, auth, captures, cards, courses, decks, jobs, shared, slides, storage, tutor, status, health | IMPLEMENTED |
+| Prisma | `server/prisma/schema.prisma` | Có Course/Week/Deck/Slide/Capture/Card/CardReview/ProcessingJob, UserAiProvider, ServerSetting, Tutor*; Highlight, StudyNote, AiUsage, CoursePack chưa có (Post-MVP) | PARTIAL |
+| Redis | `docker-compose.yml`, `server/src/jobs/processing-queue.service.ts` | BullMQ ingest chạy; thiếu observability | PARTIAL |
 | MinIO | compose, StorageService và DeckIngestProcessor | Deck/page/thumb đã kiểm chứng; xoá theo prefix người dùng khi xoá tài khoản (K12) | PARTIAL |
-| Production deploy | `deploy/docker-compose.production.yml`, `server/Dockerfile`, `scripts/setup-server.sh`, `docs/deployment.md` | API + deck-worker/LibreOffice/Poppler có (build fail nếu thiếu tool); readiness kiểm PostgreSQL/Redis/MinIO và `depends_on: redis` (K11); script setup local/production/native; trang `/status` + worker heartbeat; chưa chạy thử trên VPS thật; thiếu processor Card | PARTIAL |
-| OpenAPI | `contracts/openapi.yaml` | v0.2.0: Course/Deck/Slide/Job/Capture/Card/Review/AI provider đều đã có implementation | IMPLEMENTED |
+| Production deploy | `deploy/docker-compose.production.yml`, `server/Dockerfile`, `scripts/setup-server.sh`, `docs/deployment.md` | API + deck-worker/LibreOffice/Poppler có (build fail nếu thiếu tool); readiness kiểm PostgreSQL/Redis/MinIO và `depends_on: redis` (K11); script setup local/production/native; trang `/status` + worker heartbeat; chưa chạy thử trên VPS thật | PARTIAL |
+| OpenAPI | `contracts/openapi.yaml` | v0.3.0: mọi endpoint (kể cả `/shared/*`, `/tutor/*`, `/ai/runtimes`, `/admin/*`) đã có implementation; Group/Share/Report đã gỡ | IMPLEMENTED |
 | Backup/restore | `deploy/backup.sh`, `deploy/restore.sh` | Deck/Slide objects, queue policy, restore drill | PARTIAL |
 
 ## 4. Truy vết NFR
@@ -71,9 +69,9 @@ Các trạng thái trên là trạng thái triển khai, không phải kết lu�
 | Match <5 giây | Spike có ground truth | Matcher text theo Week đã có unit test; chưa có corpus ảnh thật | OCR/matching benchmark top-1/top-3 |
 | AI <30 giây/capture | Provider matrix | Chưa có | Queue/provider timing và timeout |
 | Queue local <1 giây | Device benchmark | Photo queue hiện có | Card SQLite benchmark |
-| 10 users, 2 AI jobs/user | Load test | Chưa có workers | BullMQ concurrency/load suite |
-| Encrypted API key | Security test/code review | Chưa có key store | AES-256-GCM, write-only, `last4`, no plaintext logs; rotation hoãn |
-| SSRF defense | Adversarial integration tests | Chưa có custom endpoints | Bắt buộc vì có `OPENAI_COMPATIBLE`: DNS/IP/rebinding/redirect/size/timeout tests |
+| 10 users, 2 AI jobs/user | Load test | Có `deck-worker` BullMQ; chưa có quota job AI | BullMQ concurrency/load suite |
+| Encrypted API key | Security test/code review | Đã có: `server/src/ai/key-cipher.ts` (AES-256-GCM, `AI_KEY_ENCRYPTION_KEY`), write-only, `last4` | Kiểm tra log không chứa key; rotation hoãn |
+| SSRF defense | Adversarial integration tests | `server/src/ai/url-guard.ts` + `http.test.ts` | Mở rộng test DNS/IP/rebinding/redirect/size/timeout cho `OPENAI_COMPATIBLE` |
 | Ownership | Unauthorized API tests | Group/Share RBAC đã gỡ (Đợt 8.2); chia sẻ môn học chỉ đọc qua `/shared/*` | Mọi Course/Week/Slide/Card/Pack resource |
 | Privacy/consent | E2E + log/object inspection | Strip metadata cho Share đã gỡ cùng photo share (Đợt 8.2) | Ảnh Capture không rời thiết bị; consent ghi rõ text gửi tới provider |
 | Copyright boundary | Manifest/schema tests | Photo share đã gỡ (Đợt 8.2) | Pack must exclude original slide/photo |
@@ -117,7 +115,7 @@ Rubric chấm Card (một người chấm, ghi tên và ngày):
 | Worker reliability | Không tạo trùng khi retry/restart | Integration/chaos test result |
 | Privacy | Không có ảnh gốc/key/OCR text trong log; ảnh Capture không có trên server | Inspection + automated assertions |
 
-Mã `K1`–`K13` tham chiếu bảng lỗi đã biết trong [mvp-readiness](mvp-readiness.md). Đợt 0 (31/10/2026) đã xử lý cả 13 mục trên branch `v2-fix-known-bugs`: client 59 test, server 52 test, typecheck sạch; K2/K3/K4/K13 còn chờ UAT thiết bị. K14–K16 (401 tạm dừng queue, retry Deck `FAILED`, xác nhận Capture offline) sửa ngày 01/11/2026 trên `v2-capture-ocr`: client 67 test, server 80 test; K16 chờ UAT offline. Đợt 3 (Card AI + BYOK, 01/11/2026): client 75 test, server 125 test, smoke Docker với provider FAKE đạt. Đợt 4 (ôn Card, 01/11/2026): client 81 test, server 130 test, smoke Docker `/reviews/sync` + `/cards/due` đạt, ôn một thẻ trên Simulator đã sync lên server. Đợt 5 (Apple Intelligence on-device, 01/11/2026): client 90 test, server 137 test, smoke Docker card-source/drafts đạt; chip bị khoá đúng lý do trên Simulator iOS 18.6; model thật (macOS 26.4) sinh 3 thẻ tiếng Việt trong 4,4 s với prompt của app. Đợt 6 (Apple PCC + DeepSeek, 03/11/2026): client 95 test, server 143 test, smoke Docker DeepSeek (key giả → `AI_PROVIDER_AUTH_FAILED` từ API thật) và PCC (`runtime`, generator, 409 khi lệch runtime, `APPLE_PCC_QUOTA`) đạt; app build bằng Xcode 27.2 chạy trên Simulator iOS 27.2 sau khi chuyển sang UIScene life cycle.
+Mã `K1`–`K16` tham chiếu bảng lỗi đã biết trong [mvp-readiness](mvp-readiness.md); K1–K16 đã sửa, K2/K3/K4/K13/K16 còn chờ UAT thiết bị. Số test, smoke và bằng chứng từng đợt (0–10) nằm ở mvp-readiness và log git; bảng này không lặp lại.
 
 ## 7. Thứ tự cập nhật trace
 

@@ -2,115 +2,63 @@
 
 # StudySnap
 
-Ứng dụng chụp, tổ chức và ôn tập nội dung giảng đường. Repository hiện chứa
-implementation v1 theo hướng photo-first/local-first và đặc tả đích v2 theo hướng
-Course/Week, OCR, khớp slide, thẻ AI có nguồn dẫn và Course Pack.
+Ứng dụng iPhone-first để chụp, tổ chức và ôn tập nội dung giảng đường. Monorepo pnpm:
 
-> **Lưu ý trạng thái:** tài liệu v2 là kiến trúc đích, chưa phải danh sách chức năng
-> đã triển khai. Xem migration guide và traceability trước khi đánh giá readiness.
+- `server/`: NestJS + Prisma/PostgreSQL (Redis, MinIO, BullMQ, deck-worker).
+- `client/`: Expo 57 / React Native 0.86 (development build, không dùng Expo Go).
+- `contracts/openapi.yaml`: hợp đồng API; `deploy/` và `scripts/setup-server.sh`: triển khai.
 
-- [Đặc tả giải pháp StudySnap v2](docs/studysnap-v2-solution-spec.md)
-- [Các bước triển khai MVP iPhone-first](docs/iphone-first-mvp-implementation-steps.md)
-- [Hướng dẫn chuyển đổi repository sang v2](docs/studysnap-v2-repo-migration-guide.md)
-- [Ma trận truy vết yêu cầu](docs/trace.md)
-- [Đánh giá readiness hiện tại](docs/mvp-readiness.md)
-- [Ghi chú lịch sử baseline v1](docs/legacy-v1-notes.md)
-- [Widget iPhone và hướng dẫn kiểm thử](docs/widget-iphone.md)
-- [Hướng dẫn Developer: chạy Server, Client và iPhone Simulator](docs/developer-local-setup.md)
-- [OpenAPI contract v0.2.0](contracts/openapi.yaml)
-- [Biến môi trường client](client/.env.example)
-- [Biến môi trường server](server/.env.example)
+> Tài liệu v2 (`docs/studysnap-v2-solution-spec.md`) là kiến trúc đích; mức triển khai thực tế
+> nằm ở [docs/mvp-readiness.md](docs/mvp-readiness.md).
 
-Khởi động hạ tầng local:
+## Chức năng hiện có
 
-```bash
-docker compose up -d
-docker compose ps
-```
+- **Môn học theo ba loại** (`FULL`, `PHOTO_NOTES`, `TUTOR_FREE`), tuần, tải PDF/PPTX (server ingest bằng
+  LibreOffice + Poppler), slide.
+- **Chụp luôn gắn môn học**: camera, Apple Vision OCR trên máy, xác nhận slide (hoặc `NONE`), thẻ AI nháp
+  có trích dẫn, duyệt trong Draft inbox.
+- **Provider AI tạo thẻ**: Anthropic, OpenAI, OpenAI-compatible, Gemini, DeepSeek (BYOK, key mã hoá),
+  Apple Intelligence trên máy / PCC (PCC chờ entitlement của Apple).
+- **Ôn thẻ** lịch 1/3/7/14 ngày, offline-first (SQLite + outbox); thư viện ảnh cũ (Photo v1) nằm ở Cài đặt.
+- **Gia sư AI (self-host)**: CLI Claude hoặc Codex chạy trong container, host chọn runtime mặc định;
+  luồng thăm dò, điều kiện học, lộ trình dạng sơ đồ node, giảng và kiểm tra. Quyền dùng hai tầng
+  (host bật công tắc, mỗi thành viên tự bật).
+- **Chia sẻ môn học** chỉ đọc cho thành viên cùng server (nhóm, mã mời, chia sẻ ảnh và báo cáo đã gỡ).
+- **Trang `/admin`** (HTML tĩnh): tổng quan, tab "Gia sư AI" (đăng nhập CLI, runtime mặc định), phiên gia
+  sư, trình quản lý DB "Dữ liệu" (không SQL tự do, có audit log). Trang `/status` cho vận hành.
+- Auth JWT + refresh rotation, xoá tài khoản, rate limit `RATE_LIMITED`, bộ deploy production
+  (Caddy HTTPS, backup/restore).
 
-## Trạng thái implementation v1
+## Bắt đầu nhanh
 
-Các chức năng dưới đây là baseline đã có code, không phải coverage của v2 (chi tiết tại
-[ghi chú baseline v1](docs/legacy-v1-notes.md) và [traceability v2](docs/trace.md)):
-
-- Expo mobile: camera, preview, lưu ảnh app-private, SQLite library (từ Đợt 8.3, mọi ảnh mới
-  gắn một môn học đã tạo).
-- Phiên ôn local với confidence, thời gian nhớ lại tối thiểu 3 giây và lịch
-  1/3/7/14 ngày.
-- Thư viện ảnh cũ (Photo v1): theo ngày/môn, tìm kiếm, xem chi tiết, sửa ghi chú và xóa; ảnh cũ
-  vẫn nằm trong lịch ôn. Từ Đợt 8.3 thư viện không nhận ảnh mới, ảnh chụp mới luôn thuộc một môn học.
-- Progress 8 tuần, số thẻ đến hạn, tỉ lệ nhớ, độ hiệu chỉnh và chuỗi ngày mềm.
-- Nhắc ôn cục bộ theo giờ chọn, xuất metadata JSON và xóa dữ liệu cá nhân trên
-  thiết bị.
-- NestJS: env validation, CORS allowlist, trace ID, response envelope và health.
-- PostgreSQL schema + migration cho account, session, môn học, tài liệu, ảnh
-  chụp, thẻ và audit log.
-- JWT access token + opaque refresh token rotation/reuse detection.
-- Đăng xuất và xóa tài khoản server (có xác nhận mật khẩu) trong Cài đặt.
-- System Admin được allowlist qua `ADMIN_EMAILS`.
-- Trang quản trị web `/admin` (không cần build): tình trạng server, đăng nhập
-  CLI của gia sư cho container ngay trên trình duyệt, xem phiên gia sư.
-- Gia sư AI (self-host): CLI của runtime (Claude Code hoặc OpenAI Codex, host chọn một mặc định
-  trong tab "Gia sư AI" của `/admin`) hỏi thăm dò, hỏi điều kiện học, lập lộ trình dạng sơ đồ
-  node, giảng theo tài liệu hoặc ảnh chụp của môn học và kiểm tra từng node. Admin luôn dùng
-  được; thành viên dùng khi host bật công tắc trong `/admin` và tự bật trong Cài đặt. Lộ trình
-  hiện trong khung chat, thẻ gia sư của tuần, phần tổng hợp của môn và màn toàn màn hình; app
-  vẽ bằng `react-native-svg` (thay đổi native: cần build lại app).
-- Trình quản lý DB trên `/admin` (tab Dữ liệu): duyệt bảng, lọc, sửa và xoá bản ghi theo chính sách
-  có kiểm soát, không có SQL tự do; mọi thay đổi ghi audit log.
-- API có rate limit toàn cục cấu hình được và trả mã ổn định `RATE_LIMITED`.
-- Bộ deploy production gồm server image, PostgreSQL/Redis/MinIO, Caddy HTTPS và
-  script backup/restore có bước xác nhận an toàn.
-
-Đánh giá mức sẵn sàng và checklist pilot nằm tại
-[docs/mvp-readiness.md](docs/mvp-readiness.md).
-
-Thiết lập lần đầu trên máy có Node.js 22 và pnpm:
+Yêu cầu Node.js 22, pnpm 10.19.0 (Corepack), Docker.
 
 ```bash
 cp server/.env.example server/.env
 cp client/.env.example client/.env
 pnpm install
-docker compose up -d
+docker compose up -d                                   # postgres, redis, minio
 pnpm --filter @studysnap/server prisma:migrate
-pnpm --filter @studysnap/server db:seed
-pnpm dev:server
+pnpm --filter @studysnap/server db:seed                # owner@ / member@studysnap.local, StudySnapDev123!
+pnpm dev:server                                        # terminal 1
+pnpm dev:client                                        # terminal 2 (cần development build: pnpm dev:client:ios)
+pnpm typecheck && pnpm test                            # kiểm tra
 ```
 
-Tài khoản seed dành riêng cho local development:
-
-```text
-owner@studysnap.local  / StudySnapDev123!
-member@studysnap.local / StudySnapDev123!
-```
-
-Terminal khác chạy mobile development build:
+Chạy cả stack bằng Docker (API + deck-worker) cho iPhone cùng LAN hoặc production:
 
 ```bash
-pnpm dev:client
+docker compose --profile app up -d --build             # project studysnap-local
+scripts/setup-server.sh local|production
 ```
 
-Chạy cả stack bằng Docker (API, deck-worker có sẵn LibreOffice + Poppler) cho
-iPhone cùng mạng LAN, hoặc production trên Linux có domain thật:
+## Tài liệu
 
-```bash
-scripts/setup-server.sh local        # http://<IP-LAN>:3000/v1 + /status
-scripts/setup-server.sh production   # sinh secret, Caddy TLS, https://<API_DOMAIN>/v1
-```
-
-Chi tiết, trang trạng thái `/status`, trang quản trị `/admin` và cách bật gia sư
-(Claude Agent hoặc Codex): [docs/deployment.md](docs/deployment.md).
-
-Triển khai production thủ công sau khi DNS của `API_DOMAIN` và `MEDIA_DOMAIN` cùng trỏ về
-máy chủ:
-
-```bash
-cp deploy/.env.production.example deploy/.env.production
-# Điền secret thật và allowlist ADMIN_EMAILS, sau đó:
-docker compose --env-file deploy/.env.production \
-  -f deploy/docker-compose.production.yml up -d --build
-curl -fsS "https://$(sed -n 's/^API_DOMAIN=//p' deploy/.env.production)/v1/health/ready"
-```
-
-Chi tiết backup, restore và checklist sau deploy nằm trong
-[hướng dẫn developer](docs/developer-local-setup.md) và các script trong `deploy/`.
+- [Developer: chạy Server, Client, Simulator](docs/developer-local-setup.md)
+- [Triển khai server, `/admin`, `/status`, gia sư Claude/Codex](docs/deployment.md)
+- [Trạng thái và checklist nghiệm thu](docs/mvp-readiness.md)
+- [Đặc tả v2](docs/studysnap-v2-solution-spec.md), [các bước MVP](docs/iphone-first-mvp-implementation-steps.md),
+  [migration guide](docs/studysnap-v2-repo-migration-guide.md), [truy vết yêu cầu](docs/trace.md)
+- [Widget iPhone](docs/widget-iphone.md), [ghi chú baseline v1](docs/legacy-v1-notes.md),
+  [spike Antigravity (không hỗ trợ)](docs/antigravity-runtime-spike.md)
+- [OpenAPI](contracts/openapi.yaml), [env client](client/.env.example), [env server](server/.env.example)
