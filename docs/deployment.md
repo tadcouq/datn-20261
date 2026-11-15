@@ -1,33 +1,29 @@
-# StudySnap — triển khai server (local LAN và production)
+# StudySnap — triển khai production
 
-Cập nhật 13/11/2026. Hai cách chạy dùng chung một image `server/Dockerfile` (API và
-deck-worker). Image đã cài sẵn LibreOffice Impress, Poppler (`pdfinfo`, `pdftoppm`,
-`pdftotext`) và font DejaVu/Liberation; bước build **dừng với lỗi** nếu thiếu một
-trong các công cụ này, nên không có trường hợp server chạy mà upload tài liệu mới
-phát hiện thiếu tool.
+Cập nhật 13/11/2026. Tài liệu này chỉ nói về production (domain thật, Caddy HTTPS). Chạy local và thử trên
+iPhone cùng Wi-Fi (`scripts/setup-server.sh local`) xem [development.md](development.md). API và deck-worker
+dùng chung một image `server/Dockerfile`, đã cài sẵn LibreOffice Impress, Poppler và font DejaVu/Liberation;
+bước build dừng với lỗi nếu thiếu tool.
 
-## 1. Chọn cách chạy
+## 1. Tổng quan
 
-| | Local LAN (thử trên iPhone cùng Wi-Fi) | Production (domain thật) |
-|---|---|---|
-| Lệnh | `scripts/setup-server.sh local` | `scripts/setup-server.sh production` |
-| Compose | `docker-compose.yml`, profile `app` | `deploy/docker-compose.production.yml` |
-| URL API cho app | `http://<IP-LAN>:3000/v1` | `https://<API_DOMAIN>/v1` |
-| Ảnh/thumbnail (presigned) | `http://<IP-LAN>:19000` | `https://<MEDIA_DOMAIN>` |
-| TLS | Không | Caddy tự lấy chứng chỉ Let's Encrypt |
-| Secret | Cố định, chỉ cho local | Script sinh bằng `openssl rand`, ghi `deploy/.env.production` (mode 600, git-ignored) |
-| Tài khoản test | `owner@studysnap.local` / `StudySnapDev123!` (seed) | Không seed; người dùng tự đăng ký trong app |
-| Trang trạng thái | `http://<IP-LAN>:3000/status` (mở) | `https://<API_DOMAIN>/status?token=<STATUS_PAGE_TOKEN>` |
-| Trang quản trị | `http://<IP-LAN>:3000/admin` | `https://<API_DOMAIN>/admin` (đăng nhập bằng email trong `ADMIN_EMAILS`) |
+| | Production |
+|---|---|
+| Lệnh | `scripts/setup-server.sh production` |
+| Compose | `deploy/docker-compose.production.yml` (postgres, redis, minio, server, deck-worker, caddy) |
+| URL API cho app | `https://<API_DOMAIN>/v1` |
+| Ảnh/thumbnail (presigned) | `https://<MEDIA_DOMAIN>` |
+| TLS | Caddy tự lấy chứng chỉ Let's Encrypt |
+| Secret | Script sinh bằng `openssl rand`, ghi `deploy/.env.production` (mode 600, git-ignored) |
+| Tài khoản | Không seed; người dùng tự đăng ký trong app |
+| Trang trạng thái | `https://<API_DOMAIN>/status?token=<STATUS_PAGE_TOKEN>` |
+| Trang quản trị | `https://<API_DOMAIN>/admin` (email trong `ADMIN_EMAILS`) |
 
-`localhost` chỉ dùng được cho Simulator trên cùng máy Mac. iPhone thật phải dùng IP
-LAN (local) hoặc domain (production), vì presigned URL của thumbnail được ký bằng
-`S3_PUBLIC_ENDPOINT`.
+iPhone thật phải dùng domain, vì presigned URL của thumbnail được ký bằng `S3_PUBLIC_ENDPOINT`.
 
-## 2. Production trên Linux
+## 2. Cài đặt trên Linux
 
-Yêu cầu: máy Linux có cổng 80/443 mở, DNS `A`/`AAAA` của `API_DOMAIN` và
-`MEDIA_DOMAIN` trỏ về máy.
+Yêu cầu: máy Linux có cổng 80/443 mở, DNS `A`/`AAAA` của `API_DOMAIN` và `MEDIA_DOMAIN` trỏ về máy.
 
 ```bash
 git clone <repo> studysnap && cd studysnap
@@ -36,16 +32,21 @@ scripts/setup-server.sh production
 
 Script sẽ:
 
-1. Cài Docker Engine và compose plugin nếu chưa có. Script hỏi trước khi chạy `get.docker.com`.
+1. Cài Docker Engine và compose plugin nếu chưa có (hỏi trước khi chạy `get.docker.com`).
 2. Hỏi domain và email admin, sinh mật khẩu Postgres/MinIO, JWT secret, `STATUS_PAGE_TOKEN`.
-3. `docker compose up -d --build`, gồm build image có LibreOffice và Poppler, chạy `prisma migrate deploy`.
+3. `docker compose up -d --build` (build image có LibreOffice và Poppler, chạy `prisma migrate deploy`).
 4. Chờ `/v1/health/ready` trong container, thử HTTPS công khai, rồi in URL API và trang trạng thái.
 
-Chạy lại script thì file `.env.production` cũ được giữ nguyên. Lệnh này cũng dùng để
-cập nhật sau khi `git pull`. Sao lưu file env cùng bản backup (`deploy/backup.sh`):
-mất file này thì không đọc lại được dữ liệu MinIO/Postgres.
+Chạy lại script thì `.env.production` cũ được giữ nguyên.
 
-Không dùng script thì làm thủ công (sau khi DNS đã trỏ về máy):
+### Biến môi trường
+
+Mẫu đầy đủ ở `deploy/.env.production.example`: `API_DOMAIN`, `MEDIA_DOMAIN`, `ADMIN_EMAILS` (allowlist System Admin),
+`CORS_ORIGINS`, `POSTGRES_PASSWORD`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `MINIO_ROOT_USER`,
+`MINIO_ROOT_PASSWORD`, `STATUS_PAGE_TOKEN` (≥16 ký tự), `AI_KEY_ENCRYPTION_KEY`, `AI_SYSTEM_*` (provider hệ thống
+sinh Card). Biến của gia sư xem §6 và §7.
+
+### Cài thủ công (sau khi DNS đã trỏ về máy)
 
 ```bash
 cp deploy/.env.production.example deploy/.env.production
@@ -55,49 +56,45 @@ docker compose --env-file deploy/.env.production \
 curl -fsS "https://$(sed -n 's/^API_DOMAIN=//p' deploy/.env.production)/v1/health/ready"
 ```
 
-Backup và restore dùng `deploy/backup.sh` và `deploy/restore.sh`.
+## 3. Nâng cấp sau khi `git pull`
 
-### Nâng cấp sau khi `git pull`
-
-Luôn build lại image `api` và `deck-worker` để `prisma migrate deploy` chạy trước khi dùng bản app mới;
-container còn chạy image cũ thì API thiếu cột/bảng và app báo lỗi thao tác database. Local:
-`docker compose --profile app up -d --build`. Production: chạy lại lệnh compose ở trên (có `--build`)
-hoặc `scripts/setup-server.sh production`.
+Luôn build lại image `server` và `deck-worker` để `prisma migrate deploy` chạy trước khi dùng bản app mới;
+container còn chạy image cũ thì API thiếu cột/bảng và app báo lỗi thao tác database. Chạy lại lệnh compose ở
+trên (có `--build`) hoặc `scripts/setup-server.sh production`.
 
 Migration gần đây: `20261112090000_tutor_access`, `20261112100000_remove_groups_shares`,
 `20261112110000_course_mode`, `20261112120000_course_sharing`, `20261113090000_tutor_prefs_roadmap`,
 `20261113100000_tutor_runtime` (cột `server_settings.tutor_runtime`, mặc định `CLAUDE_CLI`).
 
-App có `react-native-svg` (native): build lại dev build hoặc bản Release, không chỉ tải lại JS, và đóng gói
-lại IPA trước khi phát hành.
+App có `react-native-svg` (native): build lại dev build hoặc bản Release, không chỉ tải lại JS, và đóng gói lại
+IPA trước khi phát hành (xem [development.md](development.md) mục Build iOS).
 
-**Dọn ảnh chia sẻ cũ (một lần, sau khi gỡ nhóm/chia sẻ ảnh).** Ảnh chia sẻ cũ vẫn nằm trong MinIO dưới
-prefix `groups/` và không còn bảng nào trỏ tới:
+**Dọn ảnh chia sẻ cũ (một lần, sau khi gỡ nhóm/chia sẻ ảnh).** Ảnh chia sẻ cũ vẫn nằm trong MinIO dưới prefix
+`groups/` và không còn bảng nào trỏ tới:
 
 ```bash
-# Production (image đã build, dùng env của container)
 docker compose --env-file deploy/.env.production -f deploy/docker-compose.production.yml \
   exec -w /app/server server node dist/scripts/cleanup-group-shares.js
-# Local LAN
-docker compose exec -w /app/server api node dist/scripts/cleanup-group-shares.js
-# Ngoài Docker, đọc server/.env
-pnpm --filter @studysnap/server run cleanup:group-shares
 ```
 
-Lệnh in số object đã xoá, chỉ đọc cấu hình storage (không đọc database), chạy trước hay sau migration đều
-được và chạy lại an toàn (`Removed 0`). Tài liệu và ảnh của tài khoản nằm dưới `users/<id>/`, không bị đụng tới.
+Ngoài Docker (đọc `server/.env`): `pnpm --filter @studysnap/server run cleanup:group-shares`. Lệnh in số object
+đã xoá, chỉ đọc cấu hình storage (không đọc database), chạy trước hay sau migration đều được và chạy lại an toàn
+(`Removed 0`). Tài liệu và ảnh của tài khoản nằm dưới `users/<id>/`, không bị đụng tới.
 
-## 3. Worker chạy ngoài Docker
+## 4. Backup và restore
+
+Sao lưu Postgres (`pg_dump -Fc`) và MinIO (tar) vào thư mục tuyệt đối, kèm checksum:
 
 ```bash
-scripts/setup-server.sh native   # hoặc: sh scripts/install-deck-tools.sh
+sh deploy/backup.sh /absolute/backup/directory
+CONFIRM_RESTORE=studysnap-production sh deploy/restore.sh /absolute/postgres.dump /absolute/minio.tar.gz
 ```
 
-Script hỗ trợ apt (Debian/Ubuntu), dnf (Fedora/RHEL), apk (Alpine) và brew (macOS),
-sau đó in version từng tool. Trên macOS cần đặt
-`LIBREOFFICE_BIN=/Applications/LibreOffice.app/Contents/MacOS/soffice` trong `server/.env`.
+Restore xoá database và `/data/studysnap-media` hiện có rồi nạp lại; sau đó restart server và kiểm tra
+`/v1/health/ready`. Sao lưu cả `deploy/.env.production` cùng bản backup: mất file này thì không đọc lại được dữ
+liệu MinIO/Postgres.
 
-## 4. Trang trạng thái `/status`
+## 5. Vận hành: `/status`, `/admin`, phiên bản app
 
 Route nằm ngoài prefix `/v1`: `GET /status` (HTML, tự làm mới 10 giây, hỗ trợ dark
 mode) và `GET /status.json`. Trang hiển thị:
@@ -115,7 +112,6 @@ mode) và `GET /status.json`. Trang hiển thị:
 Bảo vệ:
 - Đặt `STATUS_PAGE_TOKEN` (≥16 ký tự) thì bắt buộc gửi `?token=` hoặc `Authorization: Bearer`.
 - Production không đặt token thì route trả 404.
-- Môi trường development không có token thì trang mở.
 
 Trang không đọc Docker socket. Trạng thái "container" được suy ra từ kết nối dịch vụ
 và heartbeat, nên không cấp quyền root trên host cho API.
@@ -128,8 +124,7 @@ lấy từ commit đang build qua `client/app.config.js`. Build ngoài repo thì
 
 ### Trang quản trị `/admin`
 
-Trang này do container `api` (local) hoặc `server` (production) phục vụ sẵn, không cần bật thêm gì:
-`scripts/setup-server.sh local` hoặc `production` in ra địa chỉ `/admin` khi chạy xong.
+Trang này do container `server` phục vụ sẵn, không cần bật thêm gì; `scripts/setup-server.sh production` in địa chỉ `/admin` khi chạy xong.
 
 Trang web tĩnh (không framework, không bước build), nằm ngoài prefix `/v1`. Đăng nhập bằng
 tài khoản StudySnap có email trong `ADMIN_EMAILS`; tài khoản khác bị từ chối. Token chỉ lưu trong
@@ -146,14 +141,11 @@ API phía sau là `/v1/admin/*` (JWT + `ADMIN_EMAILS`); tab Gia sư AI dùng `/v
 (`COURSE_SHARING_CHANGED`) đều ghi `audit_logs`. Sửa và xoá bản ghi trong tab Dữ liệu ghi `DB_ROW_UPDATED`
 và `DB_ROW_DELETED`.
 
-## 5. Client trỏ tới server nào
+### Client trỏ tới server nào
 
-- Build: `EXPO_PUBLIC_API_BASE_URL=https://<API_DOMAIN>/v1` (production) hoặc
-  `http://<IP-LAN>:3000/v1` (local) được nhúng lúc build.
-- Lúc chạy: màn hình đăng nhập hiển thị máy chủ đang dùng. Nút **Cài đặt** (có cả
-  trước khi đăng nhập) gồm ngôn ngữ, giao diện và Dev mode để đổi URL API mà không
-  cần build lại. Khi server chuyển từ local sang domain thật, chỉ cần nhập URL mới ở đó.
-- Không kết nối được thì màn đăng nhập báo lỗi kèm URL máy chủ và gợi ý đổi trong Cài đặt.
+Build nhúng `EXPO_PUBLIC_API_BASE_URL=https://<API_DOMAIN>/v1`. Lúc chạy, **Cài đặt** (có cả trước khi đăng nhập)
+có Dev mode để đổi URL API mà không cần build lại (xem [development.md](development.md)). Không kết nối được thì
+màn đăng nhập báo lỗi kèm URL máy chủ và gợi ý đổi trong Cài đặt.
 
 ## 6. Claude Agent (server)
 
@@ -170,7 +162,7 @@ claude.ai/hạn mức gói Claude để phục vụ người khác. Server khôn
 nguồn xác thực không phải `api-key`, `/admin` chỉ hiện cảnh báo và chủ host tự chịu trách nhiệm.
 
 1. Bật: đặt `CLAUDE_AGENT_ENABLED=true` (tuỳ chọn `CLAUDE_CLI_MODEL=sonnet|opus|haiku`) rồi
-   `docker compose --profile app up -d --build api`. Image cài sẵn Claude Code CLI 2.1.311.
+   `docker compose --env-file deploy/.env.production -f deploy/docker-compose.production.yml up -d --build server`. Image cài sẵn Claude Code CLI 2.1.311.
 2. Đăng nhập (khuyến nghị dùng trình duyệt): mở `/admin`, vào tab **Gia sư AI**, thẻ Claude Agent, bấm **Đăng nhập Claude Agent**.
    Server chạy `claude auth login` trong container và đưa ra link đăng nhập Claude. Mở link,
    cho phép, sao chép mã mà trang Claude hiện ra, dán vào ô rồi bấm **Xác nhận mã**. Phiên đăng nhập
@@ -178,7 +170,7 @@ nguồn xác thực không phải `api-key`, `/admin` chỉ hiện cảnh báo v
    Thông tin đăng nhập (credentials và `.claude.json`) nằm trong volume `claude_home`
    (`CLAUDE_CONFIG_DIR=/home/node/.claude`), giữ qua các lần build lại và restart.
    Cách khác:
-   - `docker compose exec api claude auth login`.
+   - `docker compose --env-file deploy/.env.production -f deploy/docker-compose.production.yml exec server claude auth login`.
    - Chạy `claude setup-token` trên máy cá nhân, đặt kết quả vào `CLAUDE_CODE_OAUTH_TOKEN` trong `.env`.
      Khi biến này (hoặc `ANTHROPIC_API_KEY`) có giá trị thì nó được ưu tiên hơn đăng nhập CLI; trang `/admin` sẽ cảnh báo.
 3. Kiểm tra: bấm **Kiểm tra lại** trong `/admin`, hoặc
@@ -208,20 +200,19 @@ gia sư qua một MCP server ở `127.0.0.1` có bearer token riêng. Tiến tr�
 `HOME`, `LANG`, `CLAUDE_CONFIG_DIR`, proxy, `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`; không nhận secret của
 server. Tiến trình tự dừng sau `CLAUDE_IDLE_MS` (10 phút) không hoạt động; câu trả lời tiếp theo
 mở lại tiến trình và phát lại lịch sử từ database.
-
 ## 7. Codex và runtime mặc định (server)
 
 Ngoài Claude Agent, server có runtime **Codex** (`codex` CLI của OpenAI, id `CODEX_CLI`). Mỗi runtime được
 đăng nhập riêng trong `/admin`, còn **runtime mặc định** là một lựa chọn cho cả server: buổi học mới dùng
 runtime đó, buổi đang dở và buổi cũ giữ runtime lúc bắt đầu. Chưa có runtime nào được chọn thì mặc định là Claude Agent.
 
-Bật Codex (đặt trong `.env` hoặc môi trường của `api`):
+Bật Codex (đặt trong `.env` hoặc môi trường của `server`):
 
 - `CODEX_AGENT_ENABLED=true` (mặc định `false`). Tắt thì Codex không sẵn sàng và không chọn làm mặc định được.
 - `CODEX_BIN` (mặc định `codex`), `CODEX_CLI_MIN_VERSION` (mặc định `0.163.0`; dưới bản này là `update-required`),
   `CODEX_MODEL` (để trống thì dùng model mặc định của CLI).
 - `OPENAI_API_KEY`: nếu có, server truyền cho CLI và coi Codex đã đăng nhập; khi đó không cần luồng đăng nhập trong `/admin`.
-- Image `api` cài sẵn `@openai/codex@0.163.0` và mount volume `codex_home` tại `/home/node/.codex`
+- Image `server` cài sẵn `@openai/codex@0.163.0` và mount volume `codex_home` tại `/home/node/.codex`
   (`CODEX_HOME`), nên đăng nhập giữ qua các lần build lại và restart.
 
 Đăng nhập Codex: mở `/admin`, tab **Gia sư AI**, thẻ Codex, bấm **Đăng nhập Codex**. Server chạy
@@ -241,4 +232,4 @@ mới có trong `docker-compose.yml` (local). Muốn dùng Codex ở production 
 production.
 
 Trạng thái kiểm chứng: đăng nhập Codex từ `/admin` và một buổi học trên Codex chưa được chạy thật; các
-bước trên theo thiết kế. Xem [mvp-readiness.md](mvp-readiness.md).
+bước trên theo thiết kế. Xem [status.md](status.md).

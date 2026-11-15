@@ -8,9 +8,6 @@
 - `client/`: Expo 57 / React Native 0.86 (development build, không dùng Expo Go).
 - `contracts/openapi.yaml`: hợp đồng API; `deploy/` và `scripts/setup-server.sh`: triển khai.
 
-> Tài liệu v2 (`docs/studysnap-v2-solution-spec.md`) là kiến trúc đích; mức triển khai thực tế
-> nằm ở [docs/mvp-readiness.md](docs/mvp-readiness.md).
-
 ## Chức năng hiện có
 
 - **Môn học theo ba loại** (`FULL`, `PHOTO_NOTES`, `TUTOR_FREE`), tuần, tải PDF/PPTX (server ingest bằng
@@ -54,11 +51,7 @@ scripts/setup-server.sh local|production
 
 ## Tài liệu
 
-- [Developer: chạy Server, Client, Simulator](docs/developer-local-setup.md)
-- [Triển khai server, `/admin`, `/status`, gia sư Claude/Codex](docs/deployment.md)
-- [Trạng thái và checklist nghiệm thu](docs/mvp-readiness.md)
-- [Đặc tả v2](docs/studysnap-v2-solution-spec.md), [các bước MVP](docs/iphone-first-mvp-implementation-steps.md),
-  [migration guide](docs/studysnap-v2-repo-migration-guide.md), [truy vết yêu cầu](docs/trace.md)
-- [Widget iPhone](docs/widget-iphone.md), [ghi chú baseline v1](docs/legacy-v1-notes.md),
-  [spike Antigravity (không hỗ trợ)](docs/antigravity-runtime-spike.md)
-- [OpenAPI](contracts/openapi.yaml), [env client](client/.env.example), [env server](server/.env.example)
+- [docs/status.md](docs/status.md): trạng thái triển khai, checklist nghiệm thu và lịch sử.
+- [docs/architecture.md](docs/architecture.md): kiến trúc, đặc tả v2, truy vết yêu cầu, widget.
+- [docs/development.md](docs/development.md): chạy Server, Client, Simulator và build iOS.
+- [docs/deployment.md](docs/deployment.md): triển khai production, `/admin`, `/status`, gia sư Claude/Codex.
