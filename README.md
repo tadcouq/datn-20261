@@ -51,6 +51,7 @@ scripts/setup-server.sh local|production
 
 ## Tài liệu
 
+- [AGENTS.md](AGENTS.md) (bản sao: [docs/agent-rules.md](docs/agent-rules.md)): quy tắc lập kế hoạch, kiểm tra và sửa lỗi cho agent/model tiếp tục dự án.
 - [docs/status.md](docs/status.md): trạng thái triển khai, checklist nghiệm thu và lịch sử.
 - [docs/architecture.md](docs/architecture.md): kiến trúc, đặc tả v2, truy vết yêu cầu, widget.
 - [docs/development.md](docs/development.md): chạy Server, Client, Simulator và build iOS.
