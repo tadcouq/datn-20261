@@ -20,3 +20,4 @@ coverage/
 *.sqlite
 *.db
 graphify-out/
+archify/
