@@ -23,8 +23,10 @@ You start with no context, and the documents can lag behind the code. Establish 
   your work.
 - Work on a new branch in your own git worktree, stacked on the newest branch. The owner and other
   agents may be using the main checkout at the same time.
-- A knowledge graph of the repository (graphify) may exist in `graphify-out/` of the main checkout.
-  You may use it to find your way around faster. Section 6 says how to use it and when to rebuild it.
+- A knowledge graph of the repository (graphify) is kept in the main checkout. You may use it to find
+  your way around faster. Section 6 says how to use it and when to rebuild it.
+- Section 7 is the standard for the code you write. Section 8 covers working next to other agents and
+  keeping your context small.
 
 ## 2. Plan
 
@@ -141,22 +143,27 @@ Using it is optional. If the command or the graph is missing, work with search a
 
 ### 6.1 Where the graph is and how far to trust it
 
-- The output is `graphify-out/` in the main checkout: `graph.json`, `GRAPH_REPORT.md` (overview, hubs,
-  communities) and `graph.html`. The folder is in `.gitignore`, so a fresh worktree does not have it.
-- The graph is a snapshot of whatever the main checkout held when it was built. The first line of
-  `GRAPH_REPORT.md` gives the build date, and `docs/status.md` section 1 records which branch it was
-  built from and whether it is current. Read both before you rely on it.
+- A graph is a folder with `graph.json`, `GRAPH_REPORT.md` (overview, hubs, communities) and
+  `graph.html`. The graphs live in the main checkout and are not in git (`graphify-out/` and `.claude/`
+  are both ignored), so a fresh worktree does not have them.
+- The "Graphify" line in `docs/status.md` section 1 gives the folder of the current graph, the branch
+  and date it was built from, and whether it is current. Read it before you rely on a graph. As of
+  17/11/2026 the current graph is `.claude/graphify-out-dot10/`. The older `graphify-out/` at the root
+  describes an earlier tree (it still has the groups module and lacks `server/src/ai`); do not use it
+  for current work.
+- A graph is a snapshot of the tree it was built from. The first line of `GRAPH_REPORT.md` gives the
+  build date.
 - A graph answer is a lead. It tells you where to look; the code and `git log` remain the truth
   (section 1). Open every file the graph names before you describe or change it, and do not cite the
   graph as evidence in a check (section 3).
 
 ### 6.2 Using it
 
-Run these from your worktree and point `--graph` at the main checkout. `git worktree list` prints the
-main checkout on its first line.
+Run these from your worktree and point `--graph` at the current graph in the main checkout.
+`git worktree list` prints the main checkout on its first line.
 
 ```bash
-G="<main checkout>/graphify-out/graph.json"
+G="<main checkout>/.claude/graphify-out-dot10/graph.json"
 graphify query "how does the tutor pick a runtime" --graph "$G"   # broad context for a question
 graphify explain "TutorRuntimeRegistry" --graph "$G"              # one node and its neighbours
 graphify path "TutorRuntimeRegistry" "CodexTutorRuntime" --graph "$G"  # how two things connect
@@ -164,14 +171,14 @@ graphify affected "TutorRuntime" --graph "$G"                     # what a chang
 ```
 
 Node names must match the graph; when a name is not found, run `query` first and copy the label from
-its output. If the graph in the main checkout is stale and you need a current one for your own work,
-run `graphify update .` in your worktree. It parses the code only, needs no LLM, takes under a minute,
+its output. If the current graph is stale and you need a fresh one for your own work, run
+`graphify update .` in your worktree. It parses the code only, needs no LLM, takes under a minute,
 and writes an ignored `graphify-out/` that belongs to that worktree and disappears with it.
 
 ### 6.3 After a large change: note whether a rebuild is needed
 
-When your work is done, decide whether the graph in the main checkout still describes the code, and
-write the answer down. A rebuild is needed when the change did any of these:
+When your work is done, decide whether the current graph still describes the code, and write the
+answer down. A rebuild is needed when the change did any of these:
 
 - added, removed, renamed or moved a module, a screen or a set of files;
 - changed `contracts/openapi.yaml` or the Prisma schema;
@@ -184,16 +191,111 @@ There are two kinds of rebuild. Say which one applies:
 
 | What changed | Rebuild | Cost |
 |---|---|---|
-| Code only | `graphify update .` in the main checkout | No LLM, under a minute |
+| Code only | `graphify update .` in a checkout of the newest branch | No LLM, under a minute |
 | Documents, or a first full build | `/graphify . --update` (or `/graphify .`) in the assistant | LLM tokens |
 
-Record the result in the "Graphify" line of `docs/status.md` section 1: the date, the branch the graph
-was built from, and either "current" or "rebuild needed" with the kind and the reason. Repeat it in
-your final report with the command to run.
+Both write `graphify-out/` in the folder they run in. Record the result in the "Graphify" line of
+`docs/status.md` section 1: the folder of the current graph, the date, the branch it was built from,
+and either "current" or "rebuild needed" with the kind and the reason. Repeat it in your final report
+with the command to run.
 
-The graph must be built from the checkout that holds the code it describes, so the rebuild happens in
-the main checkout once your branch is checked out there. Do not run it there from a worktree session:
-the main checkout may hold another branch, and the owner or another agent may be using it. Leave the
-note and the command for the owner. Run the code-only rebuild yourself only when you are working in
-the main checkout or the owner asks. The document rebuild spends LLM tokens, so it is always the
-owner's call (section 2, rule 6).
+A graph must be built from a checkout that holds the code it describes. Do not rebuild in the main
+checkout from a worktree session: it may hold another branch, and the owner or another agent may be
+using it. Leave the note and the command for the owner. Run the code-only rebuild yourself only when
+you are working in the main checkout or the owner asks. The document rebuild spends LLM tokens, so it
+is always the owner's call (section 2, rule 6).
+
+## 7. Write the smallest complete change
+
+This is the standard for every change, and above all for code. Sections 2 to 4 still apply; where they
+ask for more (a test written first, a check on the simulator), they win.
+
+### 7.1 Before you write
+
+Read the task and the code it touches. List every place your change must reach: callers, tests,
+fixtures, config, exports. Check what your change could break for users: data it would destroy or
+expose, callers that stop working. That is scope. Extra features are not.
+
+### 7.2 The smallest complete change
+
+Take the first option that fully works:
+
+1. Does it need to exist? Skip features, options and flexibility nobody asked for, and name them in one
+   line. A vague request ("build me X") gets the smallest version that does the core job.
+2. Already in this codebase (a helper, component, service, pattern)? Use it the way the surrounding
+   code does.
+3. Standard library or a platform feature? Use it, unless the project has its own. A house component
+   (`client/src/components/ui/`) beats a native widget.
+4. An installed dependency? Use it. Never add a dependency for a few lines.
+5. Can it be one line a reader gets at a glance? One line.
+6. Otherwise: the minimum code that works.
+
+Be lazy about the solution, never about the change itself: finish every part the task needs, including
+the callers, tests and fixtures your change breaks.
+
+- No abstraction, wrapper, type conversion, option, config, boilerplate or "for later" code nobody
+  asked for. Keep values in the form the platform already gives you. Deletion beats addition. Keep the
+  structure the codebase already has: its layers, interfaces and conventions.
+- The shortest working diff wins, once you know everything it must touch. A one-liner that needs
+  decoding is not short.
+- Comment only the why the code cannot show, in one line.
+- Bug fix: before you edit, grep every caller of the function you touch, then fix the root cause once
+  in the shared code.
+- Code you move or merge keeps its error handling and validation.
+- Between options of equal size, take the one that is correct on edge cases.
+- Lazy code without its check is unfinished: new non-trivial logic (a branch, a loop, a parser, money
+  or security, or a whole new script or app) leaves one small test or an assert-based self-check.
+  Trivial changes need none.
+- A shortcut with a known limit gets a code comment in this form:
+  `shortcut: <the limit>, <when to upgrade>`.
+- Never cut: validation at trust boundaries, error handling that prevents data loss, security,
+  accessibility, the calibration real hardware needs, anything the user asked for.
+
+The text of this section comes from the ponytail plugin (MIT, © 2026 DietrichGebert), which the owner
+has installed; in Claude Code the `ponytail` skill applies the same rules.
+
+## 8. Other agents, and a small context
+
+Several agents often work on this repository at the same time, each in its own session. Every token an
+agent reads is paid for again on each later turn, so a small context is cheaper and also keeps the
+agent accurate.
+
+### 8.1 Working next to other agents
+
+- One agent, one worktree, one branch (section 1). Do not edit, reset or delete another agent's
+  worktree or branch, and leave the main checkout to the owner.
+- Split parallel work so that the file sets do not overlap. The files everyone touches
+  (`contracts/openapi.yaml`, the Prisma schema and migrations, `docs/status.md`, the i18n strings)
+  belong to one agent at a time; change them last and keep the hunk small so the branches merge
+  cleanly.
+- The machine has one Docker stack (`studysnap-local`), one local Postgres and one Simulator. A
+  rebuild, a migration or a simulator run by two agents at once corrupts both results. If another
+  agent may be using them, do the checks you can do alone (`pnpm typecheck`, `pnpm test`) and list the
+  rest under "Chưa kiểm chứng" for one agent to run at the end.
+- Subagents run on Sonnet unless the owner names another model for the task (in Claude Code: pass
+  `model: "sonnet"` on every Agent call).
+- Spawn a subagent only for work that is noisy and separable: a wide search, a log trawl, an
+  independent slice. A subagent starts cold and reads the context again, so for a small task it costs
+  more than doing the work yourself.
+- Brief a subagent so that it does not have to rediscover anything: the goal, the exact paths, the
+  fixed decisions that apply, what done means, and the form of the answer (conclusions with
+  `path:line`, no file dumps, a length limit).
+- Coordination between agents goes through git and `docs/status.md`. What is only in a chat is lost
+  when the session ends.
+
+### 8.2 Keeping the context small
+
+- Read `docs/status.md`, then only the document and the files the task needs. Do not read the whole
+  `docs/` folder or a whole module to "get oriented".
+- Find before you read: use the graph (section 6) or a search to get `path:line`, then read that part
+  of the file. Do not read a file again that you have already read in this session.
+- Keep command output short. Send long output to a file and read the end of it or search it: test
+  runs, `xcodebuild`, `docker compose build`, `pnpm install`. The line you need is the failure or the
+  summary.
+- Do not paste a large diff, log or file into your messages or into a subagent's brief. Give the path.
+- Push a noisy investigation into a subagent and keep only its conclusion (section 8.1).
+- One task per session. When a slice is committed and recorded in `docs/status.md`, the next slice can
+  start from a compacted or fresh context; the documents carry the state, the chat does not need to.
+- Load a skill, a plugin tool or an MCP server only when the task needs it.
+- Write reports and commit messages once, short, in the form section 5 asks for. Do not repeat the
+  same summary after every step.
