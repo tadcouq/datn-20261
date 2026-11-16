@@ -1,6 +1,8 @@
 # StudySnap — hiện trạng và lịch sử
 
-Cập nhật gần nhất: **13/11/2026**, nhánh `dot10-tutor-runtimes` (xếp chồng trên `dot9-tutor-roadmap`, rồi `v2-ai-test`; hai nhánh sau chưa push).
+Cập nhật gần nhất: **17/11/2026**, nhánh `demo`. Từ 17/11/2026 `demo` là nhánh làm việc chính: mọi việc commit lên `demo`, hạn chế tạo nhánh mới (quy tắc: [agent-rules](agent-rules.md) mục 1). `demo` xếp chồng trên `dot10-tutor-runtimes`, `dot9-tutor-roadmap`, rồi `v2-ai-test`.
+
+Sơ đồ kiến trúc runtime (Archify) nằm ở `archify/studysnap-runtime-architecture.html` trong checkout chính; thư mục `archify/` không đưa vào git (bỏ qua qua `.git/info/exclude`).
 
 Tài liệu liên quan: [README](../README.md), [kiến trúc](architecture.md), [phát triển](development.md), [triển khai](deployment.md).
 

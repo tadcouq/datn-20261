@@ -15,14 +15,15 @@ You start with no context, and the documents can lag behind the code. Establish 
 - Read `docs/status.md` first. It holds the current state, what has been verified, the assumptions that
   wait for the owner, the history by batch ("Đợt") and the known bugs. Then read
   `docs/architecture.md`, `docs/development.md` or `docs/deployment.md` as the task needs.
-- Check which branch holds the newest code with `git branch -a --sort=-committerdate` and `git log`.
-  As of 16/11/2026 the newest code is the stack `v2-ai-test` → `dot9-tutor-roadmap` →
-  `dot10-tutor-runtimes`. The `v2` branch stops before Đợt 7 and carries only a short summary for the
-  owner (`docs/progress.md`, `docs/features.md`).
+- Since 17/11/2026 the main working branch is `demo`. It holds the newest code (it was stacked on
+  `dot10-tutor-runtimes`, which sits on `dot9-tutor-roadmap` and `v2-ai-test`). Confirm with `git log`.
+  The `v2` branch stops before Đợt 7 and carries only a short summary for the owner
+  (`docs/progress.md`, `docs/features.md`).
 - When a document and the code disagree, the code and `git log` are right. Fix the document as part of
   your work.
-- Work on a new branch in your own git worktree, stacked on the newest branch. The owner and other
-  agents may be using the main checkout at the same time.
+- Commit on `demo`. Do not open new branches by default. Make a short-lived branch off `demo` only when
+  another agent is working at the same time and you need your own worktree; hand it back to the owner to
+  merge into `demo`, and do not keep it alive afterwards.
 - A knowledge graph of the repository (graphify) is kept in the main checkout. You may use it to find
   your way around faster. Section 6 says how to use it and when to rebuild it.
 - Section 7 is the standard for the code you write. Section 8 covers working next to other agents and
@@ -131,7 +132,7 @@ The next agent knows only what is written down.
 - Commit in small steps with conventional subjects, as in the existing history:
   `feat(tutor): …`, `fix(client): …`, `docs: …`. Do not add a `Co-Authored-By` trailer.
 - Never commit `.env` files, keys or tokens. Never push to `main`, force-push or merge without the
-  owner asking. The owner pushes the stacked branches.
+  owner asking. The owner pushes `demo`.
 - End with a report the owner can act on: what changed and on which branch, what you verified and
   how, what remains unverified, which assumptions you made, and the next command to run.
 
@@ -262,8 +263,9 @@ agent accurate.
 
 ### 8.1 Working next to other agents
 
-- One agent, one worktree, one branch (section 1). Do not edit, reset or delete another agent's
-  worktree or branch, and leave the main checkout to the owner.
+- When agents run in parallel: one agent, one worktree, one short-lived branch off `demo` (section 1).
+  Do not edit, reset or delete another agent's worktree or branch, and leave the main checkout to the
+  owner.
 - Split parallel work so that the file sets do not overlap. The files everyone touches
   (`contracts/openapi.yaml`, the Prisma schema and migrations, `docs/status.md`, the i18n strings)
   belong to one agent at a time; change them last and keep the hunk small so the branches merge
