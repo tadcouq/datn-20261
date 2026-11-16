@@ -19,7 +19,7 @@ StudySnap **chưa nghiệm thu là MVP iPhone-first hoàn chỉnh** theo vòng: 
 
 **Đã kiểm chứng khi chạy thật (13/11/2026):** Docker rebuild (Claude CLI 2.1.311, codex-cli 0.163.0 trong image); migration tới `20261113100000_tutor_runtime` trên Postgres local; API admin DB và `admin/runtimes*` qua HTTP; simulator iPhone 17 (iOS 27.2, Xcode 27.2): tab Môn học, màn tạo môn, nhãn "Quay lại", lộ trình toàn màn hình, khối lộ trình trên màn môn học, nhãn runtime trên thẻ gia sư, lộ trình ghim trong chat; `StudySnap-unsigned.ipa` đã đóng gói lại. Trước đó: smoke API Đợt 3–8 trên Docker local, buổi gia sư thật với Claude (Đợt 7).
 
-**Graphify (17/11/2026): cần build lại.** Graph trong `graphify-out/` của checkout chính dựng ngày 16/11 từ mã cũ: phủ 181 file, thiếu 212 file của `dot10-tutor-runtimes` (toàn bộ `server/src/ai`, `server/src/tutor`, `client/src/domain`, …) và còn 21 file đã xoá (nhóm, chia sẻ ảnh). Cần cả hai loại: `graphify update .` ở checkout chính cho mã nguồn (không tốn LLM), rồi `/graphify . --update` cho tài liệu vì graph cũng thiếu 11 file `.md` hiện có (tốn token LLM). Cho tới lúc đó chỉ dùng graph này như gợi ý. Quy tắc dùng và ghi chú: [agent-rules](agent-rules.md) mục 6.
+**Graphify (17/11/2026): mã nguồn hiện hành, không cần build lại.** Graph đang dùng là `.claude/graphify-out-dot10/` ở checkout chính, dựng ngày 16/11 từ `dot10-tutor-runtimes` (371 file nguồn, khớp với mã hiện tại). Sau lần dựng chỉ có tài liệu thay đổi (`README.md`, `docs/progress.md`, `docs/features.md`, `AGENTS.md`, `docs/agent-rules.md`, file này); muốn graph phủ cả phần đó thì chạy `/graphify . --update` (tốn token LLM, chủ dự án quyết định). `graphify-out/` ở gốc repo là graph của cây mã cũ (181 file, còn module nhóm, chưa có `server/src/ai`): không dùng cho việc hiện tại. Quy tắc dùng và ghi chú: [agent-rules](agent-rules.md) mục 6.
 
 **Chưa kiểm chứng**
 - Đăng nhập Codex từ `/admin` (device-auth chưa chạy thật) và một buổi học thật trên Codex.
@@ -107,6 +107,12 @@ Hạng mục chưa làm (post-MVP hoặc chờ đo):
 6. Zoom trên app bằng nút, không bằng cử chỉ.
 
 **Đợt 10:** runtime mặc định là lựa chọn cho cả server (người học không tự chọn runtime).
+
+**Quy tắc cho agent (17/11, [agent-rules](agent-rules.md) mục 6 và 8)**
+
+1. Agent làm trong worktree chỉ ghi chú "có cần build lại graphify không" và để lại lệnh; không tự build lại ở checkout chính. Bản build tài liệu (tốn token LLM) luôn do chủ dự án quyết định.
+2. Docker stack `studysnap-local`, Postgres local và Simulator mỗi lúc chỉ một agent dùng; agent khác ghi phần chưa chạy vào "Chưa kiểm chứng".
+3. File dùng chung (`contracts/openapi.yaml`, Prisma schema, `docs/status.md`, chuỗi i18n) mỗi lúc một agent sửa, sửa sau cùng.
 
 ## 4. Lịch sử theo đợt
 
