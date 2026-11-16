@@ -19,6 +19,8 @@ StudySnap **chưa nghiệm thu là MVP iPhone-first hoàn chỉnh** theo vòng: 
 
 **Đã kiểm chứng khi chạy thật (13/11/2026):** Docker rebuild (Claude CLI 2.1.311, codex-cli 0.163.0 trong image); migration tới `20261113100000_tutor_runtime` trên Postgres local; API admin DB và `admin/runtimes*` qua HTTP; simulator iPhone 17 (iOS 27.2, Xcode 27.2): tab Môn học, màn tạo môn, nhãn "Quay lại", lộ trình toàn màn hình, khối lộ trình trên màn môn học, nhãn runtime trên thẻ gia sư, lộ trình ghim trong chat; `StudySnap-unsigned.ipa` đã đóng gói lại. Trước đó: smoke API Đợt 3–8 trên Docker local, buổi gia sư thật với Claude (Đợt 7).
 
+**Graphify (17/11/2026): cần build lại.** Graph trong `graphify-out/` của checkout chính dựng ngày 16/11 từ mã cũ: phủ 181 file, thiếu 212 file của `dot10-tutor-runtimes` (toàn bộ `server/src/ai`, `server/src/tutor`, `client/src/domain`, …) và còn 21 file đã xoá (nhóm, chia sẻ ảnh). Cần cả hai loại: `graphify update .` ở checkout chính cho mã nguồn (không tốn LLM), rồi `/graphify . --update` cho tài liệu vì graph cũng thiếu 11 file `.md` hiện có (tốn token LLM). Cho tới lúc đó chỉ dùng graph này như gợi ý. Quy tắc dùng và ghi chú: [agent-rules](agent-rules.md) mục 6.
+
 **Chưa kiểm chứng**
 - Đăng nhập Codex từ `/admin` (device-auth chưa chạy thật) và một buổi học thật trên Codex.
 - Sơ đồ thu nhỏ trên thẻ gia sư của tuần chưa thấy trên simulator.

@@ -23,6 +23,8 @@ You start with no context, and the documents can lag behind the code. Establish 
   your work.
 - Work on a new branch in your own git worktree, stacked on the newest branch. The owner and other
   agents may be using the main checkout at the same time.
+- A knowledge graph of the repository (graphify) may exist in `graphify-out/` of the main checkout.
+  You may use it to find your way around faster. Section 6 says how to use it and when to rebuild it.
 
 ## 2. Plan
 
@@ -31,7 +33,8 @@ You start with no context, and the documents can lag behind the code. Establish 
    If you cannot name the evidence, you do not understand the task yet.
 2. **Read the code before you design.** Find how the repository already solves a similar problem and
    follow that pattern. Trace the callers of anything you intend to change. Never describe or modify
-   code you have not opened.
+   code you have not opened. The graph (section 6) can point you to the files; it does not replace
+   opening them.
 3. **Know the fixed decisions.** They are in `docs/status.md` section 2 and `docs/architecture.md`
    section 1.2. A plan that breaks one of them is wrong however good the code is. The ones most often
    hit:
@@ -122,9 +125,75 @@ The next agent knows only what is written down.
   and where, what was not, new assumptions, and a short entry in the history by batch. Update
   `docs/architecture.md`, `docs/development.md` or `docs/deployment.md` when behaviour, commands or
   configuration changed. Tell the owner what to refresh in their summary on `v2`.
+- After a large change, record whether the graphify graph needs a rebuild (section 6.3).
 - Commit in small steps with conventional subjects, as in the existing history:
   `feat(tutor): …`, `fix(client): …`, `docs: …`. Do not add a `Co-Authored-By` trailer.
 - Never commit `.env` files, keys or tokens. Never push to `main`, force-push or merge without the
   owner asking. The owner pushes the stacked branches.
 - End with a report the owner can act on: what changed and on which branch, what you verified and
   how, what remains unverified, which assumptions you made, and the next command to run.
+
+## 6. The knowledge graph (graphify)
+
+graphify is installed on the owner's machine (`graphify` on the PATH, and the `/graphify` skill in
+Claude Code). It turns the repository into a graph of files, symbols and documents that you can query.
+Using it is optional. If the command or the graph is missing, work with search and file reads as usual.
+
+### 6.1 Where the graph is and how far to trust it
+
+- The output is `graphify-out/` in the main checkout: `graph.json`, `GRAPH_REPORT.md` (overview, hubs,
+  communities) and `graph.html`. The folder is in `.gitignore`, so a fresh worktree does not have it.
+- The graph is a snapshot of whatever the main checkout held when it was built. The first line of
+  `GRAPH_REPORT.md` gives the build date, and `docs/status.md` section 1 records which branch it was
+  built from and whether it is current. Read both before you rely on it.
+- A graph answer is a lead. It tells you where to look; the code and `git log` remain the truth
+  (section 1). Open every file the graph names before you describe or change it, and do not cite the
+  graph as evidence in a check (section 3).
+
+### 6.2 Using it
+
+Run these from your worktree and point `--graph` at the main checkout. `git worktree list` prints the
+main checkout on its first line.
+
+```bash
+G="<main checkout>/graphify-out/graph.json"
+graphify query "how does the tutor pick a runtime" --graph "$G"   # broad context for a question
+graphify explain "TutorRuntimeRegistry" --graph "$G"              # one node and its neighbours
+graphify path "TutorRuntimeRegistry" "CodexTutorRuntime" --graph "$G"  # how two things connect
+graphify affected "TutorRuntime" --graph "$G"                     # what a change may reach
+```
+
+Node names must match the graph; when a name is not found, run `query` first and copy the label from
+its output. If the graph in the main checkout is stale and you need a current one for your own work,
+run `graphify update .` in your worktree. It parses the code only, needs no LLM, takes under a minute,
+and writes an ignored `graphify-out/` that belongs to that worktree and disappears with it.
+
+### 6.3 After a large change: note whether a rebuild is needed
+
+When your work is done, decide whether the graph in the main checkout still describes the code, and
+write the answer down. A rebuild is needed when the change did any of these:
+
+- added, removed, renamed or moved a module, a screen or a set of files;
+- changed `contracts/openapi.yaml` or the Prisma schema;
+- changed which modules call or import which (a new adapter, a new registry, a split service);
+- restructured the documents, or landed a batch ("Đợt").
+
+A fix inside existing functions, a UI string or a test added next to its file does not need one.
+
+There are two kinds of rebuild. Say which one applies:
+
+| What changed | Rebuild | Cost |
+|---|---|---|
+| Code only | `graphify update .` in the main checkout | No LLM, under a minute |
+| Documents, or a first full build | `/graphify . --update` (or `/graphify .`) in the assistant | LLM tokens |
+
+Record the result in the "Graphify" line of `docs/status.md` section 1: the date, the branch the graph
+was built from, and either "current" or "rebuild needed" with the kind and the reason. Repeat it in
+your final report with the command to run.
+
+The graph must be built from the checkout that holds the code it describes, so the rebuild happens in
+the main checkout once your branch is checked out there. Do not run it there from a worktree session:
+the main checkout may hold another branch, and the owner or another agent may be using it. Leave the
+note and the command for the owner. Run the code-only rebuild yourself only when you are working in
+the main checkout or the owner asks. The document rebuild spends LLM tokens, so it is always the
+owner's call (section 2, rule 6).
