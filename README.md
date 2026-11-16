@@ -2,6 +2,7 @@
 
 # StudySnap
 
+<<<<<<< Updated upstream
 Ứng dụng iPhone-first để chụp, tổ chức và ôn tập nội dung giảng đường. Monorepo pnpm:
 
 - `server/`: NestJS + Prisma/PostgreSQL (Redis, MinIO, BullMQ, deck-worker).
@@ -29,6 +30,19 @@
 ## Bắt đầu nhanh
 
 Yêu cầu Node.js 22, pnpm 10.19.0 (Corepack), Docker.
+=======
+App học tập iPhone-first: tạo môn học, đưa slide và ảnh ghi chú vào, AI sinh thẻ ôn tập,
+và một gia sư AI (Claude hoặc Codex chạy trên server tự host) dạy theo lộ trình dạng sơ đồ node.
+
+- [Tiến độ](docs/progress.md): các đợt đã làm, trạng thái, việc còn mở.
+- [Chức năng chính](docs/features.md): app làm được gì.
+- [OpenAPI contract](contracts/openapi.yaml), biến môi trường: [client](client/.env.example), [server](server/.env.example).
+
+> Nhánh `v2` này dừng trước Đợt 7. Code mới nhất ở nhánh `dot10-tutor-runtimes`, kèm tài
+> liệu chi tiết (`docs/status.md`, `architecture.md`, `development.md`, `deployment.md`).
+
+Thiết lập lần đầu trên máy có Node.js 22 và pnpm:
+>>>>>>> Stashed changes
 
 ```bash
 cp server/.env.example server/.env
@@ -51,8 +65,20 @@ scripts/setup-server.sh local|production
 
 ## Tài liệu
 
+<<<<<<< Updated upstream
 - [AGENTS.md](AGENTS.md) (bản sao: [docs/agent-rules.md](docs/agent-rules.md)): quy tắc lập kế hoạch, kiểm tra và sửa lỗi cho agent/model tiếp tục dự án.
 - [docs/status.md](docs/status.md): trạng thái triển khai, checklist nghiệm thu và lịch sử.
 - [docs/architecture.md](docs/architecture.md): kiến trúc, đặc tả v2, truy vết yêu cầu, widget.
 - [docs/development.md](docs/development.md): chạy Server, Client, Simulator và build iOS.
 - [docs/deployment.md](docs/deployment.md): triển khai production, `/admin`, `/status`, gia sư Claude/Codex.
+=======
+```bash
+cp deploy/.env.production.example deploy/.env.production
+# Điền secret thật và allowlist ADMIN_EMAILS, sau đó:
+docker compose --env-file deploy/.env.production \
+  -f deploy/docker-compose.production.yml up -d --build
+curl -fsS "https://$(sed -n 's/^API_DOMAIN=//p' deploy/.env.production)/v1/health/ready"
+```
+
+Backup và restore: các script trong `deploy/`; hướng dẫn đầy đủ ở `docs/deployment.md` của nhánh `dot10-tutor-runtimes`.
+>>>>>>> Stashed changes
