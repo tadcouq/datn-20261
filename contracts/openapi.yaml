@@ -960,6 +960,91 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /captures/ocr:
+    post:
+      tags: [Captures]
+      operationId: recognizeCaptureText
+      summary: Nhận dạng chữ trong ảnh bằng Claude Agent (server)
+      description: >-
+        Tuỳ chọn người học bật trong Cài đặt thay cho Apple Vision. Ảnh chỉ giữ trong bộ nhớ trong một lượt
+        Claude CLI (model haiku, không có tool) rồi bị bỏ; máy chủ không lưu ảnh. Kết quả dùng làm `ocrText`
+        khi tạo Capture với `ocrSource: CLAUDE_CLI`. Cùng điều kiện truy cập với gia sư AI.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [image]
+              properties:
+                image:
+                  type: string
+                  format: binary
+                  maxLength: 5242880
+                  description: Ảnh JPEG hoặc PNG, tối đa 5 MiB.
+            encoding:
+              image:
+                contentType: image/jpeg, image/png
+      responses:
+        "200":
+          description: Chữ đọc được (có thể rỗng)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        additionalProperties: false
+                        required: [text, source]
+                        properties:
+                          text:
+                            type: string
+                            maxLength: 20000
+                          source:
+                            type: string
+                            enum: [CLAUDE_CLI]
+        "400":
+          description: OCR_IMAGE_INVALID khi thiếu ảnh hoặc ảnh không phải JPEG/PNG
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: TUTOR_NOT_OFFERED hoặc TUTOR_NOT_ENABLED, như gia sư AI
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: CLAUDE_AGENT_NOT_READY khi Claude CLI trên máy chủ tắt, chưa đăng nhập hoặc lỗi
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "413":
+          description: Ảnh vượt 5 MiB
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          description: SERVER_OCR_FAILED khi Claude CLI không trả kết quả hoặc báo lỗi
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
   /captures/{captureId}:
     get:
       tags: [Captures]
@@ -3286,10 +3371,11 @@ components:
         ocrText:
           type: string
           maxLength: 20000
-          description: Có thể rỗng khi Vision không đọc được chữ; khi đó không có ứng viên.
+          description: Có thể rỗng khi OCR không đọc được chữ; khi đó không có ứng viên.
         ocrSource:
           type: string
-          enum: [APPLE_VISION, NONE]
+          enum: [APPLE_VISION, CLAUDE_CLI, NONE]
+          description: APPLE_VISION đọc trên máy; CLAUDE_CLI là chữ trả về từ POST /captures/ocr.
         ocrConfidence:
           type: [number, "null"]
           minimum: 0

@@ -1,13 +1,29 @@
-import { Body, Controller, Get, Headers, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import { AccessTokenGuard } from '../auth/access-token.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { ConfirmCaptureDto, CreateCaptureDto } from './captures.dto';
 import { CapturesService } from './captures.service';
+import { ServerOcrService } from './server-ocr.service';
+
+const MAX_OCR_IMAGE_BYTES = 5 * 1024 * 1024;
 
 @Controller()
 @UseGuards(AccessTokenGuard)
 export class CapturesController {
-  constructor(private readonly captures: CapturesService) {}
+  constructor(
+    private readonly captures: CapturesService,
+    private readonly ocr: ServerOcrService
+  ) {}
+
+  @Post('captures/ocr')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @UseInterceptors(FileInterceptor('image', { limits: { files: 1, fileSize: MAX_OCR_IMAGE_BYTES } }))
+  recognize(@CurrentUser() user: Express.Request['user'], @UploadedFile() image?: Express.Multer.File) {
+    return this.ocr.recognize(user, image);
+  }
 
   @Post('weeks/:weekId/captures')
   create(

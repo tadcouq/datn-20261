@@ -6,10 +6,12 @@ import type { Readiness } from '../claude-cli/readiness.service';
 export type TutorRuntimeId = 'CLAUDE_CLI' | 'CODEX_CLI' | 'AGY_CLI';
 export const DEFAULT_RUNTIME_ID: TutorRuntimeId = 'CLAUDE_CLI';
 
+export interface InlineImage { mediaType: 'image/jpeg' | 'image/png'; data: string }
+
 export interface TutorRuntimeProcess {
   readonly alive: boolean;
   readonly stderrTail: string;
-  sendUser(text: string): void;
+  sendUser(text: string, images?: InlineImage[]): void;
   abort(): void;
 }
 
