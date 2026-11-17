@@ -41,7 +41,9 @@ You start with no context, and the documents can lag behind the code. Establish 
 3. **Know the fixed decisions.** They are in `docs/status.md` section 2 and `docs/architecture.md`
    section 1.2. A plan that breaks one of them is wrong however good the code is. The ones most often
    hit:
-   - Capture OCR is Apple Vision on the device only. The server receives OCR text, never the image.
+   - Capture OCR is Apple Vision on the device by default. Since 17/11/2026 the learner may opt in to
+     server OCR (`POST /captures/ocr`, Claude CLI with haiku): the image is held in memory for one turn
+     and never stored. Every other path still sends OCR text only, never the image.
    - A capture is never attached to a slide automatically. The user picks a slide or `NONE`.
    - Tutor runtimes are self-hosted CLIs (`CLAUDE_CLI`, `CODEX_CLI`) using the host's own login.
      Opening them to other members on a personal subscription may break the provider's terms.

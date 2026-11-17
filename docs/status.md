@@ -11,19 +11,22 @@ Tài liệu liên quan: [README](../README.md), [kiến trúc](architecture.md),
 StudySnap **chưa nghiệm thu là MVP iPhone-first hoàn chỉnh** theo vòng: đăng nhập → Course/Week → PDF/PPTX → Capture/OCR → xác nhận slide → Card AI nháp → duyệt → ôn tập. Mọi lát cắt đều đã có code và test tự động; phần còn thiếu chủ yếu là UAT trên thiết bị và thử với dịch vụ thật.
 
 **Đã có code và test**
-- Auth bắt buộc, Course/Week theo ba loại môn (`TUTOR_FREE`, `PHOTO_NOTES`, `FULL`), Deck ingest (PDF/PPTX), Slide, Capture luôn gắn môn + Apple Vision OCR + xác nhận slide.
+- Auth bắt buộc, Course/Week theo ba loại môn (`TUTOR_FREE`, `PHOTO_NOTES`, `FULL`), Deck ingest (PDF/PPTX), Slide, Capture luôn gắn môn + OCR (Apple Vision trên máy, hoặc Claude Agent (server) nếu người học chọn) + xác nhận slide.
 - Card AI nháp với BYOK (Anthropic, OpenAI, OpenAI-compatible, Gemini, DeepSeek) và Apple Intelligence (`APPLE_ON_DEVICE`, `APPLE_PCC`); ôn Card offline-first (SQLite + outbox).
 - Gia sư AI tự host qua CLI (Claude, Codex), có pha PROBE → PREFS → PLAN → TEACH → DONE, lộ trình dạng sơ đồ node (màn gia sư, thẻ tuần, màn môn học, màn toàn màn hình), quyền hai tầng, runtime mặc định chọn trong `/admin`.
 - Chia sẻ môn học chỉ đọc trong server; trang `/admin` (Tổng quan, Gia sư AI, Phiên gia sư, Dữ liệu) và `/status`.
 - Nhóm, mã mời, chia sẻ ảnh và báo cáo vi phạm đã gỡ (Đợt 8.2). Baseline v1 (Photo v1, progress, nhắc ôn) vẫn chạy song song; ảnh cũ xem ở Cài đặt → Thư viện ảnh cũ.
 
-**Test tự động (13/11/2026):** server 328, client 126; `pnpm test` và `pnpm typecheck` ở gốc repo đều pass.
+**Test tự động (17/11/2026):** server 334, client 130; `pnpm test` và `pnpm typecheck` ở gốc repo đều pass.
 
 **Đã kiểm chứng khi chạy thật (13/11/2026):** Docker rebuild (Claude CLI 2.1.311, codex-cli 0.163.0 trong image); migration tới `20261113100000_tutor_runtime` trên Postgres local; API admin DB và `admin/runtimes*` qua HTTP; simulator iPhone 17 (iOS 27.2, Xcode 27.2): tab Môn học, màn tạo môn, nhãn "Quay lại", lộ trình toàn màn hình, khối lộ trình trên màn môn học, nhãn runtime trên thẻ gia sư, lộ trình ghim trong chat; `StudySnap-unsigned.ipa` đã đóng gói lại. Trước đó: smoke API Đợt 3–8 trên Docker local, buổi gia sư thật với Claude (Đợt 7).
 
-**Graphify (17/11/2026): mã nguồn hiện hành, không cần build lại.** Graph đang dùng là `.claude/graphify-out-dot10/` ở checkout chính, dựng ngày 16/11 từ `dot10-tutor-runtimes` (371 file nguồn, khớp với mã hiện tại). Sau lần dựng chỉ có tài liệu thay đổi (`README.md`, `docs/progress.md`, `docs/features.md`, `AGENTS.md`, `docs/agent-rules.md`, file này); muốn graph phủ cả phần đó thì chạy `/graphify . --update` (tốn token LLM, chủ dự án quyết định). `graphify-out/` ở gốc repo là graph của cây mã cũ (181 file, còn module nhóm, chưa có `server/src/ai`): không dùng cho việc hiện tại. Quy tắc dùng và ghi chú: [agent-rules](agent-rules.md) mục 6.
+**Graphify (17/11/2026): cần build lại (code-only).** OCR server thêm `server/src/captures/server-ocr.service.ts`, `client/src/features/capture/capture-ocr.ts`, `client/src/settings/ocr-mode.ts` và đổi `contracts/openapi.yaml`; sau khi gộp vào `demo`, chạy `graphify update .` ở checkout của `demo`. Ghi chú cũ: Graph đang dùng là `.claude/graphify-out-dot10/` ở checkout chính, dựng ngày 16/11 từ `dot10-tutor-runtimes` (371 file nguồn, khớp với mã hiện tại). Sau lần dựng chỉ có tài liệu thay đổi (`README.md`, `docs/progress.md`, `docs/features.md`, `AGENTS.md`, `docs/agent-rules.md`, file này); muốn graph phủ cả phần đó thì chạy `/graphify . --update` (tốn token LLM, chủ dự án quyết định). `graphify-out/` ở gốc repo là graph của cây mã cũ (181 file, còn module nhóm, chưa có `server/src/ai`): không dùng cho việc hiện tại. Quy tắc dùng và ghi chú: [agent-rules](agent-rules.md) mục 6.
+
+**Đã kiểm chứng khi chạy thật (17/11/2026, OCR server):** image `api` build lại; container thử trên Docker local gọi `POST /v1/captures/ocr` với ảnh PNG chữ tiếng Việt: 200 sau 4,75 s, chữ đúng nguyên văn, `source: CLAUDE_CLI`; thành viên chưa được mở gia sư nhận 403 `TUTOR_NOT_OFFERED`; PDF nhận 400 `OCR_IMAGE_INVALID`; `ocrSource: CLAUDE_CLI` qua được validation khi tạo Capture.
 
 **Chưa kiểm chứng**
+- OCR server trên app: màn AI provider (thẻ "Nhận dạng chữ trong ảnh"), luồng chụp gửi ảnh và lùi về Vision chưa chạy trên simulator; migration SQLite v11 (dựng lại `capture_jobs`) chưa chạy trên DB có dữ liệu thật; ảnh chụp thật (chữ viết tay, bảng, công thức) chưa đo.
 - Đăng nhập Codex từ `/admin` (device-auth chưa chạy thật) và một buổi học thật trên Codex.
 - Sơ đồ thu nhỏ trên thẻ gia sư của tuần chưa thấy trên simulator.
 - Tab "Gia sư AI" và "Dữ liệu" của `/admin` cùng sơ đồ trong chi tiết phiên chưa mở trên trình duyệt.
@@ -73,7 +76,7 @@ Một yêu cầu chỉ ghi "đạt" khi có: nguồn đặc tả, OpenAPI/schema
 
 | Chủ đề | Quyết định |
 |---|---|
-| OCR Capture | Chỉ Apple Vision on-device. Server chỉ nhận OCR text; không server OCR fallback, không upload ảnh Capture. |
+| OCR Capture | Mặc định Apple Vision on-device. Người học có thể chọn OCR server qua Claude CLI (haiku); ảnh chỉ nằm trong bộ nhớ một lượt, không lưu; Capture chỉ nhận text (chủ dự án quyết định 17/11/2026). |
 | AI provider | Người dùng chọn provider bằng key riêng; có provider hệ thống mặc định. Bắt buộc mã hoá key và SSRF guard. |
 | Đăng nhập provider | Claude và Gemini giữ API key (Anthropic cấm app bên thứ ba dùng OAuth/hạn mức gói Claude; Google không có OAuth tính vào gói AI). OpenAI "Sign in with ChatGPT" cần client ID `oaiapp_…` của OpenAI, chưa code. |
 | Xác nhận slide | Không tự gắn; luôn chọn slide hoặc `NONE`; tối đa 4 ứng viên. |
@@ -109,6 +112,14 @@ Hạng mục chưa làm (post-MVP hoặc chờ đo):
 6. Zoom trên app bằng nút, không bằng cử chỉ.
 
 **Đợt 10:** runtime mặc định là lựa chọn cho cả server (người học không tự chọn runtime).
+
+**OCR server (17/11)**
+
+1. Chế độ OCR lưu trên máy (`ocrMode` trong SQLite settings), không đồng bộ lên server.
+2. OCR server luôn dùng `CLAUDE_CLI` với model `haiku` cố định, kể cả khi runtime mặc định của gia sư là Codex.
+3. Dùng chung cổng quyền của gia sư: thành viên phải được host mở gia sư và tự bật gia sư mới dùng được OCR server.
+4. Lỗi hoặc offline thì app tự lùi về Apple Vision và báo bằng một thông báo; không có hàng đợi để OCR server chạy lại sau.
+5. Giới hạn 20 lần/phút mỗi người, ảnh tối đa 5 MiB, app thu ảnh về 2048 px JPEG 0,8.
 
 **Quy tắc cho agent (17/11, [agent-rules](agent-rules.md) mục 6 và 8)**
 
@@ -155,6 +166,8 @@ Từ Đợt 3, app được thử trên iOS Simulator (Release), không cài iPh
 - Antigravity (`agy` 1.0.13) bị loại: spike thất bại (đầu ra chỉ văn bản thuần, không khai báo MCP theo lần gọi, đăng nhập cần trình duyệt), không có adapter; chi tiết trong [kiến trúc](architecture.md).
 - Ngoài phạm vi: người học tự chọn runtime, lộ trình bền vững qua nhiều phiên, sửa IPA ký personal team.
 
+**OCR server (17/11, nhánh `worktree-ocr-server-option`).** Chủ dự án sửa D-09: OCR là lựa chọn trong Cài đặt → AI provider, Apple Vision (mặc định) hoặc Claude Agent (server). `POST /v1/captures/ocr` (multipart `image`) chạy một lượt Claude CLI `haiku` không tool; `sendUser` nhận ảnh base64 (Codex từ chối ảnh); `ocrSource` thêm `CLAUDE_CLI`; client SQLite v11 dựng lại `capture_jobs` để mở `CHECK`. Không đổi Prisma schema.
+
 ## 5. Lỗi đã biết
 
 Rà soát code 31/10/2026 (K1–K13, Đợt 0) và 01/11/2026 (K14–K16). Các lỗi K1, K5–K12, K14, K15 đã sửa và có test; còn mở các mục chờ UAT thiết bị:
@@ -178,3 +191,5 @@ Lỗi nhỏ của Đợt 7 đang hoãn (chưa thấy xảy ra):
 - M10 throttle `/ai/runtimes` chặn cả lần đọc không refresh.
 - M11 câu trả lời vào kết nối MCP đã chết không có đường dự phòng.
 - M12 idempotency của câu trả lời so sánh bằng `JSON.stringify`.
+- M13 (17/11) chạy API ngoài Docker trên macOS: `buildChildEnv` bỏ `USER` nên Claude CLI không đọc được đăng nhập trong Keychain ("Not logged in"); readiness báo `not-authenticated` dù `claude` trên máy đã đăng nhập. Trong Docker (Linux, `~/.claude`) không bị. Chưa sửa.
+- M14 (17/11) test `codex.test.ts` "does not run the turn timer while a tool waits for the learner" thỉnh thoảng hỏng khi chạy cả bộ server (phụ thuộc thời gian); chạy riêng thì pass.
