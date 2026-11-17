@@ -544,5 +544,12 @@
   "Thu nhỏ": "Zoom out",
   "Vừa": "Fit",
   "Vừa khung": "Fit to screen",
-  "Phóng to": "Zoom in"
+  "Phóng to": "Zoom in",
+  "Apple Vision (trên máy)": "Apple Vision (on device)",
+  "Nhận dạng chữ trong ảnh": "Text recognition in photos",
+  "Ảnh chụp được gửi lên máy chủ, Claude (model Haiku) đọc chữ rồi bỏ ảnh, không lưu lại. Đọc tốt hơn với chữ viết tay và công thức. Cần máy chủ đã mở gia sư AI cho bạn; nếu không dùng được, app tự đọc bằng Apple Vision.": "The photo is sent to the server, where Claude (Haiku model) reads the text and then discards the photo without storing it. Better with handwriting and formulas. Requires the server to have opened the AI tutor to you; if it is unavailable, the app reads the photo with Apple Vision instead.",
+  "Chữ được đọc ngay trên iPhone, ảnh không rời máy và dùng được khi không có mạng.": "Text is read right on the iPhone; the photo never leaves the device and it works offline.",
+  "Đã đọc chữ trên máy": "Text read on device",
+  "Claude Agent (server) chưa dùng được lúc này nên ảnh được đọc bằng Apple Vision.": "Claude Agent (server) is not available right now, so the photo was read with Apple Vision.",
+  "Ảnh được gửi lên máy chủ để Claude Agent (server) đọc chữ rồi bỏ đi, không lưu lại. Ảnh gốc vẫn chỉ lưu trên máy.": "The photo is sent to the server for Claude Agent (server) to read, then discarded without being stored. The original photo stays only on this device."
 }

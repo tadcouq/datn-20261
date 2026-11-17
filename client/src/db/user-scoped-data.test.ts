@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { CAPTURE_JOBS_V7_SQL, CARD_REVIEW_V9_SQL, clearUserScopedRows, DECK_CACHE_V6_SQL, SERVER_SCOPED_V10_SQL, shouldClearForSessionOwner, type UserScopedDatabase } from './user-scoped-data';
+import { CAPTURE_CONFIRM_V8_SQL, CAPTURE_JOBS_V7_SQL, CAPTURE_OCR_SOURCE_V11_SQL, CARD_REVIEW_V9_SQL, clearUserScopedRows, DECK_CACHE_V6_SQL, SERVER_SCOPED_V10_SQL, shouldClearForSessionOwner, type UserScopedDatabase } from './user-scoped-data';
 
 function openDatabase(): { sql: DatabaseSync; database: UserScopedDatabase } {
   const sql = new DatabaseSync(':memory:');
@@ -48,6 +48,25 @@ it('v6 rebuilds deck_cache so every API deck status is accepted', () => {
 
   for (const status of ['UPLOADED', 'PROCESSING', 'READY', 'FAILED']) sql.exec(deckRow(status));
   assert.throws(() => sql.exec(deckRow('UPLOADING')), /CHECK constraint failed/);
+});
+
+it('v11 rebuilds capture_jobs to accept CLAUDE_CLI and keeps every row', () => {
+  const sql = new DatabaseSync(':memory:');
+  sql.exec(CAPTURE_JOBS_V7_SQL);
+  sql.exec(CAPTURE_CONFIRM_V8_SQL);
+  const row = (id: string, source: string) => `
+    INSERT INTO capture_jobs (id, course_id, week_id, local_uri, ocr_text, ocr_source, taken_at, idempotency_key, next_attempt_at, created_at, updated_at, confirm_pending, confirm_slide_id)
+    VALUES ('${id}', 'c', 'w', 'file:///${id}.jpg', 'chữ', '${source}', 't', 'key-${id}', 't', 't', 't', 1, 'slide-1');`;
+  sql.exec(row('old', 'APPLE_VISION'));
+  sql.exec(CAPTURE_OCR_SOURCE_V11_SQL);
+
+  assert.deepEqual({ ...sql.prepare('SELECT id, ocr_text, ocr_source, confirm_pending, confirm_slide_id, sync_status FROM capture_jobs').get() }, {
+    id: 'old', ocr_text: 'chữ', ocr_source: 'APPLE_VISION', confirm_pending: 1, confirm_slide_id: 'slide-1', sync_status: 'pending'
+  });
+  sql.exec(row('server', 'CLAUDE_CLI'));
+  assert.throws(() => sql.exec(row('bad', 'OTHER')), /CHECK constraint failed/);
+  const indexes = sql.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'capture_jobs' AND name LIKE 'capture_jobs_%'").all().map((index: any) => index.name).sort();
+  assert.deepEqual(indexes, ['capture_jobs_ready_idx', 'capture_jobs_week_idx']);
 });
 
 it('clears every account-scoped table, keeps device photos and returns deck and capture files', async () => {

@@ -133,6 +133,56 @@ export const SERVER_SCOPED_V10_SQL: readonly string[] = [
   `
 ];
 
+/**
+ * Migration v11: captures can be read by Claude Agent (server) instead of Vision, so
+ * ocr_source also accepts CLAUDE_CLI. SQLite cannot change a CHECK in place: rebuild
+ * capture_jobs (v7 + v8 columns) and copy every row.
+ */
+export const CAPTURE_OCR_SOURCE_V11_SQL = `
+  CREATE TABLE capture_jobs_v11 (
+    id TEXT PRIMARY KEY NOT NULL,
+    course_id TEXT NOT NULL,
+    week_id TEXT NOT NULL,
+    local_uri TEXT NOT NULL,
+    ocr_text TEXT NOT NULL DEFAULT '',
+    ocr_source TEXT NOT NULL CHECK(ocr_source IN ('APPLE_VISION', 'CLAUDE_CLI', 'NONE')),
+    ocr_confidence REAL,
+    note TEXT,
+    taken_at TEXT NOT NULL,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    server_capture_id TEXT UNIQUE,
+    sync_status TEXT NOT NULL DEFAULT 'pending'
+      CHECK(sync_status IN ('pending', 'uploading', 'failed', 'blocked', 'synced')),
+    match_status TEXT
+      CHECK(match_status IS NULL OR match_status IN ('PENDING', 'SUGGESTED', 'CONFIRMED', 'NONE')),
+    slide_id TEXT,
+    attempt_count INTEGER NOT NULL DEFAULT 0,
+    next_attempt_at TEXT NOT NULL,
+    last_error TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    confirm_pending INTEGER NOT NULL DEFAULT 0 CHECK(confirm_pending IN (0, 1)),
+    confirm_slide_id TEXT,
+    candidates_json TEXT
+  );
+  INSERT INTO capture_jobs_v11 (
+    id, course_id, week_id, local_uri, ocr_text, ocr_source, ocr_confidence, note, taken_at,
+    idempotency_key, server_capture_id, sync_status, match_status, slide_id, attempt_count,
+    next_attempt_at, last_error, created_at, updated_at, confirm_pending, confirm_slide_id, candidates_json
+  )
+  SELECT
+    id, course_id, week_id, local_uri, ocr_text, ocr_source, ocr_confidence, note, taken_at,
+    idempotency_key, server_capture_id, sync_status, match_status, slide_id, attempt_count,
+    next_attempt_at, last_error, created_at, updated_at, confirm_pending, confirm_slide_id, candidates_json
+  FROM capture_jobs;
+  DROP TABLE capture_jobs;
+  ALTER TABLE capture_jobs_v11 RENAME TO capture_jobs;
+  CREATE INDEX capture_jobs_ready_idx
+    ON capture_jobs(sync_status, next_attempt_at, created_at);
+  CREATE INDEX capture_jobs_week_idx
+    ON capture_jobs(course_id, week_id, taken_at DESC);
+`;
+
 export interface UserScopedDatabase {
   getAllAsync<T>(source: string, ...params: unknown[]): Promise<T[]>;
   runAsync(source: string, ...params: unknown[]): Promise<unknown>;
