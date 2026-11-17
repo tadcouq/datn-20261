@@ -11,7 +11,7 @@ import {
   ValidateIf
 } from 'class-validator';
 
-export const OCR_SOURCES = ['APPLE_VISION', 'NONE'] as const;
+export const OCR_SOURCES = ['APPLE_VISION', 'CLAUDE_CLI', 'NONE'] as const;
 
 export class CreateCaptureDto {
   @IsDateString({ strict: true })

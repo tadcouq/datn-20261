@@ -51,6 +51,17 @@ describe('ClaudeCliProcess', () => {
     assert.deepEqual(first, { type: 'user', message: { role: 'user', content: [{ type: 'text', text: 'Mục tiêu: hiểu MSE' }] }, parent_tool_use_id: null });
   });
 
+  it('sends images as base64 blocks before the text', async () => {
+    const { process: child, exited, stdinLog } = await run([{ expectUser: true }, { result: { text: 'chữ' } }]);
+    child.sendUser('Chép chữ', [{ mediaType: 'image/png', data: 'iVBORw0K' }]);
+    await exited;
+    const first = JSON.parse(readFileSync(stdinLog, 'utf8').split('\n')[0]!);
+    assert.deepEqual(first.message.content, [
+      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0K' } },
+      { type: 'text', text: 'Chép chữ' }
+    ]);
+  });
+
   it('reports an authentication failure', async () => {
     const { events, exited } = await run([{ authFail: true }]);
     await exited;

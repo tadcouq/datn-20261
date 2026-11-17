@@ -9,6 +9,7 @@ import type { ExitInfo, ExitReason } from '../claude-cli/process';
 import { buildCodexArgs } from './args';
 import { buildCodexEnv, MCP_TOKEN_ENV } from './env';
 import { CodexEventMapper } from './events';
+import type { InlineImage } from '../tutor-runtime/types';
 
 export interface CodexCliStartOptions {
   bin: string;
@@ -80,8 +81,9 @@ export class CodexCliProcess {
     return !this.exited;
   }
 
-  sendUser(text: string): void {
+  sendUser(text: string, images: InlineImage[] = []): void {
     if (this.exited || this.exitReason) throw new Error('codex process has exited');
+    if (images.length) throw new Error('codex runtime does not take images');
     this.queue.push(text);
     this.touch();
     this.next();

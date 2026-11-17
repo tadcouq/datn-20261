@@ -7,6 +7,7 @@ import { buildChildEnv } from './child-env';
 import { createEventMapper, type CliEvent } from './events';
 import { startMcpBridge, type BridgeTool, type McpBridge } from './mcp-bridge';
 import { NdjsonSplitter } from './ndjson';
+import type { InlineImage } from '../tutor-runtime/types';
 
 export type ExitReason = 'exit' | 'idle' | 'abort' | 'turn-timeout';
 export interface ExitInfo { code: number | null; reason: ExitReason }
@@ -87,9 +88,13 @@ export class ClaudeCliProcess {
     return !this.exited;
   }
 
-  sendUser(text: string): void {
+  sendUser(text: string, images: InlineImage[] = []): void {
     if (this.exited) throw new Error('claude process has exited');
-    const line = { type: 'user', message: { role: 'user', content: [{ type: 'text', text }] }, parent_tool_use_id: null };
+    const content = [
+      ...images.map((image) => ({ type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } })),
+      { type: 'text', text }
+    ];
+    const line = { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null };
     this.child.stdin.write(JSON.stringify(line) + '\n');
     this.turnActive = true;
     this.armTurnTimer();
