@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CameraView, type CameraCapturedPicture, useCameraPermissions } from 'expo-camera';
 import { useIsFocused } from 'expo-router';
+import { recognizeOnServer } from '@/api/captures';
 import type { CourseMode } from '@/api/courses';
 import { PhotoFormLayout } from '@/components/PhotoFormLayout';
 import { WebPhotoPicker } from '@/components/WebPhotoPicker';
@@ -11,6 +12,8 @@ import { Alert } from '@/platform/alert';
 import { isVisionOcrAvailable, recognizeText } from '@/platform/vision-ocr';
 import { enqueueCapture, LAST_CAPTURE_COURSE_KEY, LAST_CAPTURE_WEEK_KEY, processCaptureQueue } from '@/queue/capture-queue';
 import { processDeviceCardGenerations } from '@/queue/device-card-generation';
+import { readCaptureText } from './capture-ocr';
+import { getOcrMode, type OcrMode } from '@/settings/ocr-mode';
 import { useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 
@@ -41,9 +44,12 @@ export function CourseCapture({ courseId, weekId, mode, label, header, onSaved }
   const [preview, setPreview] = useState<Preview | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<'idle' | 'shooting' | 'reading'>('idle');
+  const [ocrMode, setOcrMode] = useState<OcrMode>('APPLE_VISION');
   const notes = mode === 'PHOTO_NOTES';
+  const onServer = ocrMode === 'CLAUDE_CLI';
 
   useEffect(() => { setCameraReady(false); }, [isFocused, preview !== null, cameraAttempt]);
+  useEffect(() => { if (isFocused) void getOcrMode().then(setOcrMode).catch(() => undefined); }, [isFocused]);
 
   async function takePicture(): Promise<void> {
     if (!camera.current || !cameraReady || busy !== 'idle') return;
@@ -61,7 +67,12 @@ export function CourseCapture({ courseId, weekId, mode, label, header, onSaved }
     if (!preview || busy !== 'idle') return;
     setBusy('reading');
     try {
-      const ocr = await recognizeText(preview.uri);
+      const photo = preview;
+      const { ocr, serverFailed } = await readCaptureText(ocrMode, {
+        server: () => recognizeOnServer(photo),
+        vision: () => recognizeText(photo.uri)
+      });
+      if (serverFailed) Alert.alert(t('Đã đọc chữ trên máy'), t('Claude Agent (server) chưa dùng được lúc này nên ảnh được đọc bằng Apple Vision.'));
       const id = await enqueueCapture({
         mode,
         courseId,
@@ -95,7 +106,7 @@ export function CourseCapture({ courseId, weekId, mode, label, header, onSaved }
     return <PhotoFormLayout uri={preview.uri}>
       <View style={styles.form}>
         <Text style={styles.context}>{label}</Text>
-        {!isVisionOcrAvailable ? <Text style={styles.hint}>{notes
+        {!isVisionOcrAvailable && !onServer ? <Text style={styles.hint}>{notes
           ? t('Thiết bị này không nhận dạng chữ được; ảnh vẫn được lưu nhưng không tạo được thẻ.')
           : t('Thiết bị này không nhận dạng chữ được; bạn sẽ tự chọn slide.')}</Text> : null}
         <TextInput
@@ -108,7 +119,9 @@ export function CourseCapture({ courseId, weekId, mode, label, header, onSaved }
           style={styles.input}
           maxLength={500}
         />
-        <Text style={styles.hint}>{notes
+        <Text style={styles.hint}>{onServer
+          ? t('Ảnh được gửi lên máy chủ để Claude Agent (server) đọc chữ rồi bỏ đi, không lưu lại. Ảnh gốc vẫn chỉ lưu trên máy.')
+          : notes
           ? t('Ảnh chỉ lưu trên máy; StudySnap chỉ gửi phần chữ nhận dạng được để tạo thẻ và cho gia sư.')
           : t('Ảnh chỉ lưu trên máy; StudySnap chỉ gửi phần chữ nhận dạng được để tìm slide.')}</Text>
         <View style={styles.actions}>

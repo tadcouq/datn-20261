@@ -1,6 +1,6 @@
 export type CaptureMatchStatus = 'PENDING' | 'SUGGESTED' | 'CONFIRMED' | 'NONE';
 export type MatchConfidence = 'HIGH' | 'MEDIUM' | 'LOW';
-export type OcrSource = 'APPLE_VISION' | 'NONE';
+export type OcrSource = 'APPLE_VISION' | 'CLAUDE_CLI' | 'NONE';
 
 export interface MatchCandidate {
   id: string;
