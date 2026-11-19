@@ -1,8 +1,8 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { getCourse, setCourseSharing, type CourseDetail, type CourseMode } from '@/api/courses';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { getCourse, setCourseOrganization, setCourseSharing, type CourseDetail, type CourseMode } from '@/api/courses';
 import { getDeck, listDecks, retryDeck, type DeckSummary } from '@/api/decks';
 import { getJob } from '@/api/jobs';
 import { listSlides, type SlideSummary } from '@/api/slides';
@@ -87,6 +87,12 @@ export default function CourseDetailScreen() {
   }, [courseId, refreshDecks]);
 
   useEffect(() => { void load(); return () => { generation.current++; }; }, [load]);
+  // Coming back from "Quản lý chương" picks up renamed, added or reordered chapters.
+  const focused = useRef(false);
+  useFocusEffect(useCallback(() => {
+    if (focused.current) void load(true);
+    focused.current = true;
+  }, [load]));
 
   const mode = course?.mode;
   useEffect(() => {
@@ -137,6 +143,16 @@ export default function CourseDetailScreen() {
     } finally {
       setSharing(false);
     }
+  }
+
+  function confirmChapters(): void {
+    if (!courseId) return;
+    Alert.alert(t('Sắp xếp theo bài/chương?'), t('Các tuần hiện có thành chương, giữ nguyên tên và tài liệu. Sau đó bạn tự thêm, đổi tên và sắp xếp chương.'), [
+      { text: t('Hủy'), style: 'cancel' },
+      { text: t('Chuyển'), onPress: () => void setCourseOrganization(courseId, 'CHAPTER')
+        .then(async (updated) => { await cacheCourseDetail(updated).catch(() => undefined); setCourse(updated); })
+        .catch((cause) => Alert.alert(t('Chưa chuyển được'), messageOf(cause))) }
+    ]);
   }
 
   async function pickFile(): Promise<void> {
@@ -195,6 +211,7 @@ export default function CourseDetailScreen() {
   if (loading && !course) return <DataState loading message="" onRetry={() => void load()} />;
   if (error || !course) return <DataState loading={false} message={t('Không tải được chi tiết môn học.')} onRetry={() => void load()} />;
   const selectedWeek = course.weeks.find((week) => week.id === weekId);
+  const chapters = course.organization === 'CHAPTER';
 
   return <>
     <Stack.Screen options={{ headerShown: true, title: course.title }} />
@@ -220,7 +237,14 @@ export default function CourseDetailScreen() {
         />
       </View> : null}
       {course.mode === 'FULL' ? <>
-        <Text style={styles.sectionTitle}>{t('Chọn tuần')}</Text>
+        <View style={styles.sectionRow}>
+          <Text style={styles.sectionTitle}>{chapters ? t('Chọn chương') : t('Chọn tuần')}</Text>
+          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => chapters
+            ? router.push({ pathname: '/courses/chapters/[courseId]', params: { courseId } })
+            : confirmChapters()}>
+            <Text style={styles.link}>{chapters ? t('Quản lý chương') : t('Sắp xếp theo bài/chương')}</Text>
+          </Pressable>
+        </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.weekRow}>
           {course.weeks.map((week) => <Pressable
             key={week.id}
@@ -232,16 +256,16 @@ export default function CourseDetailScreen() {
             <Text style={[styles.weekText, week.id === weekId && styles.weekTextSelected]}>{week.title}</Text>
           </Pressable>)}
         </ScrollView>
-        {course.weeks.length === 0 ? <Text style={styles.empty}>{t('Môn học chưa có tuần nào.')}</Text> : null}
+        {course.weeks.length === 0 ? <Text style={styles.empty}>{chapters ? t('Môn học chưa có chương nào.') : t('Môn học chưa có tuần nào.')}</Text> : null}
         {selectedWeek ? <>
           <Pressable accessibilityRole="button" disabled={busy} onPress={() => void pickFile()} style={[styles.primaryButton, busy && styles.disabled]}>
             {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>{t('Thêm PDF hoặc PowerPoint')}</Text>}
           </Pressable>
           <Text style={styles.hint}>{t('Tệp được lưu trong hàng đợi trên máy và tự gửi lại khi kết nối khả dụng.')}</Text>
           <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/captures/new', params: { courseId, weekId: selectedWeek.id } })} style={styles.retryButton}>
-            <Text style={styles.retryText}>{t('Chụp slide hoặc bảng trong tuần')}</Text>
+            <Text style={styles.retryText}>{chapters ? t('Chụp slide hoặc bảng của chương') : t('Chụp slide hoặc bảng trong tuần')}</Text>
           </Pressable>
-          <TutorEntry weekId={selectedWeek.id} courseTitle={course.title} />
+          <TutorEntry weekId={selectedWeek.id} courseTitle={course.title} chapters={chapters} />
         </> : null}
       </> : null}
       {/* TUTOR_FREE and PHOTO_NOTES live in their single hidden week, which is never shown. */}
@@ -254,7 +278,7 @@ export default function CourseDetailScreen() {
       </> : null}
       {course.mode === 'TUTOR_FREE' && selectedWeek ? <TutorEntry weekId={selectedWeek.id} mode="TUTOR_FREE" courseTitle={course.title} /> : null}
       <CourseRoadmaps courseId={courseId} />
-      {captures.length ? <Text style={styles.sectionTitle}>{course.mode === 'FULL' ? t('Ảnh chụp trong tuần') : t('Ảnh chụp')}</Text> : null}
+      {captures.length ? <Text style={styles.sectionTitle}>{course.mode === 'FULL' ? chapters ? t('Ảnh chụp trong chương') : t('Ảnh chụp trong tuần') : t('Ảnh chụp')}</Text> : null}
       {course.mode === 'PHOTO_NOTES' && selectedWeek && captures.length === 0 ? <Text style={styles.empty}>{t('Chưa có ảnh chụp nào trong môn này.')}</Text> : null}
       {captures.map((capture) => <Pressable
         key={capture.id}
@@ -277,8 +301,8 @@ export default function CourseDetailScreen() {
           <Text style={styles.retryText}>{t('Thử lại')}</Text>
         </Pressable> : null}
       </View>)}
-      {course.mode === 'FULL' && selectedWeek ? <Text style={styles.sectionTitle}>{t('Tài liệu trong tuần')}</Text> : null}
-      {course.mode === 'FULL' && selectedWeek && decks.length === 0 && jobs.length === 0 ? <Text style={styles.empty}>{t('Chưa có tài liệu trong tuần này.')}</Text> : null}
+      {course.mode === 'FULL' && selectedWeek ? <Text style={styles.sectionTitle}>{chapters ? t('Tài liệu trong chương') : t('Tài liệu trong tuần')}</Text> : null}
+      {course.mode === 'FULL' && selectedWeek && decks.length === 0 && jobs.length === 0 ? <Text style={styles.empty}>{chapters ? t('Chưa có tài liệu trong chương này.') : t('Chưa có tài liệu trong tuần này.')}</Text> : null}
       {decks.map((deck) => <View key={deck.id} style={styles.deckCard}>
         <View style={styles.deckHeader}>
           <View style={styles.flex}>
@@ -340,6 +364,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   title: { color: colors.text, fontSize: 27, fontWeight: '900' },
   code: { color: colors.muted, fontWeight: '700' },
   sectionTitle: { color: colors.text, fontSize: 18, fontWeight: '800', marginTop: 2 },
+  sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  link: { color: colors.primary, fontWeight: '700' },
   weekRow: { gap: 8, paddingRight: 16 },
   weekChip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 15, borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   weekChipSelected: { borderColor: colors.primary, backgroundColor: colors.primary },

@@ -121,7 +121,7 @@ describe('SharedService', () => {
     assert.deepEqual(list.map((c) => c.id).sort(), ['notes', 'shared']);
     const notes = list.find((c) => c.id === 'notes')!;
     assert.equal(notes.ownerName, 'Thành viên');
-    assert.deepEqual(Object.keys(notes).sort(), ['code', 'id', 'mode', 'ownerName', 'title', 'weekCount']);
+    assert.deepEqual(Object.keys(notes).sort(), ['code', 'id', 'mode', 'organization', 'ownerName', 'title', 'weekCount']);
     assert.ok(!JSON.stringify(list).includes('@'));
   });
 

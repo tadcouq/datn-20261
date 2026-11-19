@@ -77,6 +77,7 @@ export default function SharedCourseScreen() {
 
   if (loading && !course) return <DataState loading message="" onRetry={() => void load()} />;
   if (error || !course) return <DataState loading={false} message={t('Không tải được môn học được chia sẻ.')} onRetry={() => void load()} />;
+  const chapters = course.organization === 'CHAPTER';
 
   return <>
     <Stack.Screen options={{ headerShown: true, title: course.title }} />
@@ -90,7 +91,7 @@ export default function SharedCourseScreen() {
         <Text style={styles.hint}>{t('Chỉ xem. Môn học này do thành viên khác chia sẻ.')}</Text>
       </View>
       {course.mode === 'FULL' ? <>
-        <Text style={styles.sectionTitle}>{t('Chọn tuần')}</Text>
+        <Text style={styles.sectionTitle}>{chapters ? t('Chọn chương') : t('Chọn tuần')}</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.weekRow}>
           {course.weeks.map((week) => <Pressable
             key={week.id}
@@ -102,9 +103,9 @@ export default function SharedCourseScreen() {
             <Text style={[styles.weekText, week.id === weekId && styles.weekTextSelected]}>{week.title}</Text>
           </Pressable>)}
         </ScrollView>
-        {course.weeks.length === 0 ? <Text style={styles.empty}>{t('Môn học chưa có tuần nào.')}</Text> : null}
-        {weekId ? <Text style={styles.sectionTitle}>{t('Tài liệu trong tuần')}</Text> : null}
-        {weekId && decks.length === 0 ? <Text style={styles.empty}>{t('Chưa có tài liệu trong tuần này.')}</Text> : null}
+        {course.weeks.length === 0 ? <Text style={styles.empty}>{chapters ? t('Môn học chưa có chương nào.') : t('Môn học chưa có tuần nào.')}</Text> : null}
+        {weekId ? <Text style={styles.sectionTitle}>{chapters ? t('Tài liệu trong chương') : t('Tài liệu trong tuần')}</Text> : null}
+        {weekId && decks.length === 0 ? <Text style={styles.empty}>{chapters ? t('Chưa có tài liệu trong chương này.') : t('Chưa có tài liệu trong tuần này.')}</Text> : null}
         {decks.map((deck) => <Card key={deck.id}>
           <Text style={styles.deckTitle}>{deck.fileName}</Text>
           <Text style={styles.caption}>{deck.slideCount} {t('slide')}</Text>
@@ -115,7 +116,7 @@ export default function SharedCourseScreen() {
         </Card>)}
       </> : null}
       {weekId ? <Text style={styles.sectionTitle}>{t('Thẻ đã duyệt')}</Text> : null}
-      {weekId && cards.length === 0 ? <Text style={styles.empty}>{t('Chưa có thẻ đã duyệt trong tuần này.')}</Text> : null}
+      {weekId && cards.length === 0 ? <Text style={styles.empty}>{chapters ? t('Chưa có thẻ đã duyệt trong chương này.') : t('Chưa có thẻ đã duyệt trong tuần này.')}</Text> : null}
       {cards.map((card) => <Card key={card.id}>
         <Text style={styles.deckTitle}>{card.front}</Text>
         <Text style={styles.cardBack}>{card.back}</Text>

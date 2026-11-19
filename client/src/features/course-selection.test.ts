@@ -27,3 +27,13 @@ it('defaults to the week containing now, then the latest week when no week conta
   assert.equal(chooseWeekId(weeks, 'deleted-week', new Date('2026-11-01T12:00:00.000Z')), 'week-3');
   assert.equal(chooseWeekId([], undefined, new Date('2026-10-15T12:00:00.000Z')), null);
 });
+
+it('treats undated chapters by order: the requested one, otherwise the first', () => {
+  const chapters = [
+    { id: 'c1', startDate: null, endDate: null },
+    { id: 'c2', startDate: null, endDate: null }
+  ];
+  assert.equal(chooseWeekId(chapters, 'c2'), 'c2');
+  assert.equal(chooseWeekId(chapters, 'gone'), 'c1');
+  assert.equal(chooseWeekId(chapters, null), 'c1');
+});

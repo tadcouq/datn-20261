@@ -57,3 +57,13 @@ it('starts PHOTO_NOTES captures as NONE and FULL captures without a status', () 
   assert.equal(initialMatchStatus('PHOTO_NOTES'), 'NONE');
   assert.equal(initialMatchStatus('FULL'), null);
 });
+
+it('keeps the remembered chapter of a chapter course, which never ends, else the first chapter', () => {
+  const chapters: CaptureCourse = {
+    id: 'ch', title: 'Giải tích', mode: 'FULL', currentWeekId: null,
+    weeks: [{ id: 'c1', title: 'Giới hạn', startDate: null, endDate: null }, { id: 'c2', title: 'Đạo hàm', startDate: null, endDate: null }]
+  };
+  assert.equal(captureWeekId(chapters, 'c2', new Date('2027-05-01T00:00:00.000Z')), 'c2');
+  assert.equal(captureWeekId(chapters, null), 'c1');
+  assert.equal(captureTargetLabel(chapters, 'c2'), 'Giải tích · Đạo hàm');
+});

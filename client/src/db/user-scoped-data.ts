@@ -183,6 +183,37 @@ export const CAPTURE_OCR_SOURCE_V11_SQL = `
     ON capture_jobs(course_id, week_id, taken_at DESC);
 `;
 
+/**
+ * Migration v12 (Đợt 11): a FULL course can be organised by chapters, which have no dates.
+ * - course_cache gains the organization.
+ * - course_week_cache is rebuilt with nullable starts_at/ends_at, copying every row. Dropping the old table
+ *   empties deck_cache through its foreign key; that is a pure cache and refills from the server.
+ */
+export const COURSE_CHAPTERS_V12_SQL: readonly string[] = [
+  `
+  ALTER TABLE course_cache ADD COLUMN organization TEXT NOT NULL DEFAULT 'WEEK'
+    CHECK(organization IN ('WEEK', 'CHAPTER'));
+  `,
+  `
+  CREATE TABLE course_week_cache_v12 (
+    id TEXT PRIMARY KEY NOT NULL,
+    course_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    starts_at TEXT,
+    ends_at TEXT,
+    cached_at TEXT NOT NULL,
+    FOREIGN KEY(course_id) REFERENCES course_cache(id) ON DELETE CASCADE
+  );
+  INSERT INTO course_week_cache_v12 (id, course_id, title, position, starts_at, ends_at, cached_at)
+    SELECT id, course_id, title, position, starts_at, ends_at, cached_at FROM course_week_cache;
+  DROP TABLE course_week_cache;
+  ALTER TABLE course_week_cache_v12 RENAME TO course_week_cache;
+  CREATE INDEX IF NOT EXISTS course_week_cache_course_idx
+    ON course_week_cache(course_id, position);
+  `
+];
+
 export interface UserScopedDatabase {
   getAllAsync<T>(source: string, ...params: unknown[]): Promise<T[]>;
   runAsync(source: string, ...params: unknown[]): Promise<unknown>;
