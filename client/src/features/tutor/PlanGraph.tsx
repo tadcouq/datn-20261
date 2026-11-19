@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, G, Marker, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { StatusBadge, type BadgeTone } from '@/components/ui';
 import { NODE_H, NODE_W, layoutPlan } from '@/domain/plan-layout';
-import type { TutorNode, TutorNodeStatus } from '@/domain/tutor';
+import { planOutline, planProgress, titleLines, type TutorNode, type TutorNodeStatus } from '@/domain/tutor';
 import { t } from '@/i18n/core';
 import { useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
@@ -13,26 +13,6 @@ export const NODE_LABEL: Record<TutorNodeStatus, string> = { UNKNOWN: 'Chưa h�
 
 const SCALES = [0.5, 0.75, 1, 1.25, 1.5];
 const FILL_OPACITY: Record<TutorNodeStatus, number> = { UNKNOWN: 0, SHAKY: 0.16, KNOWN: 0.12, TAUGHT: 0.24, CHECKED: 0.4 };
-const LINE_CHARS = 20;
-
-/** Splits a title on spaces into at most two lines of about LINE_CHARS, ellipsising the rest. */
-export function titleLines(title: string): string[] {
-  const lines: string[] = [];
-  let current = '';
-  const words = title.trim().split(/\s+/).filter(Boolean);
-  for (let i = 0; i < words.length; i++) {
-    const word = words[i]!;
-    const next = current ? `${current} ${word}` : word;
-    if (next.length <= LINE_CHARS || !current) { current = next; continue; }
-    lines.push(current);
-    current = word;
-  }
-  if (current) lines.push(current);
-  if (lines.length <= 2) return lines.map((line) => (line.length > LINE_CHARS + 2 ? `${line.slice(0, LINE_CHARS)}…` : line));
-  const second = `${lines[1]} ${lines.slice(2).join(' ')}`;
-  return [lines[0]!, `${second.slice(0, LINE_CHARS)}…`];
-}
-
 /**
  * `compact`: no zoom buttons, fitted to the width, not selectable (a preview that its parent makes tappable).
  * `fill`: takes the height its parent gives instead of the 260px cap. `renderDetail` adds content to the selected node's card.
@@ -45,7 +25,6 @@ export function PlanGraph({ nodes, activeKey, compact = false, fill = false, ren
   const [selected, setSelected] = useState<string | null>(null);
   const layout = useMemo(() => layoutPlan(nodes.map((node) => ({ key: node.key, dependsOn: node.dependsOn }))), [nodes]);
   const byKey = useMemo(() => new Map(nodes.map((node) => [node.key, node])), [nodes]);
-  const at = useMemo(() => new Map(layout.nodes.map((node) => [node.key, node])), [layout]);
   const chosen = !compact && selected ? byKey.get(selected) ?? null : null;
   const shown = compact && boxWidth > 0 && layout.width > 0 ? Math.min(1, boxWidth / layout.width) : scale;
 
@@ -66,23 +45,20 @@ export function PlanGraph({ nodes, activeKey, compact = false, fill = false, ren
                 <Path d="M0,0 L8,4 L0,8 Z" fill={colors.muted} />
               </Marker>
             </Defs>
-            {layout.edges.map((edge) => {
-              const from = at.get(edge.from)!;
-              const to = at.get(edge.to)!;
-              const x1 = from.x + NODE_W / 2, y1 = from.y + NODE_H, x2 = to.x + NODE_W / 2, y2 = to.y;
-              const mid = (y1 + y2) / 2;
-              return <Path key={`${edge.from}>${edge.to}`} d={`M${x1},${y1} C${x1},${mid} ${x2},${mid} ${x2},${y2}`} stroke={colors.muted} strokeWidth={1.5} fill="none" markerEnd="url(#arrow)" />;
-            })}
+            {layout.edges.map((edge) => <Path key={`${edge.from}>${edge.to}`} d={edge.path} stroke={colors.muted} strokeWidth={1.5} fill="none" markerEnd="url(#arrow)" />)}
             {layout.nodes.map((placed) => {
               const node = byKey.get(placed.key)!;
               const lines = titleLines(node.title);
               const isActive = placed.key === activeKey;
-              const first = NODE_H / 2 + (lines.length > 1 ? -7 : 5);
+              // Title block centred above the status line, which keeps 14 units at the bottom.
+              const first = (NODE_H - 14) / 2 - ((lines.length - 1) * 15) / 2 + 5;
+              const status = `${isActive ? t('Đang học') : t(NODE_LABEL[node.status])} · ${node.quizAsked}/${node.quizTarget} ${t('câu')}`;
               return <G key={placed.key} onPress={() => setSelected((current) => current === placed.key ? null : placed.key)}>
                 <Rect x={placed.x} y={placed.y} width={NODE_W} height={NODE_H} rx={10} fill={colors.surface} />
                 <Rect x={placed.x} y={placed.y} width={NODE_W} height={NODE_H} rx={10} fill={colorOf(node.status)} fillOpacity={FILL_OPACITY[node.status]}
                   stroke={isActive ? colors.accent : colorOf(node.status)} strokeWidth={isActive ? 2.5 : 1.5} />
                 {lines.map((line, i) => <SvgText key={i} x={placed.x + NODE_W / 2} y={placed.y + first + i * 15} fontSize={13} fontWeight="700" fill={colors.text} textAnchor="middle">{line}</SvgText>)}
+                <SvgText x={placed.x + NODE_W / 2} y={placed.y + NODE_H - 9} fontSize={11} fill={isActive ? colors.accent : colors.muted} fontWeight={isActive ? '700' : '400'} textAnchor="middle">{status}</SvgText>
               </G>;
             })}
           </Svg>
@@ -107,6 +83,26 @@ export function PlanGraph({ nodes, activeKey, compact = false, fill = false, ren
   </View>;
 }
 
+/** "This lesson covers N steps": progress, then (unless `brief`) every step in teaching order with its status. */
+export function PlanOutline({ nodes, activeKey, brief = false }: { nodes: TutorNode[]; activeKey: string | null; brief?: boolean }) {
+  const styles = useThemedStyles(createStyles);
+  const ordered = useMemo(() => planOutline(nodes), [nodes]);
+  const progress = planProgress({ total: nodes.length, known: 0, checked: nodes.filter((node) => node.status === 'CHECKED' || node.status === 'KNOWN').length });
+  return <View style={styles.outline}>
+    <Text style={styles.outlineTitle}>{t('Buổi này gồm {a} nội dung · {b}/{a} đã đạt', { a: progress.total, b: progress.done })}</Text>
+    <View style={styles.track} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: progress.total, now: progress.done }}>
+      <View style={[styles.trackFill, { width: `${Math.round(progress.ratio * 100)}%` }]} />
+    </View>
+    {brief ? null : ordered.map((node, i) => <View key={node.key} style={styles.outlineRow}>
+      <Text style={styles.outlineIndex}>{i + 1}.</Text>
+      <View style={styles.flex}>
+        <Text style={[styles.body, node.key === activeKey && styles.activeText]}>{node.title}</Text>
+        <Text style={styles.muted}>{node.key === activeKey ? `${t('Đang học')} · ` : ''}{t(NODE_LABEL[node.status])} · {t('Đã hỏi {a}/{b} câu', { a: node.quizAsked, b: node.quizTarget })}</Text>
+      </View>
+    </View>)}
+  </View>;
+}
+
 function ZoomButton({ label, a11y, onPress, styles }: { label: string; a11y: string; onPress(): void; styles: ReturnType<typeof createStyles> }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={a11y} onPress={onPress} style={styles.zoomButton}><Text style={styles.zoomText}>{label}</Text></Pressable>;
 }
@@ -124,5 +120,13 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   cardTitle: { flex: 1, color: colors.text, fontSize: 16, fontWeight: '800' },
   body: { color: colors.text, fontSize: 15, lineHeight: 22 },
-  muted: { color: colors.muted, lineHeight: 20 }
+  muted: { color: colors.muted, lineHeight: 20 },
+  outline: { gap: 6 },
+  outlineTitle: { color: colors.text, fontSize: 15, fontWeight: '800' },
+  track: { height: 6, borderRadius: 3, backgroundColor: colors.border, overflow: 'hidden' },
+  trackFill: { height: 6, backgroundColor: colors.primary },
+  outlineRow: { flexDirection: 'row', gap: 8, paddingTop: 6 },
+  outlineIndex: { width: 22, color: colors.muted, fontWeight: '800', lineHeight: 22 },
+  activeText: { color: colors.accent, fontWeight: '800' },
+  flex: { flex: 1 }
 });

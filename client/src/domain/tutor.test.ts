@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { createSseParser, isTutorActive, mergeEvents, nodesFromDetail, parseMarkdown, pickTutorRuntime, planProgress, reduceTutor, sourceLabel, type TutorEvent } from './tutor';
+import { createSseParser, isTutorActive, mergeEvents, nodesFromDetail, parseMarkdown, pickTutorRuntime, planOutline, planProgress, reduceTutor, sourceLabel, titleLines, type TutorEvent } from './tutor';
 
 const ev = (seq: number, kind: string, payload: unknown): TutorEvent => ({ seq, kind, payload });
 const REFS = { 'slide:1': { slideId: 's1', deckId: 'd1', index: 3 }, 'capture:1': { captureId: 'c1' } };
@@ -199,5 +199,20 @@ describe('roadmap surfaces', () => {
     assert.equal(pickTutorRuntime({ tutor: 'T', claudeAgent: 'C' }), 'T');
     assert.equal(pickTutorRuntime({ claudeAgent: 'C' }), 'C');
     assert.equal(pickTutorRuntime({}), null);
+  });
+});
+
+describe('roadmap outline and node titles', () => {
+  const node = (key: string, title: string, dependsOn: string[] = []) => ({ key, title, dependsOn, status: 'UNKNOWN' as const, note: null, summary: null, quizTarget: 1, quizAsked: 0 });
+
+  it('orders the steps by dependency depth, then as the graph draws them left to right', () => {
+    const order = planOutline([node('d', 'D', ['b', 'c']), node('c', 'C', ['a']), node('a', 'A'), node('b', 'B', ['a'])]).map((n) => n.key);
+    assert.deepEqual(order, ['a', 'c', 'b', 'd']);
+  });
+
+  it('wraps a title into at most three lines and ellipsises the rest', () => {
+    assert.deepEqual(titleLines('MSE'), ['MSE']);
+    assert.deepEqual(titleLines('Hàm mất mát MSE và vì sao phải bình phương sai số trước khi lấy trung bình cộng'), ['Hàm mất mát MSE và vì', 'sao phải bình phương sai', 'số trước khi lấy trung…']);
+    assert.ok(titleLines('x'.repeat(60)).every((line) => line.length <= 25));
   });
 });

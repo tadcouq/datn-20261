@@ -6,7 +6,7 @@ import { followTutorSession } from '@/api/tutor-stream';
 import { listSlides, type SlideSummary } from '@/api/slides';
 import { DataState } from '@/components/DataState';
 import { Button, Card } from '@/components/ui';
-import { PlanGraph } from '@/features/tutor/PlanGraph';
+import { PlanGraph, PlanOutline } from '@/features/tutor/PlanGraph';
 import { isTutorActive, mergeEvents, parseMarkdown, reduceTutor, sourceLabel, type PendingQuestion, type Span, type TimelineItem, type TutorAssessment, type TutorEvent, type TutorRefs } from '@/domain/tutor';
 import { t } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
@@ -115,7 +115,10 @@ export default function TutorSessionScreen() {
             <Text style={styles.link}>{t('Mở rộng')} ⤢</Text>
           </Pressable>
         </View>
-        {planOpen ? <PlanGraph nodes={state.nodes} activeKey={state.activeNodeKey} /> : null}
+        {planOpen ? <>
+          <PlanOutline nodes={state.nodes} activeKey={state.activeNodeKey} brief />
+          <PlanGraph nodes={state.nodes} activeKey={state.activeNodeKey} />
+        </> : null}
       </View> : null}
       <ScrollView ref={scroll} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         {state.items.map((item) => <TimelineEntry key={item.seq} item={item} refs={state.refs} onSource={(source) => void openSource(source)} styles={styles} />)}
