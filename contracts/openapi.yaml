@@ -1954,7 +1954,12 @@ paths:
     post:
       tags: [Tutor]
       operationId: endTutorSession
-      summary: Kết thúc buổi học và dừng tiến trình Claude
+      summary: Kết thúc buổi học; gia sư đang chạy được yêu cầu tổng kết và đánh giá trước
+      description: >-
+        Nếu tiến trình gia sư còn chạy, server trả lời câu hỏi đang chờ (hoặc gửi tin) yêu cầu gia sư gọi
+        finish với early: true và assessment, ghi event `ending`, rồi trả về phiên chưa ENDED. Phiên đóng khi
+        finish đến (event `ended` by learner kèm assessment), khi tiến trình thoát, hoặc sau TUTOR_END_GRACE_MS
+        (mặc định 90 giây; khi đó `ended` không có assessment). Tiến trình đã dừng thì đóng ngay.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -1962,7 +1967,7 @@ paths:
         - $ref: "#/components/parameters/TutorSessionId"
       responses:
         "200":
-          description: Buổi học đã kết thúc
+          description: Phiên đã ENDED, hoặc đang chờ gia sư tổng kết
           content:
             application/json:
               schema:
@@ -4204,6 +4209,11 @@ components:
           description: >-
             Điều kiện học từ prefs_done: summary, minutes (tuỳ chọn), depth (overview | standard | deep),
             quizStyle (choice | free | mixed), notes (tuỳ chọn). Null khi phiên chưa qua pha PREFS.
+        assessment:
+          oneOf:
+            - $ref: "#/components/schemas/TutorAssessment"
+            - type: "null"
+          description: Đánh giá của gia sư khi finish; null khi phiên chưa kết thúc hoặc đóng mà không có đánh giá.
         status: { type: string, enum: [RUNNING, WAITING_LEARNER, IDLE, FAILED, ENDED] }
         model: { type: string }
         cliVersion: { type: [string, "null"] }
@@ -4217,6 +4227,22 @@ components:
         lastError: { type: [string, "null"] }
         createdAt: { type: string, format: date-time }
         endedAt: { type: [string, "null"], format: date-time }
+    TutorAssessment:
+      type: object
+      additionalProperties: false
+      required: [understanding, strengths, weaknesses]
+      properties:
+        understanding: { type: integer, minimum: 1, maximum: 5, description: "1 chưa nắm, 3 nắm ý chính còn lung lay, 5 vận dụng được" }
+        strengths: { type: array, maxItems: 5, items: { type: string, maxLength: 300 } }
+        weaknesses: { type: array, maxItems: 5, items: { type: string, maxLength: 300 } }
+        reviewed:
+          type: object
+          additionalProperties: false
+          required: [recalled, forgotten]
+          description: Kết quả phần ôn bài cũ ở đầu phiên, nếu có.
+          properties:
+            recalled: { type: array, maxItems: 5, items: { type: string, maxLength: 300 } }
+            forgotten: { type: array, maxItems: 5, items: { type: string, maxLength: 300 } }
     TutorSessionListItem:
       allOf:
         - $ref: "#/components/schemas/TutorSession"
@@ -4250,7 +4276,8 @@ components:
       description: >-
         kind: goal (payload.refs ánh xạ slide:N/capture:N sang slideId/deckId/index/captureId),
         assistant_text, tool_call ({toolCallId, name, args, waits}; waits=true là câu hỏi chờ trả lời),
-        tool_result, learner_answer, phase_change, error, ended.
+        tool_result, learner_answer, phase_change, error, ending (người học bấm kết thúc, đang chờ gia sư tổng kết),
+        ended ({by: tutor | learner, recap?, nextSteps?, assessment?}; assessment theo TutorAssessment).
       properties:
         seq: { type: integer, minimum: 1 }
         kind: { type: string }

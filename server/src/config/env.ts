@@ -75,6 +75,8 @@ export const envSchema = z.object({
   // Empty = the CLI's own default model.
   CODEX_MODEL: z.string().default(''),
   TUTOR_CONTEXT_MAX_CHARS: z.coerce.number().int().positive().default(60_000),
+  // How long a learner-ended session waits for the tutor's closing assessment.
+  TUTOR_END_GRACE_MS: z.coerce.number().int().positive().default(90_000),
   // Guards GET /status. Unset in production hides the page; unset elsewhere leaves it open.
   STATUS_PAGE_TOKEN: z.preprocess(
     (value) => (value === '' ? undefined : value),

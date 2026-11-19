@@ -358,6 +358,8 @@ model TutorSession {
   costUsd      Decimal?     @map("cost_usd") @db.Decimal(10, 4)
   lastError    String?      @map("last_error") @db.VarChar(500)
   preferences  Json?
+  /// The tutor's end-of-session rating: understanding 1–5, strengths, weaknesses, reviewed earlier points.
+  assessment   Json?
   createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
   endedAt      DateTime?    @map("ended_at") @db.Timestamptz(3)
