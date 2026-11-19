@@ -40,13 +40,28 @@ describe('reduceTutor', () => {
 
   it('records the end of a lesson and drops any open question', () => {
     const state = reduceTutor([...LESSON, ev(11, 'ended', { by: 'tutor', recap: 'Xong', nextSteps: ['Ôn lại'] })]);
-    assert.deepEqual(state.ended, { by: 'tutor', recap: 'Xong', nextSteps: ['Ôn lại'] });
+    assert.deepEqual(state.ended, { by: 'tutor', recap: 'Xong', nextSteps: ['Ôn lại'], assessment: null });
     assert.equal(state.pending, null);
   });
 
   it('shows errors and ignores internal tool results', () => {
     const state = reduceTutor([ev(1, 'tool_result', { ok: false, error: 'bad args' }), ev(2, 'error', { message: 'Claude quá thời gian trả lời.' })]);
     assert.deepEqual(state.items, [{ type: 'error', seq: 2, message: 'Claude quá thời gian trả lời.' }]);
+  });
+
+  it('reads the tutor assessment from the ended event and ignores malformed ones', () => {
+    const assessment = { understanding: 4, strengths: ['Tính được MSE'], weaknesses: ['Quên chia n'], reviewed: { recalled: ['R²'], forgotten: [] } };
+    const state = reduceTutor([...LESSON, ev(11, 'ended', { by: 'learner', recap: 'Dừng sớm', nextSteps: [], assessment })]);
+    assert.deepEqual(state.ended, { by: 'learner', recap: 'Dừng sớm', nextSteps: [], assessment });
+    assert.equal(reduceTutor([ev(1, 'ended', { by: 'tutor', assessment: { understanding: 9, strengths: [], weaknesses: [] } })]).ended?.assessment, null);
+    assert.equal(reduceTutor([ev(1, 'ended', { by: 'learner' })]).ended?.assessment, null);
+  });
+
+  it('shows the wrap-up state after the learner stops, without the open question', () => {
+    const state = reduceTutor([...LESSON, ev(11, 'ending', {})]);
+    assert.equal(state.ending, true);
+    assert.equal(state.pending, null);
+    assert.equal(reduceTutor([...LESSON, ev(11, 'ending', {}), ev(12, 'ended', { by: 'learner' })]).ending, false);
   });
 
   it('keeps a finish tool call out of the timeline (the ended event carries the recap)', () => {

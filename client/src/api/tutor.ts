@@ -1,4 +1,4 @@
-import type { TutorEvent, TutorNodeStatus, TutorPhase, TutorStatus } from '../domain/tutor';
+import type { TutorAssessment, TutorEvent, TutorNodeStatus, TutorPhase, TutorStatus } from '../domain/tutor';
 import { apiRequest } from './http';
 
 export interface TutorSessionView {
@@ -13,6 +13,8 @@ export interface TutorSessionView {
   outputTokens: number;
   costUsd: number | null;
   lastError: string | null;
+  /** Null until the tutor rates the session; older servers do not send it. */
+  assessment?: TutorAssessment | null;
   createdAt: string;
   endedAt: string | null;
 }
