@@ -2773,6 +2773,71 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/AdminRequired"
+  /admin/db/schema:
+    get:
+      tags: [Admin]
+      operationId: getAdminDbSchema
+      summary: Sơ đồ quan hệ cơ sở dữ liệu (bảng, cột, khoá ngoại, bố cục)
+      description: >-
+        Đọc Prisma DMMF lúc chạy nên luôn khớp schema đã deploy. `links` là mọi khoá ngoại nhìn từ bảng giữ nó;
+        `layout` cùng định dạng với lộ trình gia sư (mỗi bảng một node, nằm dưới các bảng mà khoá ngoại của nó trỏ tới,
+        cạnh kèm `path` SVG).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Sơ đồ quan hệ
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [models, links, layout]
+                        properties:
+                          models:
+                            type: array
+                            items:
+                              type: object
+                              required: [name, count, columns]
+                              properties:
+                                name: { type: string }
+                                count: { type: integer, minimum: 0 }
+                                columns:
+                                  type: array
+                                  items:
+                                    type: object
+                                    required: [name, type, isId, nullable, foreignKey]
+                                    properties:
+                                      name: { type: string }
+                                      type: { type: string }
+                                      isId: { type: boolean }
+                                      nullable: { type: boolean }
+                                      foreignKey: { type: boolean }
+                          links:
+                            type: array
+                            items:
+                              type: object
+                              required: [from, field, to, fields, references, onDelete, optional]
+                              properties:
+                                from: { type: string, description: Bảng giữ khoá ngoại }
+                                field: { type: string, description: Tên trường quan hệ trong Prisma }
+                                to: { type: string, description: Bảng được trỏ tới }
+                                fields: { type: array, items: { type: string } }
+                                references: { type: array, items: { type: string } }
+                                onDelete: { type: [string, "null"], description: "Cascade, SetNull, Restrict, NoAction, SetDefault" }
+                                optional: { type: boolean }
+                          layout:
+                            type: object
+                            additionalProperties: true
+                            description: "{ nodes[{key, layer, x, y}], edges[{from, to, path}], width, height }"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
   /admin/db/{model}:
     get:
       tags: [Admin]
