@@ -98,7 +98,7 @@ export class TutorService implements OnModuleDestroy {
     if (!pack.text && week.course.mode !== 'TUTOR_FREE') {
       throw new DomainException(HttpStatus.UNPROCESSABLE_ENTITY, 'TUTOR_WEEK_EMPTY', week.course.mode === 'PHOTO_NOTES'
         ? 'Môn này chưa có ảnh chụp nào có chữ.'
-        : 'Tuần này chưa có slide hay ảnh chụp đã xác nhận.');
+        : `${week.course.organization === 'CHAPTER' ? 'Chương' : 'Tuần'} này chưa có slide hay ảnh chụp đã xác nhận.`);
     }
 
     const stored = await this.prisma.userAiProvider.findUnique({ where: { ownerId: actor.id } });
@@ -274,7 +274,7 @@ export class TutorService implements OnModuleDestroy {
     const live = await this.ensureLive(session.id);
     if (!live.pack || live.systemPrompt === null) {
       const week = await this.prisma.week.findFirst({ where: { id: session.weekId, course: { ownerId: session.ownerId } }, include: { course: true } });
-      if (!week) return this.fail(session.id, 'Tuần học không còn tồn tại.');
+      if (!week) return this.fail(session.id, 'Tuần hoặc chương của buổi học không còn tồn tại.');
       // Same material and prompt as create(); an empty pack is not re-checked so a started lesson can go on.
       const { pack, systemPrompt } = await this.buildPack(session.ownerId, week);
       live.pack = pack;
@@ -591,7 +591,7 @@ export class TutorService implements OnModuleDestroy {
       captures: shots.map((capture, i) => ({ n: i + 1, ocrText: capture.ocrText }))
     }, this.config.get('TUTOR_CONTEXT_MAX_CHARS', { infer: true }));
     const profile = renderLearnerProfile(await loadLearnerProfile(this.prisma, ownerId, week.courseId));
-    return { pack, refs, systemPrompt: loadSystemPrompt(pack.text, mode, week.course.title, profile) };
+    return { pack, refs, systemPrompt: loadSystemPrompt(pack.text, mode, week.course.title, profile, week.course.organization) };
   }
 
   private async owned(actor: TutorActor, sessionId: string): Promise<TutorSession> {

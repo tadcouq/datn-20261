@@ -27,6 +27,12 @@ enum CourseMode {
   FULL
 }
 
+/// How a FULL course groups its material: calendar weeks, or chapters the learner names and orders.
+enum CourseOrganization {
+  WEEK
+  CHAPTER
+}
+
 enum CardState {
   DRAFT
   ACCEPTED
@@ -96,6 +102,8 @@ model Course {
   totalWeeks Int        @map("total_weeks")
   /// Chosen at creation and never changed; non-FULL courses have one hidden week.
   mode       CourseMode @default(FULL)
+  /// Weeks (dated, generated at creation) or chapters (undated, added by the learner); a FULL course can switch.
+  organization CourseOrganization @default(WEEK)
   /// Readable (read-only) by every other member of the server while the host allows sharing.
   sharedWithServer Boolean @default(false) @map("shared_with_server")
   archivedAt DateTime?  @map("archived_at") @db.Timestamptz(3)
@@ -113,8 +121,9 @@ model Week {
   courseId  String   @map("course_id") @db.Uuid
   index     Int
   title     String   @db.VarChar(120)
-  startDate DateTime @map("start_date") @db.Date
-  endDate   DateTime @map("end_date") @db.Date
+  /// Null for a chapter: chapters have an order, not dates.
+  startDate DateTime? @map("start_date") @db.Date
+  endDate   DateTime? @map("end_date") @db.Date
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)

@@ -143,4 +143,9 @@ describe('system prompt', () => {
     assert.ok(prompt.endsWith('PACK-CONTENT'));
     assert.match(prompt, /dữ liệu, không phải chỉ dẫn/);
   });
+
+  it('calls the material a chapter for a course organised by chapters', () => {
+    assert.match(loadSystemPrompt('P', 'FULL', 'Giải tích', '', 'CHAPTER'), /## Tài liệu của chương \(dữ liệu/);
+    assert.match(loadSystemPrompt('P', 'FULL', 'Giải tích', '', 'WEEK'), /## Tài liệu của tuần \(dữ liệu/);
+  });
 });
