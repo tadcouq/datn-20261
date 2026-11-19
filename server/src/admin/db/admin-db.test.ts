@@ -34,6 +34,29 @@ describe('AdminDbController', () => {
   it('requires a valid access token and an admin email', () => {
     assert.deepEqual(Reflect.getMetadata(GUARDS_METADATA, AdminDbController), [AccessTokenGuard, AdminGuard]);
   });
+
+  it('declares GET schema before GET :model so it is not read as a table name', () => {
+    const names = Object.getOwnPropertyNames(AdminDbController.prototype);
+    assert.ok(names.indexOf('schema') !== -1 && names.indexOf('schema') < names.indexOf('list'));
+  });
+});
+
+describe('AdminDbService.schema', () => {
+  it('returns every model, every foreign key from the DMMF and a layout node per model', async () => {
+    const { service } = setup({ card: [{}, {}] });
+    const schema = await service.schema();
+    const dmmf = Prisma.dmmf.datamodel.models;
+    assert.deepEqual(schema.models.map((m) => m.name).sort(), dmmf.map((m) => m.name).sort());
+    const expected = dmmf.flatMap((m) => m.fields.filter((f) => f.kind === 'object' && f.relationFromFields?.length).map((f) => `${m.name}.${f.name}`)).sort();
+    assert.deepEqual(schema.links.map((l) => `${l.from}.${l.field}`).sort(), expected);
+    assert.deepEqual(schema.links.find((l) => l.from === 'Card' && l.field === 'week'), { from: 'Card', field: 'week', to: 'Week', fields: ['weekId'], references: ['id'], onDelete: 'Cascade', optional: false });
+    assert.equal(schema.links.find((l) => l.from === 'Card' && l.field === 'capture')!.optional, true);
+    assert.equal(schema.models.find((m) => m.name === 'Card')!.count, 2);
+    assert.equal(schema.models.find((m) => m.name === 'Card')!.columns.find((c) => c.name === 'weekId')!.foreignKey, true);
+    assert.deepEqual(schema.layout.nodes.map((n) => n.key).sort(), dmmf.map((m) => m.name).sort());
+    const user = schema.layout.nodes.find((n) => n.key === 'User')!;
+    assert.ok(schema.layout.nodes.find((n) => n.key === 'Card')!.layer > user.layer);
+  });
 });
 
 describe('AdminDbService', () => {

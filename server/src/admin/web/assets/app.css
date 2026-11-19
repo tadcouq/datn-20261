@@ -50,6 +50,8 @@ tr.click:hover td { background: var(--bg); }
 .g-node.s-KNOWN .g-box { stroke: var(--ok); fill: color-mix(in srgb, var(--ok) 12%, var(--card)); }
 .g-node.s-TAUGHT .g-box { stroke: var(--ok); fill: color-mix(in srgb, var(--ok) 24%, var(--card)); }
 .g-node.s-CHECKED .g-box { stroke: var(--ok); fill: color-mix(in srgb, var(--ok) 40%, var(--card)); }
+.erd-node { cursor: pointer; }
+.erd-node:hover .g-box { stroke: var(--ok); stroke-width: 2.5; }
 .legends { margin-top: 8px; gap: 14px; }
 .legend { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid var(--line); background: var(--card); }

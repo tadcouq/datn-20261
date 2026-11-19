@@ -15,6 +15,10 @@ export class AdminDbController {
   @Get('models')
   models() { return this.db.models(); }
 
+  // Declared before ':model' so the router does not read it as a table name.
+  @Get('schema')
+  schema() { return this.db.schema(); }
+
   @Get(':model')
   list(
     @Param('model') model: string,

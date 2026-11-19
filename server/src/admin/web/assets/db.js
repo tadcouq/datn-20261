@@ -2,7 +2,7 @@
 // this file only renders what /admin/db/models allows. Loaded after app.js (shares api, el, flash, fail, badge, table).
 'use strict';
 
-const dbState = { model: null, page: 1, size: 25, sort: null, dir: 'desc', q: '' };
+const dbState = { view: 'table', model: null, page: 1, size: 25, sort: null, dir: 'desc', q: '' };
 const CUT = 80;
 
 const dbCut = (text) => (text.length > CUT ? text.slice(0, CUT) + '…' : text);
@@ -23,7 +23,21 @@ const dbLocal = (iso) => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
+/** "Bảng dữ liệu" | "Sơ đồ quan hệ" switch at the top of the data tab. */
+function dbViews(active) {
+  const go = (view) => { dbState.view = view; renderDb().then((node) => $('panel').replaceChildren(node)).catch(fail); };
+  return el('div', { class: 'row bar' },
+    el('button', { class: active === 'table' ? '' : 'ghost', text: 'Bảng dữ liệu', 'aria-pressed': String(active === 'table'), onclick: () => go('table') }),
+    el('button', { class: active === 'erd' ? '' : 'ghost', text: 'Sơ đồ quan hệ', 'aria-pressed': String(active === 'erd'), onclick: () => go('erd') }));
+}
+
 async function renderDb() {
+  if (dbState.view === 'erd') {
+    return el('div', {}, dbViews('erd'), await renderErd((name) => {
+      Object.assign(dbState, { view: 'table', model: name, page: 1, sort: null, dir: 'desc', q: '' });
+      renderDb().then((node) => $('panel').replaceChildren(node)).catch(fail);
+    }));
+  }
   const models = await api('GET', '/admin/db/models');
   if (!models.some((model) => model.name === dbState.model)) Object.assign(dbState, { model: models[0]?.name ?? null, page: 1, sort: null, q: '' });
   const side = el('ul', { class: 'models' });
@@ -139,7 +153,7 @@ async function renderDb() {
 
   drawSide();
   await drawList();
-  return root;
+  return el('div', {}, dbViews('table'), root);
 }
 
 /** Typed input for an editable column. read() returns the value to send; initial is what the row holds now. */

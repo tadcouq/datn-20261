@@ -10,14 +10,16 @@ export interface DbColumn {
   uuid: boolean; foreignKey: boolean;
 }
 export interface DbRelation { name: string; model: string; foreignKey: string | null; list: boolean }
+/** A foreign key seen from the model that holds it: `from.field` points at `to` (`fields` → `references`). */
+export interface DbLink { from: string; field: string; to: string; fields: string[]; references: string[]; onDelete: string | null; optional: boolean }
 export interface DbModel {
-  name: string; delegate: string; idColumn: DbColumn; columns: DbColumn[]; relations: DbRelation[];
+  name: string; delegate: string; idColumn: DbColumn; columns: DbColumn[]; relations: DbRelation[]; links: DbLink[];
   readOnly: boolean; deletable: boolean;
 }
 
 let cache: Map<string, DbModel> | undefined;
 
-/** Scalar and enum columns plus child relations, straight from the Prisma DMMF. */
+/** Scalar and enum columns, child relations and foreign keys, straight from the Prisma DMMF. */
 export function catalog(): Map<string, DbModel> {
   if (cache) return cache;
   const { models, enums } = Prisma.dmmf.datamodel;
@@ -39,9 +41,13 @@ export function catalog(): Map<string, DbModel> {
       const back = child.fields.find((c) => c.relationName === f.relationName && c.relationFromFields?.length);
       return { name: f.name, model: f.type, foreignKey: back?.relationFromFields?.[0] ?? null, list: f.isList };
     });
+    const links: DbLink[] = model.fields.filter((f) => f.kind === 'object' && f.relationFromFields?.length).map((f) => ({
+      from: model.name, field: f.name, to: f.type, fields: [...f.relationFromFields!], references: [...(f.relationToFields ?? [])],
+      onDelete: f.relationOnDelete ?? null, optional: !f.isRequired
+    }));
     cache.set(model.name, {
       name: model.name, delegate: model.name.charAt(0).toLowerCase() + model.name.slice(1),
-      idColumn: columns.find((c) => c.isId)!, columns, relations,
+      idColumn: columns.find((c) => c.isId)!, columns, relations, links,
       readOnly: !rule || rule.editable.length === 0, deletable: !!rule?.deletable
     });
   }

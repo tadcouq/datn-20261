@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { layoutPlan } from '../../tutor/plan-layout';
 import { DbColumn, DbModel, MASK, catalog, parseValue, plain } from './db-catalog';
 
 type Row = Record<string, unknown>;
@@ -18,6 +19,25 @@ export class AdminDbService {
       deletable: model.deletable,
       columns: model.columns.map(({ uuid, foreignKey, ...column }) => column)
     })));
+  }
+
+  /**
+   * The relationship diagram: read from the DMMF at runtime, so it always matches the deployed schema.
+   * A table sits below the tables its foreign keys point at (the roadmap layout, reused).
+   */
+  async schema() {
+    const models = [...catalog().values()];
+    const counts = await Promise.all(models.map((model) => this.delegate(model).count()));
+    const links = models.flatMap((model) => model.links);
+    return {
+      models: models.map((model, i) => ({
+        name: model.name,
+        count: counts[i]!,
+        columns: model.columns.map(({ name, type, isId, nullable, foreignKey }) => ({ name, type, isId, nullable, foreignKey }))
+      })),
+      links,
+      layout: layoutPlan(models.map((model) => ({ key: model.name, dependsOn: model.links.map((link) => link.to) })))
+    };
   }
 
   async list(modelName: string, query: { page?: string | number; size?: string | number; sort?: string; dir?: string; q?: string }) {
