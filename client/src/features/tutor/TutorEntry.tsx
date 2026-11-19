@@ -18,7 +18,8 @@ import type { ThemeColors } from '@/theme/colors';
  * switched on by the user shows a small prompt to turn it on. TUTOR_FREE and PHOTO_NOTES courses pass
  * their hidden week; the copy then talks about the goal or the course's photos instead of a week.
  */
-export function TutorEntry({ weekId, mode = 'FULL', courseTitle }: { weekId: string; mode?: CourseMode; courseTitle: string }) {
+/** `chapters`: the course is organised by chapters, so the copy says "chương" instead of "tuần". */
+export function TutorEntry({ weekId, mode = 'FULL', courseTitle, chapters = false }: { weekId: string; mode?: CourseMode; courseTitle: string; chapters?: boolean }) {
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const [runtime, setRuntime] = useState<NonNullable<AiRuntimes['tutor']> | null>(null);
@@ -28,7 +29,7 @@ export function TutorEntry({ weekId, mode = 'FULL', courseTitle }: { weekId: str
   const [starting, setStarting] = useState(false);
   const [enabling, setEnabling] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const copy = tutorCopy(mode, courseTitle);
+  const copy = tutorCopy(mode, courseTitle, chapters);
 
   const load = useCallback(async () => {
     const runtimes = await getAiRuntimes().catch(() => ({} as AiRuntimes));
@@ -100,7 +101,7 @@ export function TutorEntry({ weekId, mode = 'FULL', courseTitle }: { weekId: str
       setGoal('');
       open(session.id);
     } catch (cause) {
-      Alert.alert(t('Không bắt đầu được buổi học'), startError(cause, mode));
+      Alert.alert(t('Không bắt đầu được buổi học'), startError(cause, mode, chapters));
     } finally {
       setStarting(false);
     }
@@ -145,7 +146,7 @@ export function TutorEntry({ weekId, mode = 'FULL', courseTitle }: { weekId: str
   </Card>;
 }
 
-function tutorCopy(mode: CourseMode, courseTitle: string) {
+function tutorCopy(mode: CourseMode, courseTitle: string, chapters: boolean) {
   if (mode === 'TUTOR_FREE') return {
     description: t('Gia sư dạy theo mục tiêu bạn đặt ra, không dựa trên tài liệu: hỏi bạn biết gì trước, lập kế hoạch rồi giảng và kiểm tra lại.'),
     placeholder: t('Bạn muốn học gì trong môn này? (không bắt buộc)'),
@@ -156,6 +157,11 @@ function tutorCopy(mode: CourseMode, courseTitle: string) {
     placeholder: t('Bạn muốn hiểu gì trong các ảnh ghi chú? (không bắt buộc)'),
     defaultGoal: t('Nắm nội dung chính trong ảnh ghi chú của môn')
   };
+  if (chapters) return {
+    description: t('Gia sư hỏi bạn biết gì trước, lập kế hoạch rồi giảng theo slide của chương này và kiểm tra lại.'),
+    placeholder: t('Bạn muốn hiểu gì trong chương này? (không bắt buộc)'),
+    defaultGoal: t('Nắm nội dung chính của chương này')
+  };
   return {
     description: t('Gia sư hỏi bạn biết gì trước, lập kế hoạch rồi giảng theo slide của tuần này và kiểm tra lại.'),
     placeholder: t('Bạn muốn hiểu gì trong tuần này? (không bắt buộc)'),
@@ -163,10 +169,12 @@ function tutorCopy(mode: CourseMode, courseTitle: string) {
   };
 }
 
-function startError(cause: unknown, mode: CourseMode): string {
+function startError(cause: unknown, mode: CourseMode, chapters: boolean): string {
   if (cause instanceof ApiError && cause.code === 'TUTOR_WEEK_EMPTY') {
     return mode === 'PHOTO_NOTES'
       ? t('Môn này chưa có ảnh chụp nào có chữ để gia sư dựa vào.')
+      : chapters
+      ? t('Chương này chưa có slide hay ảnh chụp đã gắn slide để gia sư dựa vào.')
       : t('Tuần này chưa có slide hay ảnh chụp đã gắn slide để gia sư dựa vào.');
   }
   if (cause instanceof ApiError && cause.code === 'TUTOR_NOT_OFFERED') return t('Server này đã tắt gia sư AI cho thành viên.');

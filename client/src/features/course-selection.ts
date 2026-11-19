@@ -2,10 +2,11 @@ export interface SelectableCourse {
   id: string;
 }
 
+/** A week has dates; a chapter has none and is chosen by order. */
 export interface SelectableWeek {
   id: string;
-  startDate: string;
-  endDate: string;
+  startDate: string | null;
+  endDate: string | null;
 }
 
 export function chooseCourseId(
@@ -22,13 +23,10 @@ export function chooseWeekId(
   now = new Date()
 ): string | null {
   if (requestedId && weeks.some((week) => week.id === requestedId)) return requestedId;
+  const dated = weeks.filter((week) => week.startDate && week.endDate);
+  if (!dated.length) return weeks[0]?.id ?? null;
   const currentTime = now.getTime();
-  const current = weeks.find((week) => {
-    const startsAt = Date.parse(week.startDate);
-    const endsAt = Date.parse(week.endDate);
-    return startsAt <= currentTime && currentTime < endsAt;
-  });
+  const current = dated.find((week) => Date.parse(week.startDate!) <= currentTime && currentTime < Date.parse(week.endDate!));
   if (current) return current.id;
-  return [...weeks]
-    .sort((left, right) => Date.parse(right.startDate) - Date.parse(left.startDate))[0]?.id ?? null;
+  return [...dated].sort((left, right) => Date.parse(right.startDate!) - Date.parse(left.startDate!))[0]?.id ?? null;
 }

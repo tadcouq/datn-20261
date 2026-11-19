@@ -1,5 +1,5 @@
 import { apiRequest } from './http';
-import type { CourseMode, CourseWeek } from './courses';
+import type { CourseMode, CourseOrganization, CourseWeek } from './courses';
 
 /** Read-only view of courses other members shared with the server; online only. */
 export interface SharedCourseSummary {
@@ -7,6 +7,8 @@ export interface SharedCourseSummary {
   title: string;
   code: string | null;
   mode: CourseMode;
+  /** Older servers do not send it: weeks. */
+  organization?: CourseOrganization;
   ownerName: string;
   weekCount: number;
 }
@@ -16,6 +18,8 @@ export interface SharedCourseDetail {
   title: string;
   code: string | null;
   mode: CourseMode;
+  /** Older servers do not send it: weeks. */
+  organization?: CourseOrganization;
   ownerName: string;
   weeks: CourseWeek[];
 }

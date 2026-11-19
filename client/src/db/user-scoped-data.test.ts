@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { CAPTURE_CONFIRM_V8_SQL, CAPTURE_JOBS_V7_SQL, CAPTURE_OCR_SOURCE_V11_SQL, CARD_REVIEW_V9_SQL, clearUserScopedRows, DECK_CACHE_V6_SQL, SERVER_SCOPED_V10_SQL, shouldClearForSessionOwner, type UserScopedDatabase } from './user-scoped-data';
+import { CAPTURE_CONFIRM_V8_SQL, CAPTURE_JOBS_V7_SQL, CAPTURE_OCR_SOURCE_V11_SQL, CARD_REVIEW_V9_SQL, COURSE_CHAPTERS_V12_SQL, clearUserScopedRows, DECK_CACHE_V6_SQL, SERVER_SCOPED_V10_SQL, shouldClearForSessionOwner, type UserScopedDatabase } from './user-scoped-data';
 
 function openDatabase(): { sql: DatabaseSync; database: UserScopedDatabase } {
   const sql = new DatabaseSync(':memory:');
@@ -48,6 +48,33 @@ it('v6 rebuilds deck_cache so every API deck status is accepted', () => {
 
   for (const status of ['UPLOADED', 'PROCESSING', 'READY', 'FAILED']) sql.exec(deckRow(status));
   assert.throws(() => sql.exec(deckRow('UPLOADING')), /CHECK constraint failed/);
+});
+
+it('v12 lets the week cache hold undated chapters, adds course organization and keeps every row', () => {
+  const sql = new DatabaseSync(':memory:');
+  sql.exec(`
+    PRAGMA foreign_keys = ON;
+    CREATE TABLE course_cache (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, code TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, cached_at TEXT NOT NULL);
+    CREATE TABLE course_week_cache (
+      id TEXT PRIMARY KEY NOT NULL, course_id TEXT NOT NULL, title TEXT NOT NULL, position INTEGER NOT NULL,
+      starts_at TEXT NOT NULL, ends_at TEXT NOT NULL, cached_at TEXT NOT NULL,
+      FOREIGN KEY(course_id) REFERENCES course_cache(id) ON DELETE CASCADE
+    );
+    CREATE TABLE deck_cache (id TEXT PRIMARY KEY NOT NULL, week_id TEXT NOT NULL REFERENCES course_week_cache(id) ON DELETE CASCADE);
+    INSERT INTO course_cache VALUES ('c', 'Học máy', null, 't', 't', 't');
+    INSERT INTO course_week_cache VALUES ('w1', 'c', 'Tuần 1', 1, '2026-11-02', '2026-11-09', 't');
+  `);
+  for (const statement of SERVER_SCOPED_V10_SQL.slice(1)) sql.exec(statement);
+  for (const statement of COURSE_CHAPTERS_V12_SQL) sql.exec(statement);
+
+  assert.deepEqual({ ...sql.prepare('SELECT organization FROM course_cache').get() }, { organization: 'WEEK' });
+  assert.deepEqual({ ...sql.prepare('SELECT id, title, position, starts_at, ends_at FROM course_week_cache').get() }, { id: 'w1', title: 'Tuần 1', position: 1, starts_at: '2026-11-02', ends_at: '2026-11-09' });
+  sql.exec(`INSERT INTO course_week_cache VALUES ('ch1', 'c', 'Chương 1', 2, NULL, NULL, 't')`);
+  sql.exec(`UPDATE course_cache SET organization = 'CHAPTER'`);
+  assert.throws(() => sql.exec(`UPDATE course_cache SET organization = 'TOPIC'`), /CHECK constraint failed/);
+  // The deck cache still points at the rebuilt table.
+  sql.exec(`INSERT INTO deck_cache VALUES ('d1', 'ch1')`);
+  assert.throws(() => sql.exec(`INSERT INTO deck_cache VALUES ('d2', 'missing')`), /FOREIGN KEY constraint failed/);
 });
 
 it('v11 rebuilds capture_jobs to accept CLAUDE_CLI and keeps every row', () => {

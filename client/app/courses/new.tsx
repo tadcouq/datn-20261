@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { createCourse, type CourseMode } from '@/api/courses';
+import { createCourse, type CourseMode, type CourseOrganization } from '@/api/courses';
 import { upsertCourseCache } from '@/db/course.repository';
 import { MODES } from '@/domain/course-mode';
 import { t } from '@/i18n/core';
@@ -10,6 +10,11 @@ import { Alert } from '@/platform/alert';
 import { useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 
+const ORGANIZATIONS: readonly { organization: CourseOrganization; label: string; description: string }[] = [
+  { organization: 'CHAPTER', label: 'Theo bài/chương', description: 'Bạn tự thêm, đặt tên và sắp xếp các chương; không cần lịch học.' },
+  { organization: 'WEEK', label: 'Theo tuần', description: 'Tạo sẵn các tuần theo ngày bắt đầu và số tuần của học kỳ.' }
+];
+
 export default function NewCourseScreen() {
   useLanguage();
   const styles = useThemedStyles(createStyles);
@@ -17,6 +22,7 @@ export default function NewCourseScreen() {
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [mode, setMode] = useState<CourseMode>('FULL');
+  const [organization, setOrganization] = useState<CourseOrganization>('CHAPTER');
   const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10));
   const [totalWeeks, setTotalWeeks] = useState('12');
   const [busy, setBusy] = useState(false);
@@ -24,7 +30,7 @@ export default function NewCourseScreen() {
   async function submit(): Promise<void> {
     setBusy(true);
     try {
-      const course = await createCourse({ title: name, code, mode, startDate, totalWeeks: Number(totalWeeks) });
+      const course = await createCourse({ title: name, code, mode, organization, startDate, totalWeeks: Number(totalWeeks) });
       await upsertCourseCache(course);
       router.replace(('/courses/' + course.id) as never);
     } catch (cause) {
@@ -53,8 +59,23 @@ export default function NewCourseScreen() {
       </View>
       <Text style={styles.caption}>{t('Không đổi được loại sau khi tạo.')}</Text>
       {mode === 'FULL' ? <>
-        <TextInput accessibilityLabel={t('Ngày bắt đầu')} value={startDate} onChangeText={setStartDate} placeholder="YYYY-MM-DD" style={styles.input} />
-        <TextInput accessibilityLabel={t('Số tuần')} value={totalWeeks} onChangeText={setTotalWeeks} keyboardType="number-pad" style={styles.input} />
+        <Text style={styles.label}>{t('Sắp xếp tài liệu')}</Text>
+        <View accessibilityRole="radiogroup" style={styles.modes}>
+          {ORGANIZATIONS.map((item) => <Pressable
+            key={item.organization}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: organization === item.organization }}
+            onPress={() => setOrganization(item.organization)}
+            style={[styles.modeOption, organization === item.organization && styles.modeSelected]}
+          >
+            <Text style={styles.modeLabel}>{t(item.label)}</Text>
+            <Text style={styles.caption}>{t(item.description)}</Text>
+          </Pressable>)}
+        </View>
+        {organization === 'WEEK' ? <>
+          <TextInput accessibilityLabel={t('Ngày bắt đầu')} value={startDate} onChangeText={setStartDate} placeholder="YYYY-MM-DD" style={styles.input} />
+          <TextInput accessibilityLabel={t('Số tuần')} value={totalWeeks} onChangeText={setTotalWeeks} keyboardType="number-pad" style={styles.input} />
+        </> : null}
       </> : null}
       <TextInput accessibilityLabel={t('Mã môn (không bắt buộc)')} value={code} onChangeText={setCode} placeholder={t('Mã môn (không bắt buộc)')} style={styles.input} autoCapitalize="characters" />
       <Pressable accessibilityRole="button" disabled={!name.trim() || busy} onPress={() => void submit()} style={[styles.primaryButton, (!name.trim() || busy) && styles.disabled]}>

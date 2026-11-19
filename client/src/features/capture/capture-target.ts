@@ -9,7 +9,7 @@ export interface CaptureCourse {
   title: string;
   mode: CourseMode;
   currentWeekId: string | null;
-  weeks: readonly { id: string; title: string; startDate: string; endDate: string }[];
+  weeks: readonly { id: string; title: string; startDate: string | null; endDate: string | null }[];
 }
 
 export interface CaptureTarget {
@@ -25,12 +25,12 @@ export function captureCourses<T extends CaptureCourse>(courses: readonly T[]): 
 /**
  * Week a new capture of `course` goes to. PHOTO_NOTES has a single hidden week. For FULL the
  * remembered week is kept while it has not ended, so a deliberate pick of the current or a later
- * week sticks; otherwise it falls back to the current week.
+ * week sticks; otherwise it falls back to the current week. A chapter has no end, so it always sticks.
  */
 export function captureWeekId(course: CaptureCourse, rememberedWeekId?: string | null, now = new Date()): string | null {
   if (course.mode !== 'FULL') return course.weeks[0]?.id ?? null;
   const remembered = course.weeks.find((week) => week.id === rememberedWeekId);
-  const stillRunning = remembered && Date.parse(remembered.endDate) + DAY_MS > now.getTime();
+  const stillRunning = remembered && (!remembered.endDate || Date.parse(remembered.endDate) + DAY_MS > now.getTime());
   return chooseWeekId(course.weeks, stillRunning ? remembered.id : course.currentWeekId, now);
 }
 

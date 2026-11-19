@@ -1,6 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 import { runMigrations, type DatabaseMigration } from './migrations';
-import { CAPTURE_CONFIRM_V8_SQL, CAPTURE_JOBS_V7_SQL, CAPTURE_OCR_SOURCE_V11_SQL, CARD_REVIEW_V9_SQL, DECK_CACHE_V6_SQL, SERVER_SCOPED_V10_SQL } from './user-scoped-data';
+import { CAPTURE_CONFIRM_V8_SQL, CAPTURE_JOBS_V7_SQL, CAPTURE_OCR_SOURCE_V11_SQL, CARD_REVIEW_V9_SQL, COURSE_CHAPTERS_V12_SQL, DECK_CACHE_V6_SQL, SERVER_SCOPED_V10_SQL } from './user-scoped-data';
 
 let databasePromise: Promise<SQLite.SQLiteDatabase> | undefined;
 
@@ -197,6 +197,12 @@ const migrations: readonly DatabaseMigration[] = [
     version: 11,
     async up(database) {
       await database.execAsync(CAPTURE_OCR_SOURCE_V11_SQL);
+    }
+  },
+  {
+    version: 12,
+    async up(database) {
+      for (const statement of COURSE_CHAPTERS_V12_SQL) await database.execAsync(statement);
     }
   }
 ];

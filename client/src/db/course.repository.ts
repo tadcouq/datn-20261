@@ -1,9 +1,9 @@
-import type { CourseDetail, CourseMode, CourseSummary, CourseWeek } from '../api/courses';
+import type { CourseDetail, CourseMode, CourseOrganization, CourseSummary, CourseWeek } from '../api/courses';
 import type { DeckSummary } from '../api/decks';
 import { getDatabase } from './database';
 
-interface CourseRow { id: string; name: string; code: string | null; mode: CourseMode; shared_with_server: number; created_at: string; updated_at: string }
-interface WeekRow { id: string; course_id: string; title: string; position: number; starts_at: string; ends_at: string }
+interface CourseRow { id: string; name: string; code: string | null; mode: CourseMode; organization: CourseOrganization; shared_with_server: number; created_at: string; updated_at: string }
+interface WeekRow { id: string; course_id: string; title: string; position: number; starts_at: string | null; ends_at: string | null }
 interface DeckRow { id: string; course_id: string; week_id: string; title: string; original_filename: string; mime_type: string; status: DeckSummary['status']; slide_count: number; created_at: string; updated_at: string }
 
 const mapWeek = (row: WeekRow): CourseWeek => ({
@@ -17,9 +17,10 @@ const mapCourse = (row: CourseRow, weeks: CourseWeek[] = []): CourseSummary => (
   startDate: weeks[0]?.startDate ?? row.created_at.slice(0, 10),
   totalWeeks: weeks.length,
   mode: row.mode,
+  organization: row.organization,
   sharedWithServer: row.shared_with_server === 1,
   currentWeekId: null,
-  currentWeekIndex: weeks[0]?.index ?? 1,
+  currentWeekIndex: row.organization === 'CHAPTER' ? null : weeks[0]?.index ?? 1,
   weeks,
   createdAt: row.created_at,
   updatedAt: row.updated_at
@@ -71,11 +72,11 @@ export async function cacheCourseDetail(course: CourseDetail): Promise<void> {
 
 async function cacheCourse(database: Awaited<ReturnType<typeof getDatabase>>, course: CourseSummary): Promise<void> {
   await database.runAsync(
-    `INSERT INTO course_cache(id, name, code, mode, shared_with_server, created_at, updated_at, cached_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(id) DO UPDATE SET name=excluded.name, code=excluded.code, mode=excluded.mode, shared_with_server=excluded.shared_with_server, created_at=excluded.created_at, updated_at=excluded.updated_at, cached_at=excluded.cached_at`,
-    // A server from before course modes sends none; its courses behave as FULL.
-    course.id, course.title, course.code, course.mode ?? 'FULL', course.sharedWithServer ? 1 : 0, course.createdAt, course.updatedAt, new Date().toISOString()
+    `INSERT INTO course_cache(id, name, code, mode, organization, shared_with_server, created_at, updated_at, cached_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET name=excluded.name, code=excluded.code, mode=excluded.mode, organization=excluded.organization, shared_with_server=excluded.shared_with_server, created_at=excluded.created_at, updated_at=excluded.updated_at, cached_at=excluded.cached_at`,
+    // A server from before course modes (or chapters) sends none; its courses behave as FULL, by weeks.
+    course.id, course.title, course.code, course.mode ?? 'FULL', course.organization ?? 'WEEK', course.sharedWithServer ? 1 : 0, course.createdAt, course.updatedAt, new Date().toISOString()
   );
 }
 
