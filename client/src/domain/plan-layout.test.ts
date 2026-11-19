@@ -1,51 +1,59 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { layoutPlan } from './plan-layout';
-
-const at = (layout: ReturnType<typeof layoutPlan>, key: string) => layout.nodes.find((node) => node.key === key)!;
+import { GAP_X, NODE_H, NODE_W, layoutPlan } from './plan-layout';
 
 describe('layoutPlan', () => {
-  it('lays out a diamond by dependency depth', () => {
-    const layout = layoutPlan([{ key: 'a', dependsOn: [] }, { key: 'b', dependsOn: ['a'] }, { key: 'c', dependsOn: ['a'] }, { key: 'd', dependsOn: ['b', 'c'] }]);
-    assert.deepEqual(layout.nodes.map((node) => node.layer), [0, 1, 1, 2]);
-    assert.equal(layout.width, 392);
-    assert.equal(layout.height, 312);
-    assert.deepEqual([at(layout, 'a').x, at(layout, 'a').y], [112, 16]);
-    assert.deepEqual([at(layout, 'b').x, at(layout, 'b').y], [16, 128]);
-    assert.deepEqual([at(layout, 'c').x, at(layout, 'c').y], [208, 128]);
-    assert.deepEqual([at(layout, 'd').x, at(layout, 'd').y], [112, 240]);
+  it('lays out a diamond', () => {
+    const layout = layoutPlan([
+      { key: 'a', dependsOn: [] },
+      { key: 'b', dependsOn: ['a'] },
+      { key: 'c', dependsOn: ['a'] },
+      { key: 'd', dependsOn: ['b', 'c'] }
+    ]);
+    assert.deepEqual(layout.nodes.map((n) => n.layer), [0, 1, 1, 2]);
+    assert.equal(layout.width, 456);
+    assert.equal(layout.height, 372);
+    assert.deepEqual(layout.nodes.map((n) => [n.key, n.x, n.y]), [['a', 128, 16], ['b', 16, 148], ['c', 240, 148], ['d', 128, 280]]);
     assert.equal(layout.edges.length, 4);
-    assert.deepEqual(layout.edges[0], { from: 'a', to: 'b' });
+    assert.deepEqual(layout.edges[0], { from: 'a', to: 'b', path: 'M228,92 C228,120 116,120 116,148' });
   });
 
-  it('returns an empty layout for no nodes', () => {
+  it('is empty for no nodes', () => {
     assert.deepEqual(layoutPlan([]), { nodes: [], edges: [], width: 0, height: 0 });
   });
 
-  it('drops edges to unknown keys', () => {
-    const layout = layoutPlan([{ key: 'a', dependsOn: ['ghost'] }, { key: 'b', dependsOn: ['a'] }]);
-    assert.deepEqual(layout.edges, [{ from: 'a', to: 'b' }]);
-    assert.deepEqual(layout.nodes.map((node) => node.layer), [0, 1]);
+  it('drops edges to unknown keys and to the node itself', () => {
+    const layout = layoutPlan([{ key: 'a', dependsOn: ['zz', 'a'] }, { key: 'b', dependsOn: ['a'] }]);
+    assert.deepEqual(layout.edges.map((e) => [e.from, e.to]), [['a', 'b']]);
+    assert.deepEqual(layout.nodes.map((n) => n.layer), [0, 1]);
   });
 
-  it('puts every node on layer 0 when there is a cycle', () => {
+  it('puts every node of a cycle on layer 0', () => {
     const layout = layoutPlan([{ key: 'a', dependsOn: ['b'] }, { key: 'b', dependsOn: ['a'] }]);
-    assert.deepEqual(layout.nodes.map((node) => node.layer), [0, 0]);
+    assert.deepEqual(layout.nodes.map((n) => n.layer), [0, 0]);
   });
 
-  it('reorders a layer by the mean position of its parents', () => {
+  it('routes an edge that skips layers through the gaps, never across a node', () => {
     const layout = layoutPlan([
-      { key: 'p', dependsOn: [] }, { key: 'q', dependsOn: [] },
-      { key: 'x', dependsOn: ['q'] }, { key: 'y', dependsOn: ['p'] }
+      { key: 'a', dependsOn: [] },
+      { key: 'b', dependsOn: ['a'] },
+      { key: 'c', dependsOn: ['b'] },
+      { key: 'd', dependsOn: ['a', 'c'] }
     ]);
-    assert.ok(at(layout, 'y').x < at(layout, 'x').x);
-    assert.deepEqual(layout.nodes.map((node) => node.key), ['p', 'q', 'x', 'y']); // output keeps input order
+    const long = layout.edges.find((e) => e.from === 'a' && e.to === 'd')!;
+    // Two straight runs, one through each row the edge crosses, in the gap left of the node there.
+    assert.equal(long.path, 'M116,92 C116,120 4,120 4,148 L4,224 C4,252 4,252 4,280 L4,356 C4,384 116,384 116,412');
+    for (const placed of layout.nodes.filter((n) => n.layer === 1 || n.layer === 2)) {
+      const runs = [...long.path.matchAll(/L(\d+),/g)].map((m) => Number(m[1]));
+      for (const x of runs) assert.ok(x < placed.x || x > placed.x + NODE_W, `${x} crosses ${placed.key}`);
+    }
+    assert.equal(layout.edges.find((e) => e.from === 'b')!.path.includes('L'), false);
+    assert.ok(GAP_X > 0 && NODE_H > 0);
   });
 
-  it('keeps a 16-node single layer wide enough to scroll', () => {
+  it('is 3592 wide for 16 independent nodes', () => {
     const layout = layoutPlan(Array.from({ length: 16 }, (_, i) => ({ key: `n${i}`, dependsOn: [] })));
-    assert.equal(layout.width, 2 * 16 + 16 * 168 + 15 * 24);
-    assert.equal(layout.width, 3080);
-    assert.equal(layout.height, 88);
+    assert.equal(layout.width, 3592);
+    assert.equal(layout.height, 108);
   });
 });

@@ -4,7 +4,8 @@
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const NODE_LABEL = { UNKNOWN: 'Chưa học', SHAKY: 'Còn lung lay', KNOWN: 'Đã biết', TAUGHT: 'Đã giảng', CHECKED: 'Đã kiểm tra' };
-const NODE_W = 168, NODE_H = 56;
+// Same sizes as server/src/tutor/plan-layout.ts, which computes the layout and the edge paths.
+const NODE_W = 200, NODE_H = 76;
 const VIEW_RATIO = 16 / 9;
 
 function svg(tag, props, ...children) {
@@ -18,15 +19,18 @@ function svg(tag, props, ...children) {
   return node;
 }
 
-/** Splits a title into at most two lines of about 20 characters. */
+/** Splits a title into at most three lines of about 24 characters, like the app's titleLines. */
 function wrapTitle(title) {
   const lines = [''];
   for (const word of String(title).split(/\s+/).filter(Boolean)) {
     const last = lines.length - 1;
-    if (lines[last] && (lines[last] + ' ' + word).length > 20 && lines.length < 2) lines.push(word);
+    if (lines[last] && (lines[last] + ' ' + word).length > 24) lines.push(word);
     else lines[last] = lines[last] ? lines[last] + ' ' + word : word;
   }
-  return lines.map((line) => (line.length > 22 ? line.slice(0, 21) + '…' : line));
+  const cut = (line) => (line.length > 26 ? line.slice(0, 24) + '…' : line);
+  if (lines.length <= 3) return lines.map(cut);
+  const third = cut(lines[2]);
+  return [cut(lines[0]), cut(lines[1]), third.endsWith('…') ? third : third + '…'];
 }
 
 function roadmapGraph(nodes, layout) {
@@ -40,22 +44,19 @@ function roadmapGraph(nodes, layout) {
   const home = { ...view };
 
   const edges = layout.edges.map((edge) => {
-    const from = place.get(edge.from), to = place.get(edge.to);
-    if (!from || !to) return null;
-    const x1 = from.x + NODE_W / 2, y1 = from.y + NODE_H, x2 = to.x + NODE_W / 2, y2 = to.y;
-    const mid = (y1 + y2) / 2;
-    return svg('path', { class: 'g-edge', d: `M${x1},${y1} C${x1},${mid} ${x2},${mid} ${x2},${y2}`, 'marker-end': 'url(#g-arrow)' });
+    if (!place.has(edge.from) || !place.has(edge.to) || !edge.path) return null;
+    return svg('path', { class: 'g-edge', d: edge.path, 'marker-end': 'url(#g-arrow)' });
   });
   const boxes = layout.nodes.map((placed) => {
     const node = byKey.get(placed.key);
     if (!node) return null;
     const lines = wrapTitle(node.title);
-    const first = lines.length === 1 ? 24 : 18;
+    const first = (NODE_H - 14) / 2 - ((lines.length - 1) * 15) / 2 + 5;
     return svg('g', { class: `g-node s-${node.status}` },
       svg('title', { text: `${node.title} · ${NODE_LABEL[node.status] || node.status} · ${node.quizAsked}/${node.quizTarget} câu` }),
       svg('rect', { class: 'g-box', x: placed.x, y: placed.y, width: NODE_W, height: NODE_H, rx: 10 }),
       lines.map((line, index) => svg('text', { class: 'g-title', x: placed.x + NODE_W / 2, y: placed.y + first + index * 15, 'text-anchor': 'middle', text: line })),
-      svg('text', { class: 'g-quiz', x: placed.x + NODE_W / 2, y: placed.y + NODE_H - 8, 'text-anchor': 'middle', text: `${node.quizAsked}/${node.quizTarget} câu` }));
+      svg('text', { class: 'g-quiz', x: placed.x + NODE_W / 2, y: placed.y + NODE_H - 9, 'text-anchor': 'middle', text: `${NODE_LABEL[node.status] || node.status} · ${node.quizAsked}/${node.quizTarget} câu` }));
   });
   const canvas = svg('svg', { class: 'graph-svg', role: 'img', 'aria-label': 'Sơ đồ lộ trình học', viewBox: '0 0 1 1' },
     svg('defs', {}, svg('marker', { id: 'g-arrow', viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 8, markerHeight: 8, orient: 'auto' },

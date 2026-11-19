@@ -560,5 +560,10 @@
   "Điểm mạnh": "Strengths",
   "Cần ôn thêm": "To review",
   "Bài cũ đã nhớ lại": "Earlier points recalled",
-  "Bài cũ còn quên": "Earlier points still forgotten"
+  "Bài cũ còn quên": "Earlier points still forgotten",
+  "Danh sách": "List",
+  "Sơ đồ": "Graph",
+  "Đang học": "Learning now",
+  "câu": "questions",
+  "Buổi này gồm {a} nội dung · {b}/{a} đã đạt": "This lesson covers {a} steps · {b}/{a} done"
 }

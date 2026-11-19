@@ -1,4 +1,5 @@
 // Pure tutor logic: server events → what the lesson screen shows. No React, no network.
+import { layoutPlan } from './plan-layout';
 
 export type TutorStatus = 'RUNNING' | 'WAITING_LEARNER' | 'IDLE' | 'FAILED' | 'ENDED';
 export type TutorPhase = 'PREFS' | 'PROBE' | 'PLAN' | 'TEACH' | 'DONE';
@@ -151,6 +152,30 @@ export function planProgress(plan: PlanCounts): { done: number; total: number; r
   const total = Math.max(0, plan.total);
   const done = Math.min(total, Math.max(0, plan.checked));
   return { done, total, ratio: total ? done / total : 0 };
+}
+
+/** Roadmap steps in teaching order: by dependency depth, then left to right as the graph draws them. */
+export function planOutline(nodes: TutorNode[]): TutorNode[] {
+  const at = new Map(layoutPlan(nodes).nodes.map((placed) => [placed.key, placed]));
+  return [...nodes].sort((a, b) => at.get(a.key)!.layer - at.get(b.key)!.layer || at.get(a.key)!.x - at.get(b.key)!.x);
+}
+
+const LINE_CHARS = 24;
+/** Splits a node title on spaces into at most three lines of about LINE_CHARS, ending with "…" when it is cut. */
+export function titleLines(title: string): string[] {
+  const lines: string[] = [];
+  let current = '';
+  for (const word of title.trim().split(/\s+/).filter(Boolean)) {
+    const next = current ? `${current} ${word}` : word;
+    if (next.length <= LINE_CHARS || !current) { current = next; continue; }
+    lines.push(current);
+    current = word;
+  }
+  if (current) lines.push(current);
+  const cut = (line: string) => (line.length > LINE_CHARS + 2 ? `${line.slice(0, LINE_CHARS)}…` : line);
+  if (lines.length <= 3) return lines.map(cut);
+  const third = cut(lines[2]!);
+  return [cut(lines[0]!), cut(lines[1]!), third.endsWith('…') ? third : `${third}…`];
 }
 
 /** Runtime entry the tutor card reads: the new `tutor` key wins, older servers only send `claudeAgent`. */

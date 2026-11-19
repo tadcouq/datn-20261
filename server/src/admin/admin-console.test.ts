@@ -167,7 +167,8 @@ describe('AdminConsoleService', () => {
     assert.deepEqual(result.preferences, row.preferences);
     assert.equal(result.nodes.length, 2);
     assert.equal(result.layout.nodes.length, 2);
-    assert.deepEqual(result.layout.edges, [{ from: 'a', to: 'b' }]);
+    assert.deepEqual(result.layout.edges.map(({ from, to }) => ({ from, to })), [{ from: 'a', to: 'b' }]);
+    assert.match(result.layout.edges[0]!.path, /^M\d+,\d+ C/);
     await assert.rejects(service.tutorSession('nope'), NotFoundException);
   });
 
