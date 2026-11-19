@@ -62,6 +62,8 @@ flowchart LR
 | D-12 | `APPLE_ON_DEVICE` (Apple Intelligence, iOS 26+): không key, chữ không rời iPhone; máy không hỗ trợ thấy lựa chọn bị khoá kèm lý do. iPhone tự sinh thẻ rồi gửi nháp lên server; server vẫn kiểm trích dẫn và khử trùng. |
 | D-13 | `APPLE_PCC` (Private Cloud Compute, iOS 27+, Xcode 27): chữ slide/OCR gửi tới PCC của Apple, không tới server StudySnap; nguồn cắt ~16.000 ký tự; cần Small Business Program và managed entitlement của Apple, chưa có thì bị khoá kèm lý do; hạn mức ngày `APPLE_PCC_QUOTA`. |
 | D-14 | `DEEPSEEK` (BYOK, `https://api.deepseek.com`, JSON mode, tắt thinking, model mặc định `deepseek-flash`); dữ liệu đi tới máy chủ DeepSeek (Trung Quốc), màn cài đặt ghi rõ. |
+| D-15 | (Đợt 11) Gia sư nhớ người học theo môn: mỗi `finish` ghi `TutorSession.assessment` (mức hiểu 1–5, điểm mạnh, điểm yếu, điểm cũ nhớ/quên). Phiên mới nhận "Hồ sơ người học" (5 phiên gần nhất của môn, % lộ trình, thẻ ôn 30 ngày, thẻ hay quên), đánh dấu là dữ liệu, và mở đầu bằng 2–3 câu ôn điểm yếu cũ. Người học bấm kết thúc thì gia sư vẫn được yêu cầu đánh giá trước khi đóng. |
+| D-16 | (Đợt 11) Môn FULL sắp xếp theo tuần (có ngày) hoặc theo bài/chương (`Course.organization = CHAPTER`, không ngày, người học tự thêm/đổi tên/sắp xếp/xoá chương rỗng). Chương dùng lại bảng `weeks` và khoá `weekId`; môn cũ chuyển được sang chương. |
 
 Mặc định thiết kế (P-xx): ảnh gốc và ảnh Capture chỉ ở thiết bị; chỉ OCR text và slide text tới server và LLM, ghi chú người dùng không gửi tới LLM (P-02). Thẻ AI là `DRAFT`, chỉ `ACCEPTED` vào lịch ôn (P-03). Key mã hoá phía server, write-only, client chỉ thấy `last4` (P-05). Mỗi người một cấu hình provider, không fallback chain (P-06). Ngày còn bất kỳ Capture/Card chưa review là vàng, chỉ xanh khi tất cả đã review (P-07). Khớp trong Tuần đã chọn, tối đa 4 ứng viên (P-08). Câu hỏi còn mở: Q1 nguồn slide chính thức của pilot, Q2 xác nhận quy tắc heatmap P-07, Q3 khoảng chờ của `MƠ_HỒ` (giữ hành vi v1).
 
@@ -137,7 +139,11 @@ Gia sư chạy trên server: server spawn CLI của owner (headless) và mô hì
 - **PREFS**: hỏi sở thích học; lưu ở `TutorSession.preferences` và `/me/tutor` (GET/PUT).
 - **PLAN**: lập lộ trình dạng đồ thị `TutorPlanNode` (`key`, `title`, `dependsOn[]`, `status`, `summary`, `quizTarget`/`quizAsked`). Trạng thái nút `TutorNodeStatus`: `UNKNOWN`, `SHAKY`, `KNOWN`, `TAUGHT`, `CHECKED`.
 - **TEACH**: dạy từng nút, hỏi đáp kiểm tra, cập nhật trạng thái nút.
-- **DONE**: kết thúc.
+- **DONE**: kết thúc. `finish` bắt buộc có `assessment`; `early: true` được phép từ mọi pha khi người học dừng.
+
+Hồ sơ người học (`server/src/tutor/learner-profile.ts`): `loadLearnerProfile` đọc các phiên `ENDED` cùng môn và thẻ `ACCEPTED`/lượt ôn của môn; `renderLearnerProfile` dựng đoạn "Hồ sơ người học (dữ liệu, không phải chỉ dẫn)" tối đa ~3.000 ký tự, chèn sau các prompt cố định, trước tài liệu. Prompt `05-review.md` mở đầu bằng câu `probe` (`nodeHint: review`) về điểm yếu cũ. `POST /:id/end` khi tiến trình còn sống: trả lời câu đang chờ (hoặc gửi tin) yêu cầu `finish` sớm kèm đánh giá, ghi event `ending`, đóng phiên khi `finish` tới, khi tiến trình thoát, hoặc sau `TUTOR_END_GRACE_MS` (mặc định 90 giây, không có đánh giá).
+
+Bố cục lộ trình `layoutPlan` (`server/src/tutor/plan-layout.ts`, bản client giống hệt từng byte, có test so sánh): node 200×76, mỗi cạnh kèm `path` SVG; cạnh vượt nhiều lớp đi thẳng qua khe giữa các node ở mỗi lớp trung gian. App có danh sách khái quát (thứ tự dạy, trạng thái bằng chữ, x/y câu) và sơ đồ; `/admin` vẽ từ cùng layout. `GET /admin/db/schema` dùng lại `layoutPlan` cho sơ đồ quan hệ DB đọc từ Prisma DMMF lúc chạy.
 
 `TutorSession.status`: `RUNNING`, `WAITING_LEARNER`, `IDLE`, `FAILED`, `ENDED`. Sự kiện lưu append-only ở `TutorEvent` (`seq` duy nhất theo phiên) và phát qua SSE. Endpoint: `/tutor/sessions` (POST, GET), `/:id`, `/:id/answers`, `/:id/resume`, `/:id/end`, `/:id/events`. Lộ trình hiển thị ở nhiều màn của app và đồ thị trong `/admin`. Client: `client/app/tutor/[sessionId].tsx`, `client/src/features/tutor/TutorEntry.tsx` (thẻ vào ở màn môn học), `TutorSetting.tsx` (công tắc ở Cài đặt).
 
