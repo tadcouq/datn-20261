@@ -33,6 +33,7 @@ export class SharedService {
       title: course.title,
       code: course.code,
       mode: course.mode,
+      organization: course.organization,
       ownerName: course.owner.displayName?.trim() || ANONYMOUS_OWNER,
       weekCount: course._count.weeks
     }));
@@ -45,6 +46,7 @@ export class SharedService {
       title: course.title,
       code: course.code,
       mode: course.mode,
+      organization: course.organization,
       ownerName: course.owner.displayName?.trim() || ANONYMOUS_OWNER,
       weeks: course.weeks
     };
