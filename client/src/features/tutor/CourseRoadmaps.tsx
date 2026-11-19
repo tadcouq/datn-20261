@@ -31,7 +31,8 @@ export function CourseRoadmaps({ courseId }: { courseId: string }) {
         <Text style={styles.week}>{session.weekTitle}</Text>
         <Text numberOfLines={1} style={styles.goal}>{session.goal}</Text>
         <View style={styles.track}><View style={[styles.fill, { width: `${Math.round(progress.ratio * 100)}%` }]} /></View>
-        <Text style={styles.muted}>{t('{a}/{b} bước đã kiểm tra', { a: progress.done, b: progress.total })}</Text>
+        <Text style={styles.muted}>{t('{a}/{b} bước đã kiểm tra', { a: progress.done, b: progress.total })}
+          {session.assessment ? ` · ${t('Mức hiểu: {a}/5', { a: session.assessment.understanding })}` : ''}</Text>
       </Pressable>;
     })}
   </Card>;

@@ -7,7 +7,7 @@ import { listSlides, type SlideSummary } from '@/api/slides';
 import { DataState } from '@/components/DataState';
 import { Button, Card } from '@/components/ui';
 import { PlanGraph } from '@/features/tutor/PlanGraph';
-import { isTutorActive, mergeEvents, parseMarkdown, reduceTutor, sourceLabel, type PendingQuestion, type Span, type TimelineItem, type TutorEvent, type TutorRefs } from '@/domain/tutor';
+import { isTutorActive, mergeEvents, parseMarkdown, reduceTutor, sourceLabel, type PendingQuestion, type Span, type TimelineItem, type TutorAssessment, type TutorEvent, type TutorRefs } from '@/domain/tutor';
 import { t } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
 import { Alert } from '@/platform/alert';
@@ -84,7 +84,7 @@ export default function TutorSessionScreen() {
   }
 
   function confirmEnd(): void {
-    Alert.alert(t('Kết thúc buổi học?'), t('Bạn có thể bắt đầu buổi mới bất cứ lúc nào.'), [
+    Alert.alert(t('Kết thúc buổi học?'), t('Gia sư sẽ tổng kết và đánh giá phần đã học trước khi dừng. Bạn có thể bắt đầu buổi mới bất cứ lúc nào.'), [
       { text: t('Hủy'), style: 'cancel' },
       { text: t('Kết thúc'), style: 'destructive', onPress: () => void act(() => endTutor(sessionId), 'Không kết thúc được buổi học') }
     ]);
@@ -101,7 +101,7 @@ export default function TutorSessionScreen() {
     <Stack.Screen options={{
       headerShown: true,
       title: t('Gia sư AI'),
-      headerRight: () => active ? <Pressable accessibilityRole="button" onPress={confirmEnd} hitSlop={10}><Text style={styles.headerAction}>{t('Kết thúc')}</Text></Pressable> : null
+      headerRight: () => active && !state.ending ? <Pressable accessibilityRole="button" onPress={confirmEnd} hitSlop={10}><Text style={styles.headerAction}>{t('Kết thúc')}</Text></Pressable> : null
     }} />
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
       {/* Pinned above the timeline: the timeline scrolls to its end on every new message. */}
@@ -126,6 +126,7 @@ export default function TutorSessionScreen() {
             <Text style={styles.label}>{t('Bước tiếp theo')}</Text>
             {state.ended.nextSteps.map((step, i) => <Text key={i} style={styles.body}>• {step}</Text>)}
           </> : null}
+          {state.ended.assessment ? <AssessmentView assessment={state.ended.assessment} styles={styles} /> : null}
         </Card> : null}
         {session.status === 'FAILED' ? <Card>
           <Text style={styles.cardTitle}>{t('Buổi học bị dừng do lỗi')}</Text>
@@ -133,7 +134,7 @@ export default function TutorSessionScreen() {
         </Card> : null}
         {thinking ? <View style={styles.typing}>
           <ActivityIndicator />
-          <Text style={styles.typingText} numberOfLines={4}>{typing || t('Gia sư đang soạn…')}</Text>
+          <Text style={styles.typingText} numberOfLines={4}>{state.ending ? t('Gia sư đang tổng kết buổi học…') : typing || t('Gia sư đang soạn…')}</Text>
         </View> : null}
         {paused ? <Card>
           <Text style={styles.body}>{t('Buổi học đang tạm dừng.')}</Text>
@@ -207,6 +208,22 @@ function TimelineEntry({ item, refs, onSource, styles }: { item: TimelineItem; r
     case 'error':
       return <Text style={styles.error}>{item.message}</Text>;
   }
+}
+
+/** The tutor's rating of this session: understanding, what went well, what to review next time. */
+function AssessmentView({ assessment, styles }: { assessment: TutorAssessment; styles: Styles }) {
+  const list = (title: string, items: string[]) => items.length ? <>
+    <Text style={styles.label}>{t(title)}</Text>
+    {items.map((item, i) => <Text key={i} style={styles.body}>• {item}</Text>)}
+  </> : null;
+  return <>
+    <Text style={styles.label}>{t('Gia sư đánh giá')}</Text>
+    <Text accessibilityLabel={t('Mức hiểu {a} trên 5', { a: assessment.understanding })} style={styles.body}>{t('Mức hiểu: {a}/5', { a: assessment.understanding })}</Text>
+    {list('Điểm mạnh', assessment.strengths)}
+    {list('Cần ôn thêm', assessment.weaknesses)}
+    {assessment.reviewed ? list('Bài cũ đã nhớ lại', assessment.reviewed.recalled) : null}
+    {assessment.reviewed ? list('Bài cũ còn quên', assessment.reviewed.forgotten) : null}
+  </>;
 }
 
 function Markdown({ source, styles }: { source: string; styles: Styles }) {

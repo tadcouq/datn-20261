@@ -12,7 +12,9 @@ export type QuestionKind = 'probe' | 'predict' | 'check' | 'pref';
 export interface PendingQuestion { toolCallId: string; kind: QuestionKind; question: string; options: string[] | null; nodeTitle: string | null }
 export interface TutorNode { key: string; title: string; status: TutorNodeStatus; note: string | null; dependsOn: string[]; summary: string | null; quizTarget: number; quizAsked: number }
 export interface TutorPreferences { summary: string; minutes: number | null; depth: string; quizStyle: string; notes: string | null }
-export interface TutorEnding { by: 'tutor' | 'learner'; recap: string | null; nextSteps: string[] }
+/** The tutor's rating of a session, written with `finish`. */
+export interface TutorAssessment { understanding: number; strengths: string[]; weaknesses: string[]; reviewed?: { recalled: string[]; forgotten: string[] } }
+export interface TutorEnding { by: 'tutor' | 'learner'; recap: string | null; nextSteps: string[]; assessment: TutorAssessment | null }
 
 export type TimelineItem =
   | { type: 'goal'; seq: number; goal: string }
@@ -32,6 +34,8 @@ export interface TutorState {
   activeNodeKey: string | null;
   preferences: TutorPreferences | null;
   pending: PendingQuestion | null;
+  /** The learner pressed end and the tutor is writing its wrap-up. */
+  ending: boolean;
   ended: TutorEnding | null;
 }
 
@@ -42,6 +46,14 @@ export function isTutorActive(status: TutorStatus): boolean { return ACTIVE.incl
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
 
+/** A well-formed assessment, or null (missing, or from a server that sent something else). */
+export function parseAssessment(value: unknown): TutorAssessment | null {
+  const a = (value ?? null) as Record<string, any> | null;
+  if (!a || !Number.isInteger(a.understanding) || a.understanding < 1 || a.understanding > 5) return null;
+  const reviewed = a.reviewed && typeof a.reviewed === 'object' ? { recalled: strings(a.reviewed.recalled), forgotten: strings(a.reviewed.forgotten) } : undefined;
+  return { understanding: a.understanding, strengths: strings(a.strengths), weaknesses: strings(a.weaknesses), ...(reviewed ? { reviewed } : {}) };
+}
+
 export function mergeEvents(existing: TutorEvent[], incoming: TutorEvent[]): TutorEvent[] {
   const bySeq = new Map(existing.map((event) => [event.seq, event]));
   for (const event of incoming) bySeq.set(event.seq, event);
@@ -49,7 +61,7 @@ export function mergeEvents(existing: TutorEvent[], incoming: TutorEvent[]): Tut
 }
 
 export function reduceTutor(events: TutorEvent[]): TutorState {
-  const state: TutorState = { goal: null, refs: {}, items: [], nodes: [], activeNodeKey: null, preferences: null, pending: null, ended: null };
+  const state: TutorState = { goal: null, refs: {}, items: [], nodes: [], activeNodeKey: null, preferences: null, pending: null, ending: false, ended: null };
   const answered = new Set<string>();
   const titleOf = (key: unknown) => state.nodes.find((node) => node.key === key)?.title ?? null;
   for (const event of events) {
@@ -70,8 +82,12 @@ export function reduceTutor(events: TutorEvent[]): TutorState {
       case 'error':
         state.items.push({ type: 'error', seq: event.seq, message: text(p.message) });
         break;
+      case 'ending':
+        state.ending = true;
+        break;
       case 'ended':
-        state.ended = { by: p.by === 'tutor' ? 'tutor' : 'learner', recap: text(p.recap) || null, nextSteps: strings(p.nextSteps) };
+        state.ended = { by: p.by === 'tutor' ? 'tutor' : 'learner', recap: text(p.recap) || null, nextSteps: strings(p.nextSteps), assessment: parseAssessment(p.assessment) };
+        state.ending = false;
         break;
       case 'tool_call': {
         const args = (p.args ?? {}) as Record<string, any>;
@@ -114,7 +130,8 @@ export function reduceTutor(events: TutorEvent[]): TutorState {
   }
   for (const item of state.items) if (item.type === 'question') item.answered = answered.has(item.toolCallId);
   const open = [...state.items].reverse().find((item) => item.type === 'question' && !item.answered);
-  state.pending = !state.ended && open?.type === 'question'
+  // While ending, the server already answered the open question with the stop request.
+  state.pending = !state.ended && !state.ending && open?.type === 'question'
     ? { toolCallId: open.toolCallId, kind: open.kind, question: open.question, options: open.options, nodeTitle: open.nodeTitle }
     : null;
   return state;
