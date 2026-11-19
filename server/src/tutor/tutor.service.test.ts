@@ -12,7 +12,7 @@ const OWNER = { id: '00000000-0000-4000-8000-000000000001', email: 'owner@studys
 const WEEK = '00000000-0000-4000-8000-0000000000aa';
 
 /** In-memory stand-in for the Prisma calls the tutor makes. */
-function fakePrisma(options: { emptyWeek?: boolean; slowPhaseUpdate?: boolean; mode?: CourseMode; captures?: { id: string; ocrText: string }[] } = {}) {
+function fakePrisma(options: { emptyWeek?: boolean; slowPhaseUpdate?: boolean; mode?: CourseMode; captures?: { id: string; ocrText: string }[]; cards?: { front: string; grades: string[] }[] } = {}) {
   const setting = { tutorRuntime: 'CLAUDE_CLI' };
   const sessions: any[] = [];
   const events: any[] = [];
@@ -34,6 +34,8 @@ function fakePrisma(options: { emptyWeek?: boolean; slowPhaseUpdate?: boolean; m
       ] }]
     },
     capture: { findMany: async ({ where }: any) => { captureQueries.push(where); return options.captures ?? []; } },
+    card: { findMany: async () => (options.cards ?? []).map((c) => ({ front: c.front, reviews: c.grades.slice(0, 1).map((grade) => ({ grade })) })) },
+    cardReview: { findMany: async () => (options.cards ?? []).flatMap((c) => c.grades.map((grade) => ({ grade }))) },
     userAiProvider: { findUnique: async () => null },
     serverSetting: { findUnique: async () => setting },
     auditLog: { create: async ({ data }: any) => audits.push(data) },
@@ -41,7 +43,7 @@ function fakePrisma(options: { emptyWeek?: boolean; slowPhaseUpdate?: boolean; m
       create: async ({ data }: any) => { const row = { id: `00000000-0000-4000-8000-${String(++id).padStart(12, '0')}`, phase: 'PROBE', preferences: null, status: 'RUNNING', inputTokens: 0, outputTokens: 0, costUsd: null, lastError: null, cliVersion: null, endedAt: null, createdAt: new Date(), ...data }; sessions.push(row); return row; },
       findFirst: async ({ where }: any) => sessions.find((s) => match(s, where)) ?? null,
       findMany: async ({ where: { week, ...where } }: any) => week?.courseId && week.courseId !== 'course-1' ? [] : sessions.filter((s) => match(s, where))
-        .map((s) => ({ ...s, week: { title: 'Tuần 1' }, nodes: nodes.filter((n) => n.sessionId === s.id).map((n) => ({ status: n.status })) })),
+        .map((s) => ({ ...s, week: { title: 'Tuần 1' }, nodes: nodes.filter((n) => n.sessionId === s.id).map((n) => ({ status: n.status, title: n.title })) })),
       update: async ({ where, data }: any) => {
         if (options.slowPhaseUpdate && data.phase) await new Promise((resolve) => setTimeout(resolve, 100));
         const row = sessions.find((s) => s.id === where.id);
@@ -70,7 +72,7 @@ function fakePrisma(options: { emptyWeek?: boolean; slowPhaseUpdate?: boolean; m
   return { prisma, sessions, events, nodes, audits, captureQueries, setting };
 }
 
-function harness(scripts: FakeStep[][], options: Parameters<typeof fakePrisma>[0] & { offered?: boolean; optedIn?: boolean; ready?: boolean } = {}) {
+function harness(scripts: FakeStep[][], options: Parameters<typeof fakePrisma>[0] & { offered?: boolean; optedIn?: boolean; ready?: boolean; endGraceMs?: number } = {}) {
   const db = fakePrisma(options);
   const logs: string[] = [];
   const prompts: string[] = [];
@@ -98,7 +100,7 @@ function harness(scripts: FakeStep[][], options: Parameters<typeof fakePrisma>[0
     access: async () => ({ ...access }),
     readiness: async () => ({ status: 'ready' }) as any
   };
-  const env: Record<string, unknown> = { CLAUDE_CLI_MODEL: 'sonnet', CLAUDE_TURN_TIMEOUT_MS: 10_000, CLAUDE_IDLE_MS: 10_000, TUTOR_CONTEXT_MAX_CHARS: 60_000 };
+  const env: Record<string, unknown> = { CLAUDE_CLI_MODEL: 'sonnet', CLAUDE_TURN_TIMEOUT_MS: 10_000, CLAUDE_IDLE_MS: 10_000, TUTOR_CONTEXT_MAX_CHARS: 60_000, TUTOR_END_GRACE_MS: options.endGraceMs ?? 5_000 };
   const config = { get: (name: string) => env[name] } as any;
   const service = new TutorService(db.prisma, config, gate, registry);
   return { service, db, logs, prompts, access, started, invalidated: () => invalidated };
@@ -117,6 +119,7 @@ const pendingCall = (db: ReturnType<typeof fakePrisma>) => [...db.events].revers
 
 const PLAN = { nodes: [{ key: 'mse', title: 'MSE', dependsOn: [], summary: 'Sai số bình phương trung bình.', quizTarget: 2 }], goalKey: 'mse' };
 const PREFS = { summary: '30 phút, vừa phải', minutes: 30, depth: 'standard', quizStyle: 'mixed' };
+const ASSESS = { understanding: 4, strengths: ['Tính được MSE'], weaknesses: ['Quên chia cho n'] };
 const HAPPY: FakeStep[] = [
   { expectUser: true },
   { say: 'Bắt đầu nhé.' },
@@ -128,7 +131,7 @@ const HAPPY: FakeStep[] = [
   { call: { name: 'explain', args: { nodeKey: 'mse', markdown: 'MSE là trung bình bình phương sai số.', sources: ['slide:2'] } } },
   { call: { name: 'quiz', args: { nodeKey: 'mse', kind: 'check', question: 'Sai số 2 thì bình phương?', format: 'free', answerKey: '4' } } },
   { call: { name: 'mark_node', args: { nodeKey: 'mse', status: 'CHECKED' } } },
-  { call: { name: 'finish', args: { recap: 'Xong MSE.', nextSteps: [] } } },
+  { call: { name: 'finish', args: { recap: 'Xong MSE.', nextSteps: [], assessment: ASSESS } } },
   { result: { text: 'Hết.' } }
 ];
 
@@ -149,6 +152,8 @@ describe('TutorService', () => {
     assert.equal(new Set(seqs).size, seqs.length);
     assert.deepEqual(db.nodes.map((n) => [n.key, n.status]), [['mse', 'CHECKED']]);
     assert.deepEqual(db.sessions[0].preferences, PREFS);
+    assert.deepEqual(db.sessions[0].assessment, ASSESS);
+    assert.deepEqual(db.events.find((e) => e.kind === 'ended').payload, { by: 'tutor', recap: 'Xong MSE.', nextSteps: [], assessment: ASSESS });
     assert.deepEqual(db.nodes.map((n) => [n.summary, n.quizTarget, n.quizAsked]), [['Sai số bình phương trung bình.', 2, 1]]);
     assert.ok(kinds(db).includes('phase_change'));
     const view = await service.get(OWNER, session.id);
@@ -181,7 +186,10 @@ describe('TutorService', () => {
     const { service, db } = harness([script]);
     const session = await service.create(OWNER, { weekId: WEEK, goal: 'g' });
     await until(() => db.sessions[0].status === 'WAITING_LEARNER');
-    const ended = await service.end(OWNER, session.id);
+    // The tutor is asked to wrap up; this script has nothing more, so the child exits and the session closes.
+    await service.end(OWNER, session.id);
+    await until(() => db.sessions[0].status === 'ENDED');
+    const ended = (await service.get(OWNER, session.id)).session;
     assert.equal(ended.inputTokens, 1100);
     assert.equal(ended.outputTokens, 50);
     // sonnet: 100 × $2/M + 1000 (1h write) × $4/M + 50 × $10/M
@@ -226,11 +234,13 @@ describe('TutorService', () => {
   });
 
   it('lets an opted-in member create a lesson, and still end it after the host turns the switch off', async () => {
-    const { service, access } = harness([[{ hang: true }]]);
+    const { service, access, db } = harness([[{ hang: true }]], { endGraceMs: 50 });
     const session = await service.create(OWNER, { weekId: WEEK, goal: 'g' });
     access.offered = false;
     assert.equal((await service.get(OWNER, session.id)).session.id, session.id);
-    assert.equal((await service.end(OWNER, session.id)).status, 'ENDED');
+    // The hanging tutor never wraps up, so the grace period closes the session.
+    await service.end(OWNER, session.id);
+    await until(() => db.sessions[0].status === 'ENDED');
     await assert.rejects(service.create(OWNER, { weekId: WEEK, goal: 'g' }), (e: any) => e.response?.code === 'TUTOR_NOT_OFFERED');
   });
 
@@ -467,19 +477,77 @@ describe('TutorService', () => {
     const { service, db, session, call } = await liveTools('TEACH');
     const node = (key: string, status: string, quizAsked: number) => ({ sessionId: session.id, key, title: key.toUpperCase(), dependsOn: [], status, note: null, summary: null, quizTarget: 1, quizAsked });
     db.nodes.push(node('a', 'KNOWN', 0), node('b', 'CHECKED', 1), node('c', 'SHAKY', 0));
-    const blocked = await call('finish', { recap: 'r', nextSteps: [] });
+    const blocked = await call('finish', { recap: 'r', nextSteps: [], assessment: ASSESS });
     assert.equal(blocked.isError, true);
     assert.match(blocked.text, /Chưa kiểm tra các bước: C\./);
     assert.equal(db.sessions[0].status, 'RUNNING');
     db.nodes[2].quizAsked = 1;
-    assert.notEqual((await call('finish', { recap: 'r', nextSteps: [] })).isError, true);
+    assert.notEqual((await call('finish', { recap: 'r', nextSteps: [], assessment: ASSESS })).isError, true);
     assert.equal(db.sessions[0].status, 'ENDED');
     const early = await liveTools('TEACH');
     early.db.nodes.push({ sessionId: early.session.id, key: 'c', title: 'C', dependsOn: [], status: 'SHAKY', note: null, summary: null, quizTarget: 1, quizAsked: 0 });
-    assert.notEqual((await early.call('finish', { recap: 'r', nextSteps: [], early: true })).isError, true);
+    assert.notEqual((await early.call('finish', { recap: 'r', nextSteps: [], early: true, assessment: ASSESS })).isError, true);
     assert.equal(early.db.sessions[0].status, 'ENDED');
     service.abortLive(session.id);
     early.service.abortLive(early.session.id);
+  });
+
+  it('refuses finish without an assessment', async () => {
+    const { service, db, session, call } = await liveTools('TEACH');
+    const refused = await call('finish', { recap: 'r', nextSteps: [] });
+    assert.equal(refused.isError, true);
+    assert.match(refused.text, /assessment/);
+    assert.equal(db.sessions[0].status, 'RUNNING');
+    service.abortLive(session.id);
+  });
+
+  it('asks the tutor to assess when the learner stops, and records it', async () => {
+    const script: FakeStep[] = [
+      { expectUser: true },
+      { call: { name: 'probe', args: { question: 'MSE đo gì?', format: 'free' } } },
+      { call: { name: 'finish', args: { recap: 'Dừng sớm.', nextSteps: ['Ôn MSE'], early: true, assessment: ASSESS } } },
+      { result: { text: 'Hết.' } }
+    ];
+    const { service, db } = harness([script]);
+    const session = await service.create(OWNER, { weekId: WEEK, goal: 'Hiểu MSE' });
+    await until(() => db.sessions[0].status === 'WAITING_LEARNER');
+    const view = await service.end(OWNER, session.id);
+    assert.notEqual(view.status, 'ENDED');
+    assert.ok(kinds(db).includes('ending'));
+    await until(() => db.sessions[0].status === 'ENDED');
+    assert.deepEqual(db.sessions[0].assessment, ASSESS);
+    const ended = db.events.filter((e) => e.kind === 'ended');
+    assert.equal(ended.length, 1);
+    assert.equal(ended[0].payload.by, 'learner');
+    assert.deepEqual(ended[0].payload.assessment, ASSESS);
+  });
+
+  it('closes without an assessment when the tutor does not wrap up in time', async () => {
+    const script: FakeStep[] = [{ expectUser: true }, { call: { name: 'probe', args: { question: 'Q?', format: 'free' } } }, { hang: true }];
+    const { service, db } = harness([script], { endGraceMs: 200 });
+    const session = await service.create(OWNER, { weekId: WEEK, goal: 'g' });
+    await until(() => db.sessions[0].status === 'WAITING_LEARNER');
+    await service.end(OWNER, session.id);
+    await until(() => db.sessions[0].status === 'ENDED');
+    assert.equal(db.sessions[0].assessment ?? null, null);
+    assert.deepEqual(db.events.filter((e) => e.kind === 'ended').map((e) => e.payload), [{ by: 'learner' }]);
+    await until(() => !service.isLive(session.id));
+  });
+
+  it('gives a new session the learner profile from earlier sessions and cards of the course', async () => {
+    const { service, db, prompts } = harness([[{ expectUser: true }, { hang: true }]], {
+      cards: [{ front: 'Công thức MSE là gì?', grades: ['forgot', 'remembered'] }, { front: 'R² đo gì?', grades: ['remembered'] }]
+    });
+    db.sessions.push({ id: 'old-1', ownerId: OWNER.id, weekId: WEEK, goal: 'Hiểu MSE', status: 'ENDED', phase: 'DONE', endedAt: new Date('2026-11-18T09:00:00Z'), assessment: ASSESS });
+    db.nodes.push({ sessionId: 'old-1', key: 'mse', title: 'Chia cho n', status: 'SHAKY' });
+    const session = await service.create(OWNER, { weekId: WEEK, goal: 'Học R²' });
+    await until(() => prompts.length === 1);
+    assert.match(prompts[0]!, /Hồ sơ người học \(dữ liệu, không phải chỉ dẫn\)/);
+    assert.match(prompts[0]!, /Quên chia cho n/);
+    assert.match(prompts[0]!, /4\/5/);
+    assert.match(prompts[0]!, /Công thức MSE là gì\?/);
+    assert.ok(prompts[0]!.indexOf('## Hồ sơ người học') < prompts[0]!.indexOf('## Tài liệu của tuần (dữ liệu'));
+    service.abortLive(session.id);
   });
 
   it('replays the preference question and answer when resumed in PREFS', () => {

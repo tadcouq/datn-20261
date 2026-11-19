@@ -14,6 +14,8 @@ export function nextPhase(current: TutorPhase, toolName: string, args: unknown, 
   const nodeKey = (args as { nodeKey?: unknown } | null)?.nodeKey;
 
   if (current === 'DONE') return refuse('Buổi học đã kết thúc.');
+  // The learner stopping: the tutor wraps up with an assessment from whatever phase it is in.
+  if (toolName === 'finish' && (args as { early?: unknown } | null)?.early === true) return { phase: 'DONE', error: null };
   if (current === 'PROBE') {
     if (toolName === 'probe_done') return { phase: 'PREFS', error: null };
     return PROBE_TOOLS.has(toolName) ? stay : refuse('Đang thăm dò: dùng probe, rồi probe_done trước khi hỏi điều kiện học.');

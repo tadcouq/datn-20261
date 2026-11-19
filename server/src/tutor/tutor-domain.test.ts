@@ -89,6 +89,10 @@ describe('phases', () => {
 
   it('finishes from teaching and refuses tools afterwards', () => {
     assert.deepEqual(nextPhase('TEACH', 'finish', {}, new Set(['x'])), { phase: 'DONE', error: null });
+    assert.ok(nextPhase('PROBE', 'finish', {}, new Set()).error);
+    // The learner stopping early: the tutor may wrap up from any phase.
+    assert.deepEqual(nextPhase('PROBE', 'finish', { early: true }, new Set()), { phase: 'DONE', error: null });
+    assert.deepEqual(nextPhase('PLAN', 'finish', { early: true }, new Set(['x'])), { phase: 'DONE', error: null });
     assert.ok(nextPhase('DONE', 'quiz', { nodeKey: 'x' }, new Set(['x'])).error);
   });
 });
@@ -119,7 +123,11 @@ describe('tool schemas', () => {
     const plan = (quizTarget: number) => toolByName('plan_init')!.parse({ nodes: [{ key: 'a', title: 'A', dependsOn: [], quizTarget }], goalKey: 'a' }).ok;
     assert.equal(plan(4), false);
     assert.equal(plan(3), true);
-    assert.equal(toolByName('finish')!.parse({ recap: 'r', nextSteps: [], early: true }).ok, true);
+    const assessment = { understanding: 3, strengths: ['Biết MSE'], weaknesses: ['Nhầm bình phương'] };
+    assert.equal(toolByName('finish')!.parse({ recap: 'r', nextSteps: [], early: true }).ok, false);
+    assert.equal(toolByName('finish')!.parse({ recap: 'r', nextSteps: [], early: true, assessment }).ok, true);
+    assert.equal(toolByName('finish')!.parse({ recap: 'r', nextSteps: [], assessment: { ...assessment, understanding: 6 } }).ok, false);
+    assert.equal(toolByName('finish')!.parse({ recap: 'r', nextSteps: [], assessment: { ...assessment, reviewed: { recalled: ['a'], forgotten: [] } } }).ok, true);
   });
 
   it('never shows the answer key to the learner', () => {

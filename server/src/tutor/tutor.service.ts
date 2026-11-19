@@ -13,6 +13,7 @@ import { DomainException } from '../common/domain.exception';
 import type { Environment } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
 import { buildContextPack, type ContextPack } from './context-pack';
+import { loadLearnerProfile, renderLearnerProfile } from './learner-profile';
 import { nextPhase } from './phases';
 import { validatePlan } from './plan-graph';
 import { loadSystemPrompt } from './prompts';
@@ -42,6 +43,11 @@ interface Live {
   costBase: number;
   /** List-price estimate of usage the current child has not priced in a `result` yet. */
   unbilledUsd: number;
+  /**
+   * Set while a learner-ended session waits for the tutor's closing `finish`; the timer closes it without one.
+   * shortcut: held in memory, so a server restart drops it and the session stays open until ended again; persist it if that bites.
+   */
+  ending: NodeJS.Timeout | null;
 }
 
 const ACTIVE: TutorStatus[] = ['RUNNING', 'WAITING_LEARNER'];
@@ -50,6 +56,7 @@ const MAX_TOOL_ERRORS = 3;
 const MAX_ASK_PREF = 4;
 const MAX_NUDGES = 2;
 const nudgeText = (prefix: string) => `(Hệ thống) Người học chỉ thấy nội dung qua các công cụ ${prefix}*. Hãy tiếp tục buổi học bằng công cụ phù hợp.`;
+const STOP_TEXT = '(Hệ thống) Người học dừng buổi học. Gọi ngay finish với early: true, phần tổng kết ngắn và assessment cho phần đã học; không hỏi thêm.';
 
 /** Probe → Plan → Teach sessions driven by a server-side CLI runtime (Claude, ...); the event log in Postgres is the source of truth. */
 @Injectable()
@@ -141,17 +148,47 @@ export class TutorService implements OnModuleDestroy {
     return run;
   }
 
+  /**
+   * A running tutor is first asked to wrap up with an assessment (answering the open question, if any);
+   * the session closes when `finish` arrives, the child exits, or TUTOR_END_GRACE_MS passes.
+   */
   async end(actor: TutorActor, sessionId: string) {
     const session = await this.owned(actor, sessionId);
     if (!CLOSED.includes(session.status)) {
-      this.abortLive(sessionId);
-      // A lesson is usually one long turn, so ending it often leaves usage the CLI never priced.
       const live = this.lives.get(sessionId);
-      if (live) await this.settleUnbilled(sessionId, live);
-      await this.prisma.tutorSession.update({ where: { id: sessionId }, data: { status: 'ENDED', endedAt: new Date() } });
-      await this.append(sessionId, 'ended', { by: 'learner' });
+      if (live?.process?.alive) {
+        if (!live.ending) {
+          live.ending = setTimeout(() => void this.closeByLearner(sessionId), this.config.get('TUTOR_END_GRACE_MS', { infer: true }));
+          live.ending.unref();
+          await this.append(sessionId, 'ending', {});
+          const [open] = live.pending.entries();
+          if (open) {
+            live.pending.delete(open[0]);
+            await this.prisma.tutorSession.update({ where: { id: sessionId }, data: { status: 'RUNNING' } });
+            open[1](STOP_TEXT);
+          } else {
+            live.process.sendUser(STOP_TEXT);
+          }
+        }
+      } else {
+        await this.closeByLearner(sessionId);
+      }
     }
     return this.sessionView(await this.owned(actor, sessionId));
+  }
+
+  /** Ends a session the learner stopped, without the tutor's assessment. */
+  private async closeByLearner(sessionId: string): Promise<void> {
+    const live = this.lives.get(sessionId);
+    if (live?.ending) clearTimeout(live.ending);
+    if (live) live.ending = null;
+    const session = await this.prisma.tutorSession.findFirst({ where: { id: sessionId } });
+    if (!session || CLOSED.includes(session.status)) return;
+    this.abortLive(sessionId);
+    // A lesson is usually one long turn, so ending it often leaves usage the CLI never priced.
+    if (live) await this.settleUnbilled(sessionId, live);
+    await this.prisma.tutorSession.update({ where: { id: sessionId }, data: { status: 'ENDED', endedAt: new Date() } });
+    await this.append(sessionId, 'ended', { by: 'learner' });
   }
 
   /** Continues a session whose child is gone and that has no question waiting (after an error, timeout or restart). */
@@ -362,8 +399,11 @@ export class TutorService implements OnModuleDestroy {
       await this.append(sessionId, 'phase_change', { from: session.phase, to: step.phase });
     }
     if (tool.name === 'finish') {
-      await this.prisma.tutorSession.update({ where: { id: sessionId }, data: { status: 'ENDED', endedAt: new Date() } });
-      await this.append(sessionId, 'ended', { by: 'tutor', recap: value.recap, nextSteps: value.nextSteps });
+      const by = live.ending ? 'learner' : 'tutor';
+      if (live.ending) clearTimeout(live.ending);
+      live.ending = null;
+      await this.prisma.tutorSession.update({ where: { id: sessionId }, data: { status: 'ENDED', endedAt: new Date(), assessment: value.assessment } });
+      await this.append(sessionId, 'ended', { by, recap: value.recap, nextSteps: value.nextSteps, assessment: value.assessment });
     }
     if (!answered) return { text: JSON.stringify({ ok: true }) };
     if (live.pending.has(toolCallId)) {
@@ -433,7 +473,7 @@ export class TutorService implements OnModuleDestroy {
     if (live.pending.size === 0 && live.process?.alive) {
       if (live.nudges < MAX_NUDGES) {
         live.nudges++;
-        live.process.sendUser(nudgeText(runtime?.toolPrefix ?? 'mcp__studysnap__'));
+        live.process.sendUser(live.ending ? STOP_TEXT : nudgeText(runtime?.toolPrefix ?? 'mcp__studysnap__'));
       } else {
         await this.prisma.tutorSession.update({ where: { id: sessionId }, data: { status: 'IDLE' } });
       }
@@ -446,6 +486,7 @@ export class TutorService implements OnModuleDestroy {
     if (live.process && live.process !== child) return;
     live.process = null;
     live.pending.clear();
+    if (live.ending) return this.closeByLearner(sessionId);
     await this.settleUnbilled(sessionId, live);
     const session = await this.prisma.tutorSession.findFirst({ where: { id: sessionId } });
     if (!session || CLOSED.includes(session.status)) return;
@@ -510,7 +551,7 @@ export class TutorService implements OnModuleDestroy {
       pending = this.prisma.tutorEvent.aggregate({ where: { sessionId }, _max: { seq: true } }).then((agg) => {
         const live: Live = {
           process: null, pending: new Map(), listeners: new Set(), appendChain: Promise.resolve(), cliChain: Promise.resolve(), toolChain: Promise.resolve(),
-          nextSeq: agg._max.seq ?? 0, toolErrors: 0, nudges: 0, pack: null, systemPrompt: null, costBase: 0, unbilledUsd: 0
+          nextSeq: agg._max.seq ?? 0, toolErrors: 0, nudges: 0, pack: null, systemPrompt: null, costBase: 0, unbilledUsd: 0, ending: null
         };
         this.lives.set(sessionId, live);
         this.creating.delete(sessionId);
@@ -549,7 +590,8 @@ export class TutorService implements OnModuleDestroy {
       slides: slides.map(({ deck, slide }) => ({ deckTitle: deck.fileName, index: slide.index, text: slide.text })),
       captures: shots.map((capture, i) => ({ n: i + 1, ocrText: capture.ocrText }))
     }, this.config.get('TUTOR_CONTEXT_MAX_CHARS', { infer: true }));
-    return { pack, refs, systemPrompt: loadSystemPrompt(pack.text, mode, week.course.title) };
+    const profile = renderLearnerProfile(await loadLearnerProfile(this.prisma, ownerId, week.courseId));
+    return { pack, refs, systemPrompt: loadSystemPrompt(pack.text, mode, week.course.title, profile) };
   }
 
   private async owned(actor: TutorActor, sessionId: string): Promise<TutorSession> {
@@ -583,6 +625,7 @@ export class TutorService implements OnModuleDestroy {
       goal: session.goal,
       phase: session.phase,
       preferences: session.preferences,
+      assessment: session.assessment ?? null,
       status: session.status,
       runtime: session.runtime,
       model: session.model,

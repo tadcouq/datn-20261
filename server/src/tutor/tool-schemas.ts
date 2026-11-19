@@ -45,7 +45,17 @@ const schemas: Record<TutorToolName, z.ZodType> = {
     answerKey: text(1000).optional()
   }).superRefine(withChoices),
   mark_node: z.strictObject({ nodeKey: key, status: z.enum(['UNKNOWN', 'SHAKY', 'KNOWN', 'TAUGHT', 'CHECKED']), note: text(500).optional() }),
-  finish: z.strictObject({ recap: text(3000), nextSteps: z.array(text(300)).max(10), early: z.boolean().optional() })
+  finish: z.strictObject({
+    recap: text(3000),
+    nextSteps: z.array(text(300)).max(10),
+    early: z.boolean().optional(),
+    assessment: z.strictObject({
+      understanding: z.number().int().min(1).max(5),
+      strengths: z.array(text(300)).max(5),
+      weaknesses: z.array(text(300)).max(5),
+      reviewed: z.strictObject({ recalled: z.array(text(300)).max(5), forgotten: z.array(text(300)).max(5) }).optional()
+    })
+  })
 };
 
 const descriptions: Record<TutorToolName, [boolean, string]> = {
@@ -57,7 +67,7 @@ const descriptions: Record<TutorToolName, [boolean, string]> = {
   explain: [false, 'Giảng một bước của kế hoạch bằng markdown ngắn, có trích nguồn slide:N hoặc capture:N.'],
   quiz: [true, 'Hỏi người học về một bước: predict (đoán trước khi giảng) hoặc check (kiểm tra sau khi giảng). answerKey chỉ dành cho bạn, người học không thấy.'],
   mark_node: [false, 'Cập nhật mức hiểu của người học với một bước.'],
-  finish: [false, 'Kết thúc buổi học với phần tổng kết và gợi ý bước tiếp theo. Chỉ kết thúc khi mọi bước chưa KNOWN đã có câu hỏi check; early: true chỉ khi người học muốn dừng.']
+  finish: [false, 'Kết thúc buổi học với phần tổng kết, gợi ý bước tiếp theo và assessment: mức hiểu 1-5, điểm mạnh, điểm yếu, và reviewed (điểm cũ nhớ/quên) nếu đã ôn bài cũ. Chỉ kết thúc khi mọi bước chưa KNOWN đã có câu hỏi check; early: true chỉ khi người học muốn dừng.']
 };
 
 const toJsonSchema = (schema: z.ZodType): Record<string, unknown> => {
