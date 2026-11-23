@@ -41,7 +41,8 @@ function harness(options: {
     put: async () => undefined,
     delete: async () => undefined
   };
-  const config = { get: (key: string) => (key === 'MAX_DECK_PAGES' ? 200 : `${key.toLowerCase()}`) };
+  const numbers: Record<string, number> = { MAX_DECK_PAGES: 200, MATCH_MIN_OCR_CHARACTERS: 15 };
+  const config = { get: (key: string) => numbers[key] ?? `${key.toLowerCase()}` };
   const processor = new DeckIngestProcessor(prisma as any, storage as any, config as any);
   const toolCalls: Array<{ command: string; args: string[] }> = [];
   Object.defineProperty(processor, 'runTool', {
@@ -116,6 +117,36 @@ describe('DeckIngestProcessor LibreOffice isolation', () => {
     assert.ok(profile, 'missing -env:UserInstallation');
     const outdir = convert.args[convert.args.indexOf('--outdir') + 1]!;
     assert.ok(profile.includes(outdir), 'profile must live in the per-job temp directory');
+  });
+});
+
+describe('DeckIngestProcessor.pageText', () => {
+  const layer = 'Hồi quy tuyến tính: mô hình tối thiểu hóa sai số bình phương.';
+
+  it('keeps the PDF text layer and never runs OCR when the page has text', async () => {
+    const { processor, toolCalls } = harness({ runTool: async () => ({ stdout: `  ${layer}\n` }) });
+    const page = await processor.pageText('/tmp/deck.pdf', 2, '/tmp/page-2.jpg');
+    assert.deepEqual(page, { text: layer, textSource: 'PDF_TEXT' });
+    assert.deepEqual(toolCalls.map((call) => call.command), ['pdftotext_bin']);
+  });
+
+  it('reads a scanned page (no text layer) with Tesseract from its rendered image', async () => {
+    const { processor, toolCalls } = harness({
+      runTool: async (command) => ({ stdout: command === 'tesseract_bin' ? `Bài tập 3.\nVẽ đồ thị hàm mất mát\n` : '\f' })
+    });
+    const page = await processor.pageText('/tmp/deck.pdf', 2, '/tmp/page-2.jpg');
+    assert.deepEqual(page, { text: 'Bài tập 3. Vẽ đồ thị hàm mất mát', textSource: 'TESSERACT' });
+    assert.deepEqual(toolCalls[1], { command: 'tesseract_bin', args: ['/tmp/page-2.jpg', '-', '-l', 'vie+eng'] });
+  });
+
+  it('keeps ingest going with the empty text layer when Tesseract is missing or fails', async () => {
+    const { processor } = harness({
+      runTool: async (command) => {
+        if (command === 'tesseract_bin') throw Object.assign(new Error('spawn tesseract ENOENT'), { code: 'ENOENT' });
+        return { stdout: '' };
+      }
+    });
+    assert.deepEqual(await processor.pageText('/tmp/deck.pdf', 1, '/tmp/page-1.jpg'), { text: '', textSource: 'PDF_TEXT' });
   });
 });
 

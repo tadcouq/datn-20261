@@ -35,6 +35,7 @@ export const envSchema = z.object({
   PDFINFO_BIN: z.string().min(1).default('pdfinfo'),
   PDFTOPPM_BIN: z.string().min(1).default('pdftoppm'),
   PDFTOTEXT_BIN: z.string().min(1).default('pdftotext'),
+  TESSERACT_BIN: z.string().min(1).default('tesseract'),
   RATE_LIMIT_TTL_SECONDS: z.coerce.number().int().positive().default(60),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
   MAX_COURSE_WEEKS: z.coerce.number().int().positive().max(52).default(20),
