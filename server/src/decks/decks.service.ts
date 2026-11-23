@@ -10,7 +10,7 @@ import { CoursesService } from '../courses/courses.service';
 import { ProcessingQueueService } from '../jobs/processing-queue.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
-import { detectDeckFile } from './deck-file';
+import { deckFileName, detectDeckFile } from './deck-file';
 import type { DeckKindValue } from './decks.dto';
 
 @Injectable()
@@ -116,7 +116,7 @@ export class DecksService {
           data: {
             id: deckId,
             weekId: input.weekId,
-            fileName: input.file!.originalname.slice(0, 255),
+            fileName: deckFileName(input.file!.originalname),
             fileHash,
             sourceKey,
             mimeType: detected.mimeType,
