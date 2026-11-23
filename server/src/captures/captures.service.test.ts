@@ -28,6 +28,7 @@ function harness(options: {
   const records: any[] = [];
   const updates: any[] = [];
   const regenerated: any[] = [];
+  const slideQueries: any[] = [];
   const prisma: any = {
     idempotencyRecord: {
       findUnique: async () => options.record ?? null,
@@ -39,7 +40,7 @@ function harness(options: {
       findFirst: async () => options.existing ?? null,
       update: async ({ data }: any) => { updates.push(data); return capture({ ...options.existing, ...data }); }
     },
-    slide: { findFirst: async () => options.slide ?? null },
+    slide: { findFirst: async (args: any) => (slideQueries.push(args.where), options.slide ?? null) },
     card: { count: async () => options.acceptedCards ?? 0 },
     $transaction: async (action: any) => action(prisma)
   };
@@ -59,7 +60,7 @@ function harness(options: {
     slides as any,
     cardGeneration as any
   );
-  return { service, created, records, updates, regenerated, matched: () => matched };
+  return { service, created, records, updates, regenerated, slideQueries, matched: () => matched };
 }
 
 describe('CapturesService.create', () => {
@@ -146,6 +147,16 @@ describe('CapturesService.confirm', () => {
     assert.equal(result.matchStatus, 'CONFIRMED');
     assert.equal(regenerated.length, 1);
     assert.equal(regenerated[0].slideId, slideId);
+  });
+
+  it('accepts a slide from any week of the same course and keeps the capture in its week', async () => {
+    const { service, updates, slideQueries } = harness({ existing: capture(), slide: { id: slideId } });
+    await service.confirm('owner', 'capture-1', { slideId });
+    assert.deepEqual(slideQueries[0], {
+      id: slideId,
+      deck: { status: 'READY', week: { course: { ownerId: 'owner', weeks: { some: { id: 'week' } } } } }
+    });
+    assert.equal(updates[0].weekId, undefined);
   });
 
   it('records "Không thuộc slide" as NONE and is idempotent', async () => {

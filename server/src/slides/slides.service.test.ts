@@ -23,3 +23,47 @@ describe('SlidesService.list', () => {
     assert.deepEqual(slides.map((item) => [item.id, item.deckId]), [['s1', deckA], ['s2', deckB]]);
   });
 });
+
+describe('SlidesService.matchInWeek', () => {
+  const ocr = 'gradient descent cập nhật trọng số theo hướng ngược gradient';
+  function harness(weekSlides: object[], courseSlides: object[]) {
+    const queries: any[] = [];
+    const service = new SlidesService(
+      {
+        week: { findUnique: async () => ({ courseId: 'course' }) },
+        slide: { findMany: async (args: any) => (queries.push(args.where), args.where.deck.weekId === 'week' ? weekSlides : courseSlides) }
+      } as any,
+      {} as any,
+      { signedGetUrl: async (key: string) => `https://cdn/${key}` } as any,
+      { get: () => 15 } as any
+    );
+    return { service, queries };
+  }
+
+  it('looks in the other weeks of the course when the week only gives a LOW score', async () => {
+    const other = {
+      ...slide('s9', deckB, 4),
+      text: 'Gradient descent: cập nhật trọng số theo hướng ngược gradient.',
+      deck: { fileName: 'c2.pdf', week: { id: 'week-2', title: 'Chương 2' } }
+    };
+    const { service, queries } = harness([slide('s1', deckA, 1)], [other]);
+
+    const result = await service.matchInWeek('week', ocr);
+
+    assert.equal(queries.length, 2);
+    assert.deepEqual(queries[1].deck, { status: 'READY', weekId: { not: 'week' }, week: { courseId: 'course' } });
+    assert.equal(result.confidence, 'HIGH');
+    const best = result.candidates[0]!;
+    assert.deepEqual([best.id, best.outsideWeek, best.weekId, best.weekTitle], ['s9', true, 'week-2', 'Chương 2']);
+  });
+
+  it('stays inside the week when the week already matches well', async () => {
+    const good = { ...slide('s1', deckA, 1), text: 'Gradient descent cập nhật trọng số theo hướng ngược gradient.' };
+    const { service, queries } = harness([good], []);
+
+    const result = await service.matchInWeek('week', ocr);
+
+    assert.equal(queries.length, 1);
+    assert.equal(result.candidates[0]!.outsideWeek, undefined);
+  });
+});

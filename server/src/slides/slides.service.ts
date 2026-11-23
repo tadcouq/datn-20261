@@ -37,17 +37,35 @@ export class SlidesService {
     return { confidence, candidates };
   }
 
-  /** Ranks READY slides of a week; callers must already have checked ownership. */
+  /**
+   * Ranks READY slides of a week; when the week only gives a LOW score, also ranks the other
+   * weeks/chapters of the same course. Callers must already have checked ownership.
+   */
   async matchInWeek(weekId: string, ocrText: string) {
     const minCharacters = this.config.get('MATCH_MIN_OCR_CHARACTERS', { infer: true });
     if (ocrText.trim().length < minCharacters) {
       return { confidence: 'LOW' as MatchConfidence, bestScore: null, candidates: [] };
     }
+    const select = { id: true, deckId: true, index: true, text: true, thumbKey: true } as const;
     const slides = await this.prisma.slide.findMany({
       where: { deck: { weekId, status: 'READY' } },
-      include: { deck: { select: { fileName: true } } }
+      select: { ...select, deck: { select: { fileName: true } } }
     });
-    const ranked = rankSlides(ocrText, slides, minCharacters);
+    let ranked: Array<{ slide: (typeof slides)[number] & { deck: { week?: { id: string; title: string } } }; score: number }> =
+      rankSlides(ocrText, slides, minCharacters);
+    if (matchConfidence(ranked[0]?.score ?? 0) === 'LOW') {
+      const week = await this.prisma.week.findUnique({ where: { id: weekId }, select: { courseId: true } });
+      // shortcut: re-tokenizes every slide of the course per capture, move to cached tokens or pg_trgm past ~5,000 slides
+      const courseSlides = week
+        ? await this.prisma.slide.findMany({
+            where: { deck: { status: 'READY', weekId: { not: weekId }, week: { courseId: week.courseId } } },
+            select: { ...select, deck: { select: { fileName: true, week: { select: { id: true, title: true } } } } }
+          })
+        : [];
+      ranked = [...ranked, ...rankSlides(ocrText, courseSlides, minCharacters)]
+        .sort((left, right) => right.score - left.score)
+        .slice(0, 4);
+    }
     const candidates = await Promise.all(
       ranked.map(({ slide, score }) => this.toCandidate(slide, score))
     );
@@ -75,8 +93,9 @@ export class SlidesService {
     index: number;
     text: string;
     thumbKey: string;
-    deck: { fileName: string };
+    deck: { fileName: string; week?: { id: string; title: string } };
   }, score: number | null) {
+    const week = slide.deck.week;
     return {
       id: slide.id,
       deckId: slide.deckId,
@@ -84,7 +103,8 @@ export class SlidesService {
       deckFileName: slide.deck.fileName,
       excerpt: slide.text.slice(0, 300),
       score,
-      thumbnailUrl: await this.storage.signedGetUrl(slide.thumbKey)
+      thumbnailUrl: await this.storage.signedGetUrl(slide.thumbKey),
+      ...(week && { outsideWeek: true, weekId: week.id, weekTitle: week.title })
     };
   }
 }

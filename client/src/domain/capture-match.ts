@@ -10,6 +10,10 @@ export interface MatchCandidate {
   excerpt: string;
   score: number | null;
   thumbnailUrl: string;
+  /** Set when the week scored LOW and this slide comes from another week/chapter of the course. */
+  outsideWeek?: boolean;
+  weekId?: string;
+  weekTitle?: string;
 }
 
 export interface CaptureChoices {

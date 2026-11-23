@@ -114,14 +114,15 @@ export class CapturesService {
 
     if (slideId !== null) {
       const slide = await this.prisma.slide.findFirst({
-        where: { id: slideId, deck: { weekId: capture.weekId, status: 'READY' } },
+        // Any week/chapter of the capture's own course; the capture itself stays in its week.
+        where: { id: slideId, deck: { status: 'READY', week: { course: { ownerId, weeks: { some: { id: capture.weekId } } } } } },
         select: { id: true }
       });
       if (!slide) {
         throw new DomainException(
           HttpStatus.UNPROCESSABLE_ENTITY,
           'CAPTURE_SLIDE_NOT_IN_WEEK',
-          'Slide không thuộc tuần học của ảnh chụp.',
+          'Slide không thuộc môn học của ảnh chụp.',
           [{ field: 'slideId', reason: 'notInWeek' }]
         );
       }
