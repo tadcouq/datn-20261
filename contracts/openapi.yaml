@@ -832,6 +832,47 @@ paths:
                 $ref: "#/components/schemas/ErrorEnvelope"
         "429":
           $ref: "#/components/responses/RateLimited"
+    delete:
+      tags: [Decks]
+      operationId: deleteDeck
+      summary: Xoá tài liệu cùng slide và file của nó
+      description: >-
+        Chỉ deck READY hoặc FAILED; deck đang UPLOADED/PROCESSING trả 409 DECK_PROCESSING. Capture đã xác nhận
+        vào một slide của deck quay về PENDING; Card giữ nguyên nội dung, slideId thành null.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/DeckId"
+      responses:
+        "200":
+          description: Đã xoá
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [deleted]
+                        properties:
+                          deleted: { const: true }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: DECK_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: DECK_PROCESSING
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
     patch:
       tags: [Decks]
       operationId: updateDeck

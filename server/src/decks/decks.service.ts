@@ -222,6 +222,33 @@ export class DecksService {
     return { ...this.toResponse(deck, job?.id ?? null), slideCount: deck._count.slides };
   }
 
+  /**
+   * Deletes a READY or FAILED deck with its slides and files. Captures confirmed to one of its slides go back
+   * to PENDING so the learner can pick again; cards keep their text (slide_id becomes null).
+   */
+  async remove(ownerId: string, deckId: string) {
+    const deck = await this.prisma.deck.findFirst({
+      where: { id: deckId, week: { course: { ownerId, archivedAt: null } } }
+    });
+    if (!deck) {
+      throw new DomainException(HttpStatus.NOT_FOUND, 'DECK_NOT_FOUND', 'Không tìm thấy tài liệu.');
+    }
+    if (deck.status === 'UPLOADED' || deck.status === 'PROCESSING') {
+      throw new DomainException(HttpStatus.CONFLICT, 'DECK_PROCESSING', 'Tài liệu đang được xử lý, chờ xong rồi xoá.');
+    }
+    await this.prisma.$transaction(async (database) => {
+      await database.capture.updateMany({
+        where: { slide: { deckId: deck.id }, matchStatus: 'CONFIRMED' },
+        data: { matchStatus: 'PENDING', matchScore: null }
+      });
+      await database.processingJob.deleteMany({ where: { kind: 'DECK_INGEST', refId: deck.id } });
+      await database.deck.delete({ where: { id: deck.id } });
+    });
+    // Rows first: a file left behind is harmless, a row pointing at a missing file is not.
+    await this.storage.deletePrefix(deck.sourceKey.slice(0, deck.sourceKey.lastIndexOf('/') + 1));
+    return { deleted: true as const };
+  }
+
   /** Lecture slides or an exercise sheet; only a label, matching treats both the same. */
   async updateKind(ownerId: string, deckId: string, kind: DeckKindValue) {
     const owned = await this.prisma.deck.findFirst({
