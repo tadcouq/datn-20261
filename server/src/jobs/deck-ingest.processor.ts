@@ -4,7 +4,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { UnrecoverableError } from 'bullmq';
 import { ConfigService } from '@nestjs/config';
 import sharp from 'sharp';
@@ -34,6 +34,8 @@ class IngestError extends Error {
 
 @Injectable()
 export class DeckIngestProcessor {
+  private readonly logger = new Logger(DeckIngestProcessor.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
@@ -151,6 +153,10 @@ export class DeckIngestProcessor {
         });
       }
 
+      const minCharacters = this.config.get('MATCH_MIN_OCR_CHARACTERS', { infer: true });
+      const emptyTextPages = slides.filter((slide) => slide.text.length < minCharacters).length;
+      // Pages without a text layer (scans) can never be matched to a capture.
+      if (emptyTextPages > 0) this.logger.warn(`deck.emptyTextPages deck=${deck.id} pages=${emptyTextPages}/${pageCount}`);
       await this.prisma.$transaction(async (database) => {
         await database.slide.deleteMany({ where: { deckId: deck.id } });
         await database.slide.createMany({ data: slides });
