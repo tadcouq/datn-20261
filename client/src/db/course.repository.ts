@@ -80,6 +80,16 @@ async function cacheCourse(database: Awaited<ReturnType<typeof getDatabase>>, co
   );
 }
 
+/** Drops a deleted course and its weeks and decks from the offline cache. */
+export async function removeCachedCourse(courseId: string): Promise<void> {
+  const database = await getDatabase();
+  await database.withTransactionAsync(async () => {
+    await database.runAsync('DELETE FROM deck_cache WHERE course_id = ?', courseId);
+    await database.runAsync('DELETE FROM course_week_cache WHERE course_id = ?', courseId);
+    await database.runAsync('DELETE FROM course_cache WHERE id = ?', courseId);
+  });
+}
+
 export async function listCachedCourses(): Promise<CourseSummary[]> {
   const database = await getDatabase();
   const rows = await database.getAllAsync<CourseRow>('SELECT * FROM course_cache ORDER BY updated_at DESC, name ASC');

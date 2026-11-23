@@ -60,6 +60,16 @@ export function getCourse(courseId: string): Promise<CourseDetail> {
   return apiRequest(`/courses/${encodeURIComponent(courseId)}`);
 }
 
+/** Renames a course; a blank code clears it. */
+export function updateCourseInfo(courseId: string, input: { title: string; code: string }): Promise<CourseDetail> {
+  return apiRequest(`/courses/${encodeURIComponent(courseId)}`, { method: 'PATCH', body: JSON.stringify(input) });
+}
+
+/** "Xoá môn học": the server archives the course, so it disappears from every list but nothing is erased. */
+export function archiveCourse(courseId: string): Promise<{ archived: true }> {
+  return apiRequest(`/courses/${encodeURIComponent(courseId)}`, { method: 'DELETE' });
+}
+
 export function setCourseSharing(courseId: string, sharedWithServer: boolean): Promise<CourseDetail> {
   return apiRequest(`/courses/${encodeURIComponent(courseId)}`, { method: 'PATCH', body: JSON.stringify({ sharedWithServer }) });
 }
