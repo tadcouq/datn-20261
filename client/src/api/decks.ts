@@ -51,6 +51,11 @@ export function updateDeckKind(deckId: string, kind: DeckKind): Promise<DeckSumm
   return apiRequest(`/decks/${encodeURIComponent(deckId)}`, { method: 'PATCH', body: JSON.stringify({ kind }) });
 }
 
+/** Deletes a READY or FAILED deck with its slides; captures linked to them go back to "chưa gắn slide". */
+export function deleteDeck(deckId: string): Promise<{ deleted: true }> {
+  return apiRequest(`/decks/${encodeURIComponent(deckId)}`, { method: 'DELETE' });
+}
+
 /** Re-runs ingest for a FAILED deck; the same file cannot be uploaded twice to a week. */
 export function retryDeck(deckId: string): Promise<DeckSummary> {
   return apiRequest(`/decks/${encodeURIComponent(deckId)}/retry`, { method: 'POST' });

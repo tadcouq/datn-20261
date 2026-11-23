@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { getCourse, setCourseOrganization, setCourseSharing, type CourseDetail, type CourseMode } from '@/api/courses';
-import { getDeck, listDecks, retryDeck, updateDeckKind, type DeckSummary } from '@/api/decks';
+import { deleteDeck, getDeck, listDecks, retryDeck, updateDeckKind, type DeckSummary } from '@/api/decks';
 import { getJob } from '@/api/jobs';
 import { listSlides, type SlideSummary } from '@/api/slides';
 import { slidesOfDeck } from '@/domain/deck-slides';
@@ -16,7 +16,7 @@ import { t } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
 import { Alert } from '@/platform/alert';
 import { listLocalCaptures, processCaptureQueue, type LocalCapture } from '@/queue/capture-queue';
-import { DECK_MIME_TYPES, enqueueDeckUpload, listDeckUploadJobs, processDeckUploadQueue, retryDeckUpload, type DeckUploadJob } from '@/queue/deck-upload-queue';
+import { DECK_MIME_TYPES, discardDeckUpload, enqueueDeckUpload, listDeckUploadJobs, processDeckUploadQueue, retryDeckUpload, type DeckUploadJob } from '@/queue/deck-upload-queue';
 import { useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 
@@ -195,6 +195,28 @@ export default function CourseDetailScreen() {
     }
   }
 
+  function confirmDeleteDeck(deck: DeckSummary): void {
+    Alert.alert(t('Xoá tài liệu "{a}"?', { a: deck.fileName }), t('Slide của tài liệu sẽ bị xoá; ảnh chụp đã gắn vào các slide này quay về chưa gắn slide, thẻ ôn vẫn giữ.'), [
+      { text: t('Hủy'), style: 'cancel' },
+      { text: t('Xoá'), style: 'destructive', onPress: () => void (async () => {
+        try {
+          await deleteDeck(deck.id);
+          setDecks((current) => current.filter((item) => item.id !== deck.id));
+          if (weekId) await refreshDecks(weekId, false);
+        } catch (cause) {
+          Alert.alert(t('Chưa xoá được'), messageOf(cause));
+        }
+      })() }
+    ]);
+  }
+
+  function confirmDiscardUpload(job: DeckUploadJob): void {
+    Alert.alert(t('Bỏ tệp "{a}"?', { a: job.title }), t('Tệp chưa lên server; bỏ thì xoá khỏi hàng đợi trên máy.'), [
+      { text: t('Hủy'), style: 'cancel' },
+      { text: t('Bỏ'), style: 'destructive', onPress: () => void discardDeckUpload(job.id).then(() => { if (weekId) return refreshDecks(weekId, false); }) }
+    ]);
+  }
+
   async function retryFailedDeck(deck: DeckSummary): Promise<void> {
     setRetryingDeckId(deck.id);
     try {
@@ -312,6 +334,9 @@ export default function CourseDetailScreen() {
         {(job.status === 'failed' || job.status === 'blocked') ? <Pressable onPress={() => void retryDeckUpload(job.id).then(() => { if (weekId) return refreshDecks(weekId, false); })} style={styles.retryButton}>
           <Text style={styles.retryText}>{t('Thử lại')}</Text>
         </Pressable> : null}
+        {(job.status === 'failed' || job.status === 'blocked') ? <Pressable accessibilityRole="button" onPress={() => confirmDiscardUpload(job)} style={styles.retryButton}>
+          <Text style={styles.dangerText}>{t('Bỏ')}</Text>
+        </Pressable> : null}
       </View>)}
       {course.mode === 'FULL' && selectedWeek ? <Text style={styles.sectionTitle}>{chapters ? t('Tài liệu trong chương') : t('Tài liệu trong tuần')}</Text> : null}
       {course.mode === 'FULL' && selectedWeek && decks.length === 0 && jobs.length === 0 ? <Text style={styles.empty}>{chapters ? t('Chưa có tài liệu trong chương này.') : t('Chưa có tài liệu trong tuần này.')}</Text> : null}
@@ -327,6 +352,9 @@ export default function CourseDetailScreen() {
               onPress={() => void toggleDeckKind(deck)}
             >
               <Text style={styles.retryText}>{deck.kind === 'EXERCISE' ? t('Bài tập') : t('Slide giảng')} · {t('Đổi loại')}</Text>
+            </Pressable> : null}
+            {deck.status === 'READY' || deck.status === 'FAILED' ? <Pressable accessibilityRole="button" onPress={() => confirmDeleteDeck(deck)}>
+              <Text style={styles.dangerText}>{t('Xoá tài liệu')}</Text>
             </Pressable> : null}
           </View>
           {deck.status === 'READY' ? <Pressable onPress={() => void loadDeckSlides(deck)} style={styles.retryButton}>
@@ -404,6 +432,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   caption: { color: colors.muted, fontSize: 13, marginTop: 3 },
   retryButton: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.primary },
   retryText: { color: colors.primary, fontWeight: '800' },
+  dangerText: { color: colors.danger, fontWeight: '800' },
   slideGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   slideCell: { width: '48%', aspectRatio: 16 / 10, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.background },
   thumbnail: { width: '100%', height: '100%' },
