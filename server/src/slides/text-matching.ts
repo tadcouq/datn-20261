@@ -45,9 +45,18 @@ function dice(left: Set<string>, right: Set<string>): number {
   return (2 * intersection) / (left.size + right.size);
 }
 
+/** Strips Vietnamese diacritics (and đ) so OCR that lost its accents still lines up. */
+function foldDiacritics(tokens: string[]): string[] {
+  return tokens.map((token) => token.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd'));
+}
+
 export function scoreTextMatch(captureText: string, slideText: string): number {
   const captureTokens = tokenize(captureText);
   const slideTokens = tokenize(slideText);
+  return Math.max(scoreTokens(captureTokens, slideTokens), scoreTokens(foldDiacritics(captureTokens), foldDiacritics(slideTokens)));
+}
+
+function scoreTokens(captureTokens: string[], slideTokens: string[]): number {
   if (captureTokens.length === 0 || slideTokens.length === 0) return 0;
 
   const cosineScore = cosine(frequencies(captureTokens), frequencies(slideTokens));

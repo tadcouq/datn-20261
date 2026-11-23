@@ -17,6 +17,18 @@ describe('slide text matching', () => {
     assert.ok(scoreTextMatch(capture, correct) > scoreTextMatch(capture, unrelated));
   });
 
+  it('matches OCR text that lost its Vietnamese diacritics', () => {
+    const capture = 'chung minh dao ham cua ham sigmoid bang sigma z nhan 1 tru sigma z';
+    const correct = 'Chứng minh rằng đạo hàm của hàm sigmoid σ(z) bằng σ(z)(1 - σ(z)).';
+    const unrelated = 'Hồi quy tuyến tính tối thiểu hóa tổng sai số bình phương.';
+    assert.ok(scoreTextMatch(capture, correct) >= 0.4);
+    assert.ok(scoreTextMatch(capture, correct) > scoreTextMatch(capture, unrelated));
+  });
+
+  it('folds đ to d when comparing without diacritics', () => {
+    assert.ok(scoreTextMatch('dao ham dinh nghia', 'Đạo hàm: định nghĩa') >= 0.75);
+  });
+
   it('returns zero for empty OCR text', () => {
     assert.equal(scoreTextMatch('', 'Nội dung slide'), 0);
   });
