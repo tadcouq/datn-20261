@@ -441,9 +441,9 @@ paths:
     patch:
       tags: [Courses]
       operationId: updateCourse
-      summary: Bật/tắt chia sẻ môn với thành viên của server, hoặc đổi cách sắp xếp (tuần / bài-chương)
+      summary: Sửa tên/mã môn, bật/tắt chia sẻ với thành viên của server, hoặc đổi cách sắp xếp (tuần / bài-chương)
       description: >-
-        Chỉ chủ môn; gửi ít nhất một trường. sharedWithServer: môn TUTOR_FREE không có gì để chia sẻ nên trả
+        Chỉ chủ môn; gửi ít nhất một trường. title được cắt khoảng trắng, không được rỗng; code rỗng thì xoá mã. sharedWithServer: môn TUTOR_FREE không có gì để chia sẻ nên trả
         409 COURSE_MODE_UNSUPPORTED; cài đặt được giữ nguyên khi host tắt chia sẻ toàn server. organization: chỉ môn
         FULL; tuần giữ tên và ngày khi thành chương; về WEEK chỉ được khi mọi nhóm đều có ngày, nếu không 409
         COURSE_ORGANIZATION_INVALID.
@@ -460,6 +460,8 @@ paths:
               additionalProperties: false
               minProperties: 1
               properties:
+                title: { type: string, minLength: 1, maxLength: 120, pattern: "\\S" }
+                code: { type: string, maxLength: 30, description: Chuỗi rỗng xoá mã môn. }
                 sharedWithServer: { type: boolean }
                 organization:
                   $ref: "#/components/schemas/CourseOrganization"

@@ -12,6 +12,7 @@ import {
   IsString,
   IsUUID,
   Length,
+  Matches,
   MaxLength,
   Min,
   ValidateIf
@@ -50,6 +51,18 @@ export class CreateCourseDto {
 }
 
 export class UpdateCourseDto {
+  @IsOptional()
+  @IsString()
+  @Length(1, 120)
+  @Matches(/\S/)
+  title?: string;
+
+  /** Empty or blank clears the code. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  code?: string;
+
   @IsOptional()
   @IsBoolean()
   sharedWithServer?: boolean;
