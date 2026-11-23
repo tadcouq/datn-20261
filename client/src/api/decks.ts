@@ -1,4 +1,5 @@
 import type { DeckStatus } from '../domain/deck-status';
+import { filePart } from '../platform/upload-file';
 import { apiRequest } from './http';
 
 export type { DeckStatus };
@@ -25,7 +26,7 @@ export function listDecks(weekId: string): Promise<DeckSummary[]> {
   return apiRequest(`/weeks/${encodeURIComponent(weekId)}/decks`);
 }
 
-export function uploadDeck(input: {
+export async function uploadDeck(input: {
   weekId: string;
   filename: string;
   mimeType: string;
@@ -33,11 +34,7 @@ export function uploadDeck(input: {
   idempotencyKey: string;
 }): Promise<DeckSummary> {
   const body = new FormData();
-  body.append('file', {
-    uri: input.uri,
-    name: input.filename,
-    type: input.mimeType
-  } as unknown as Blob);
+  body.append('file', await filePart(input.uri, input.filename, input.mimeType));
   return apiRequest(`/weeks/${encodeURIComponent(input.weekId)}/decks`, {
     method: 'POST',
     headers: { 'Idempotency-Key': input.idempotencyKey },
