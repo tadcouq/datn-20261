@@ -745,6 +745,8 @@ paths:
                   format: binary
                   maxLength: 52428800
                   description: File PDF hoặc PPTX hợp lệ, tối đa 50 MiB theo cấu hình mặc định.
+                kind:
+                  $ref: "#/components/schemas/DeckKind"
             encoding:
               file:
                 contentType: application/pdf, application/vnd.openxmlformats-officedocument.presentationml.presentation
@@ -828,6 +830,49 @@ paths:
                 $ref: "#/components/schemas/ErrorEnvelope"
         "429":
           $ref: "#/components/responses/RateLimited"
+    patch:
+      tags: [Decks]
+      operationId: updateDeck
+      summary: Đổi nhãn tài liệu (slide giảng hoặc bài tập)
+      description: Chỉ là nhãn; khớp ảnh chụp coi hai loại như nhau, gia sư thấy tài liệu EXERCISE dưới tiêu đề "Bài tập".
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/DeckId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind]
+              properties:
+                kind:
+                  $ref: "#/components/schemas/DeckKind"
+      responses:
+        "200":
+          description: Tài liệu sau khi đổi nhãn
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/DeckDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: DECK_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
 
   /decks/{deckId}/retry:
     post:
@@ -3481,7 +3526,7 @@ components:
           const: true
     Deck:
       type: object
-      required: [id, weekId, fileName, mimeType, byteSize, status, pageCount, error, jobId, createdAt, updatedAt]
+      required: [id, weekId, fileName, mimeType, byteSize, status, kind, pageCount, error, jobId, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -3503,6 +3548,8 @@ components:
         status:
           type: string
           enum: [UPLOADED, PROCESSING, READY, FAILED]
+        kind:
+          $ref: "#/components/schemas/DeckKind"
         pageCount:
           type: [integer, "null"]
           minimum: 1
@@ -3519,6 +3566,11 @@ components:
         updatedAt:
           type: string
           format: date-time
+    DeckKind:
+      type: string
+      enum: [LECTURE, EXERCISE]
+      default: LECTURE
+      description: LECTURE là slide giảng, EXERCISE là file bài tập/đề bài.
     DeckDetail:
       allOf:
         - $ref: "#/components/schemas/Deck"
@@ -3547,7 +3599,7 @@ components:
           maxLength: 20000
     SlideCandidate:
       type: object
-      required: [id, deckId, index, deckFileName, excerpt, score, thumbnailUrl]
+      required: [id, deckId, index, deckFileName, deckKind, excerpt, score, thumbnailUrl]
       properties:
         id:
           type: string
@@ -3560,6 +3612,8 @@ components:
           minimum: 1
         deckFileName:
           type: string
+        deckKind:
+          $ref: "#/components/schemas/DeckKind"
         excerpt:
           type: string
           maxLength: 300

@@ -99,7 +99,7 @@ export default function ConfirmCaptureScreen() {
   >
     <Image source={{ uri: candidate.thumbnailUrl }} style={primary ? styles.primaryThumb : styles.thumb} resizeMode="cover" />
     <View style={styles.flex}>
-      <Text style={styles.candidateTitle}>{t('Slide {index}', { index: candidate.index })} · {candidate.deckFileName}</Text>
+      <Text style={styles.candidateTitle}>{t('Slide {index}', { index: candidate.index })} · {candidate.deckFileName}{candidate.deckKind === 'EXERCISE' ? ` · ${t('Bài tập')}` : ''}</Text>
       {candidate.outsideWeek ? <Text style={styles.caption}>{t('Ở {week}', { week: candidate.weekTitle ?? '' })}</Text> : null}
       {candidate.excerpt ? <Text numberOfLines={primary ? 4 : 2} style={styles.caption}>{candidate.excerpt}</Text> : null}
       {candidate.id === capture.slideId ? <Text style={styles.badge}>{t('Đang gắn')}</Text> : null}

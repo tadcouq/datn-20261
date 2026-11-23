@@ -6,7 +6,7 @@ const deckA = '2907479c-67b6-45ae-a7d1-90a320fab919';
 const deckB = 'bf4470b5-71cb-4d92-ae50-0150fc9ad051';
 
 function slide(id: string, deckId: string, index: number) {
-  return { id, deckId, index, text: `slide ${index}`, thumbKey: `${id}.jpg`, deck: { fileName: `${deckId}.pdf` } };
+  return { id, deckId, index, text: `slide ${index}`, thumbKey: `${id}.jpg`, deck: { fileName: `${deckId}.pdf`, kind: 'LECTURE' } };
 }
 
 describe('SlidesService.list', () => {
@@ -44,7 +44,7 @@ describe('SlidesService.matchInWeek', () => {
     const other = {
       ...slide('s9', deckB, 4),
       text: 'Gradient descent: cập nhật trọng số theo hướng ngược gradient.',
-      deck: { fileName: 'c2.pdf', week: { id: 'week-2', title: 'Chương 2' } }
+      deck: { fileName: 'c2.pdf', kind: 'EXERCISE', week: { id: 'week-2', title: 'Chương 2' } }
     };
     const { service, queries } = harness([slide('s1', deckA, 1)], [other]);
 
@@ -54,7 +54,7 @@ describe('SlidesService.matchInWeek', () => {
     assert.deepEqual(queries[1].deck, { status: 'READY', weekId: { not: 'week' }, week: { courseId: 'course' } });
     assert.equal(result.confidence, 'HIGH');
     const best = result.candidates[0]!;
-    assert.deepEqual([best.id, best.outsideWeek, best.weekId, best.weekTitle], ['s9', true, 'week-2', 'Chương 2']);
+    assert.deepEqual([best.id, best.deckKind, best.outsideWeek, best.weekId, best.weekTitle], ['s9', 'EXERCISE', true, 'week-2', 'Chương 2']);
   });
 
   it('stays inside the week when the week already matches well', async () => {

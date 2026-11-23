@@ -31,6 +31,12 @@ describe('context pack', () => {
     assert.ok(!partial.text.includes('Ghi chú B'));
   });
 
+  it('heads an exercise deck as "Bài tập" so the tutor knows it is a problem sheet', () => {
+    const pack = buildContextPack({ ...input, slides: [{ deckTitle: 'BT1.pdf', index: 1, text: 'Bài 1. Tính w, b', exercise: true }], captures: [] }, 1000);
+    assert.ok(pack.text.includes('## Bài tập: BT1.pdf\n[slide 1] Bài 1. Tính w, b'));
+    assert.ok(buildContextPack(input, 100_000).text.includes('## Slide: Bài 1'));
+  });
+
   it('is empty when the week has no material', () => {
     const empty = buildContextPack({ ...input, slides: [], captures: [{ n: 1, ocrText: '   ' }] }, 1000);
     assert.equal(empty.text, '');
