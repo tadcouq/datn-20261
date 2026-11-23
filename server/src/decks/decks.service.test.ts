@@ -610,6 +610,59 @@ describe('DecksService.retry', () => {
   });
 });
 
+describe('DecksService.remove', () => {
+  function removePrisma(status: string, owned = true) {
+    const calls: any[] = [];
+    const database = {
+      capture: { updateMany: async (args: any) => (calls.push(['capture', args]), { count: 1 }) },
+      processingJob: { deleteMany: async (args: any) => (calls.push(['job', args]), { count: 1 }) },
+      deck: { delete: async (args: any) => (calls.push(['deck', args]), {}) }
+    };
+    return {
+      calls,
+      prisma: {
+        deck: { findFirst: async () => (owned ? { ...deck(), status, sourceKey: 'users/o/weeks/w/decks/d1/source.pdf' } : null) },
+        $transaction: async (operation: any) => operation(database)
+      }
+    };
+  }
+  function removeService(prisma: any, deleted: string[]) {
+    return new DecksService(
+      prisma,
+      {} as any,
+      { deletePrefix: async (prefix: string) => (deleted.push(prefix), 3) } as any,
+      {} as any,
+      {} as any
+    );
+  }
+
+  it('deletes a READY deck, sends captures linked to its slides back to PENDING and removes its files', async () => {
+    const { prisma, calls } = removePrisma('READY');
+    const deleted: string[] = [];
+    assert.deepEqual(await removeService(prisma, deleted).remove(ownerId, existingDeckId), { deleted: true });
+    assert.deepEqual(calls.map(([what]) => what), ['capture', 'job', 'deck']);
+    assert.deepEqual(calls[0][1], {
+      where: { slide: { deckId: existingDeckId }, matchStatus: 'CONFIRMED' },
+      data: { matchStatus: 'PENDING', matchScore: null }
+    });
+    assert.deepEqual(calls[1][1], { where: { kind: 'DECK_INGEST', refId: existingDeckId } });
+    assert.deepEqual(deleted, ['users/o/weeks/w/decks/d1/']);
+  });
+
+  it('refuses a deck that is still being processed and hides decks of other users', async () => {
+    for (const status of ['UPLOADED', 'PROCESSING']) {
+      await assert.rejects(
+        removeService(removePrisma(status).prisma, []).remove(ownerId, existingDeckId),
+        (error: unknown) => error instanceof DomainException && error.getStatus() === 409
+      );
+    }
+    await assert.rejects(
+      removeService(removePrisma('READY', false).prisma, []).remove('intruder', existingDeckId),
+      (error: unknown) => error instanceof DomainException && error.getStatus() === 404
+    );
+  });
+});
+
 describe('DecksService deck kind', () => {
   function createPrisma(created: any[]) {
     const database = {

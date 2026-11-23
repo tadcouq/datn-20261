@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   HttpCode,
@@ -54,6 +55,14 @@ export class DecksController {
     @Param('deckId', new ParseUUIDPipe()) deckId: string
   ) {
     return this.decks.get(user.id, deckId);
+  }
+
+  @Delete('decks/:deckId')
+  remove(
+    @CurrentUser() user: Express.Request['user'],
+    @Param('deckId', new ParseUUIDPipe()) deckId: string
+  ) {
+    return this.decks.remove(user.id, deckId);
   }
 
   @Patch('decks/:deckId')
