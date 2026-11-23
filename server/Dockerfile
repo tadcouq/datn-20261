@@ -21,9 +21,12 @@ RUN apt-get update \
       libreoffice-core \
       libreoffice-impress \
       poppler-utils \
+      tesseract-ocr \
+      tesseract-ocr-eng \
+      tesseract-ocr-vie \
     && rm -rf /var/lib/apt/lists/*
 # Fail the build, not the first upload, if a deck tool is missing.
-RUN for bin in soffice pdfinfo pdftoppm pdftotext; do \
+RUN for bin in soffice pdfinfo pdftoppm pdftotext tesseract; do \
       command -v "$bin" >/dev/null || { echo "missing deck tool: $bin" >&2; exit 1; }; \
     done \
     && soffice --version \

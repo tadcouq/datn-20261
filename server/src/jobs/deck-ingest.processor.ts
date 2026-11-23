@@ -120,6 +120,7 @@ export class DeckIngestProcessor {
         deckId: string;
         index: number;
         text: string;
+        textSource: string;
         textHash: string;
         imageKey: string;
         thumbKey: string;
@@ -131,11 +132,7 @@ export class DeckIngestProcessor {
           .resize({ width: 480, height: 480, fit: 'inside', withoutEnlargement: true })
           .jpeg({ quality: 76, mozjpeg: true })
           .toBuffer();
-        const { stdout: extracted } = await this.runTool(
-          this.config.get('PDFTOTEXT_BIN', { infer: true }),
-          ['-f', String(index), '-l', String(index), '-layout', pdfPath, '-']
-        );
-        const text = extracted.replace(/\s+/g, ' ').trim();
+        const { text, textSource } = await this.pageText(pdfPath, index, join(directory, pageFiles[offset]!));
         const root = `users/${processingJob.ownerId}/weeks/${deck.weekId}/decks/${deck.id}/slides/${index}`;
         const imageKey = `${root}/image.jpg`;
         const thumbKey = `${root}/thumbnail.jpg`;
@@ -147,6 +144,7 @@ export class DeckIngestProcessor {
           deckId: deck.id,
           index,
           text,
+          textSource,
           textHash: createHash('sha256').update(text).digest('hex'),
           imageKey,
           thumbKey
@@ -155,7 +153,7 @@ export class DeckIngestProcessor {
 
       const minCharacters = this.config.get('MATCH_MIN_OCR_CHARACTERS', { infer: true });
       const emptyTextPages = slides.filter((slide) => slide.text.length < minCharacters).length;
-      // Pages without a text layer (scans) can never be matched to a capture.
+      // Still empty after OCR: such pages can never be matched to a capture.
       if (emptyTextPages > 0) this.logger.warn(`deck.emptyTextPages deck=${deck.id} pages=${emptyTextPages}/${pageCount}`);
       await this.prisma.$transaction(async (database) => {
         await database.slide.deleteMany({ where: { deckId: deck.id } });
@@ -257,6 +255,28 @@ export class DeckIngestProcessor {
       failed += 1;
     }
     return failed;
+  }
+
+  /**
+   * The PDF text layer first; a page with almost none (a scan) is read by Tesseract from the page
+   * image already rendered for the slide. A missing or failing Tesseract keeps the empty text.
+   */
+  async pageText(pdfPath: string, index: number, imagePath: string): Promise<{ text: string; textSource: 'PDF_TEXT' | 'TESSERACT' }> {
+    const { stdout } = await this.runTool(
+      this.config.get('PDFTOTEXT_BIN', { infer: true }),
+      ['-f', String(index), '-l', String(index), '-layout', pdfPath, '-']
+    );
+    const text = stdout.replace(/\s+/g, ' ').trim();
+    if (text.length >= this.config.get('MATCH_MIN_OCR_CHARACTERS', { infer: true })) return { text, textSource: 'PDF_TEXT' };
+    try {
+      // shortcut: OCR runs on the 150 dpi slide render, re-render the page at 300 dpi if real scans read poorly
+      const { stdout: read } = await this.runTool(this.config.get('TESSERACT_BIN', { infer: true }), [imagePath, '-', '-l', 'vie+eng']);
+      const ocr = read.replace(/\s+/g, ' ').trim();
+      return ocr.length > text.length ? { text: ocr, textSource: 'TESSERACT' } : { text, textSource: 'PDF_TEXT' };
+    } catch (error) {
+      this.logger.warn(`deck.ocrFailed page=${index} ${error instanceof Error ? error.message.slice(0, 200) : String(error)}`);
+      return { text, textSource: 'PDF_TEXT' };
+    }
   }
 
   private runTool(command: string, args: string[]) {
