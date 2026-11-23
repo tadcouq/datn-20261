@@ -230,6 +230,9 @@ export default function CourseDetailScreen() {
     >
       <View style={styles.hero}>
         <Text style={styles.title}>{course.title}</Text>
+        <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/courses/edit/[courseId]', params: { courseId } })}>
+          <Text style={styles.link}>{t('Sửa hoặc xoá môn học')}</Text>
+        </Pressable>
         {course.code ? <Text style={styles.code}>{course.code}</Text> : null}
       </View>
       {course.mode !== 'TUTOR_FREE' ? <View style={styles.shareRow}>
