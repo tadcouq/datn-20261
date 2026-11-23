@@ -19,7 +19,7 @@ StudySnap **chưa nghiệm thu là MVP iPhone-first hoàn chỉnh** theo vòng: 
 - Chia sẻ môn học chỉ đọc trong server; trang `/admin` (Tổng quan, Gia sư AI, Phiên gia sư, Dữ liệu kèm sơ đồ quan hệ DB) và `/status`.
 - Nhóm, mã mời, chia sẻ ảnh và báo cáo vi phạm đã gỡ (Đợt 8.2). Baseline v1 (Photo v1, progress, nhắc ôn) vẫn chạy song song; ảnh cũ xem ở Cài đặt → Thư viện ảnh cũ.
 
-**Test tự động (23/11/2026):** server 370, client 137; `pnpm test` và `pnpm typecheck` ở gốc repo đều pass.
+**Test tự động (23/11/2026):** server 376, client 139; `pnpm test` và `pnpm typecheck` ở gốc repo đều pass.
 
 **Đã kiểm chứng khi chạy thật (13/11/2026):** Docker rebuild (Claude CLI 2.1.311, codex-cli 0.163.0 trong image); migration tới `20261113100000_tutor_runtime` trên Postgres local; API admin DB và `admin/runtimes*` qua HTTP; simulator iPhone 17 (iOS 27.2, Xcode 27.2): tab Môn học, màn tạo môn, nhãn "Quay lại", lộ trình toàn màn hình, khối lộ trình trên màn môn học, nhãn runtime trên thẻ gia sư, lộ trình ghim trong chat; `StudySnap-unsigned.ipa` đã đóng gói lại. Trước đó: smoke API Đợt 3–8 trên Docker local, buổi gia sư thật với Claude (Đợt 7).
 
@@ -45,7 +45,9 @@ StudySnap **chưa nghiệm thu là MVP iPhone-first hoàn chỉnh** theo vòng: 
 - IPA unsigned: `../studysnap-ipa/StudySnap-unsigned-dot12-20261123.ipa` (API `http://172.16.11.206:3000/v1`); các IPA cũ giữ nguyên.
 - Sửa/xoá môn (12h) trên Docker build lại qua HTTP: đổi tên cắt khoảng trắng, đặt rồi xoá mã (`null`), tên toàn khoảng trắng → 422; `DELETE` → `archived: true`, `GET` lại → 404, môn biến khỏi danh sách.
 - Dọn DB local theo yêu cầu chủ dự án (23/11): xoá hẳn 17 môn của `owner@studysnap.local` (cascade) cùng 12 `processing_jobs`, 17 `idempotency_records` và 13 file MinIO; sao lưu trước ở `~/studysnap-backups/studysnap-20261123-before-wipe-courses.dump`.
-- IPA unsigned có màn sửa/xoá môn: `../studysnap-ipa/StudySnap-unsigned-dot12b-20261123.ipa` (API `http://172.16.11.206:3000/v1`).
+- IPA unsigned có màn sửa/xoá môn: `../studysnap-ipa/StudySnap-unsigned-dot12b-20261123.ipa` (API `http://172.16.11.206:3000/v1`, IP cũ).
+- 12i trên Simulator (Release): job upload đặt sẵn trong SQLite được app tự gửi bằng đường native mới → deck READY 1 slide, job và bản sao trên máy được dọn (trước đó tên lưu thành `%C4%90…`; sau khi sửa server, upload có tên mã hoá phần trăm lưu đúng `Đề bài 1.pdf`). `DELETE /decks/:id` → `deleted: true`, `GET` → 404, MinIO không còn file của deck. Lần thử thứ hai app bị đăng xuất (nghi do tắt app giữa lúc làm mới token), nên chưa thấy lại upload native sau bản sửa tên file.
+- IPA unsigned cho máy thật sau khi Mac đổi mạng: `../studysnap-ipa/StudySnap-unsigned-dot12c-20261123.ipa` (API `http://10.178.15.231:3000/v1`).
 
 **Chưa kiểm chứng**
 - Đợt 12: màn "Sửa môn học" chưa xem trên simulator (DB đã dọn, không còn môn để mở); sideload IPA lên iPhone thật do chủ dự án làm; tài liệu scan thật của môn học (mới thử file tự tạo); dự phòng Claude với thành viên không phải admin; màn môn học (nút "Đổi loại") và nhãn "Ở {chương}"/"Bài tập" trên màn xác nhận chưa xem trên simulator; `match-eval` mới chạy trên 5 ca mẫu tự soạn, chưa có ảnh thật.
@@ -228,12 +230,16 @@ Từ Đợt 3, app được thử trên iOS Simulator (Release), không cài iPh
 - 12c: tuần/chương cho điểm LOW thì xếp thêm slide READY của cả môn; ứng viên ngoài tuần có `outsideWeek`, `weekId`, `weekTitle`; `confirm` nhận slide của cùng môn.
 - 12d: `Deck.kind` (`LECTURE`/`EXERCISE`, migration `20261123090000_deck_kind_slide_text_source`), `PATCH /decks/:deckId`, `deckKind` trên ứng viên, gia sư thấy tiêu đề "Bài tập".
 - 12e: trang có dưới 15 ký tự lớp chữ được OCR bằng Tesseract (`TESSERACT_BIN`, gói `tesseract-ocr-vie` trong image), `Slide.textSource`.
+- 12i: upload từ app lỗi "Unsupported FormDataPart implementation" vì Expo 57 thay `fetch` bằng `expo/fetch`, không nhận phần file `{ uri, name, type }`; nay gửi phần có `name`/`type`/`bytes()` (`client/src/api/upload-part.ts`, `client/src/platform/upload-file*.ts`), sửa cả upload deck lẫn ảnh OCR server. Server giải mã tên file `expo/fetch` mã hoá phần trăm (`deckFileName`). Thêm `DELETE /decks/:id` (chỉ READY/FAILED; capture đã gắn slide của deck về PENDING; xoá file MinIO theo thư mục deck), nút "Xoá tài liệu" và nút "Bỏ" cho mục tải lên lỗi trong hàng đợi trên máy.
 - 12h: sửa/xoá môn trên app: `PATCH /courses/:id` nhận `title`, `code` (mã rỗng thì xoá); màn "Sửa môn học" (`client/app/courses/edit/[courseId].tsx`) mở từ link "Sửa hoặc xoá môn học" dưới tên môn; xoá gọi `DELETE /courses/:id` có sẵn rồi dọn cache môn trên máy.
 - 12g: Tesseract chạy ở chế độ `tsv`, lấy độ tin cậy trung bình; dưới 50 cũng gọi Claude (đo: scan đọc được 74,8, scan mờ 27), Claude thay text rác dù ngắn hơn.
 - 12f: Tesseract vẫn đọc dưới 15 ký tự thì gọi Claude CLI qua `ServerOcrService.readImage` (lõi tách ra từ `recognize`); `WorkerModule` nạp `ClaudeAgentModule` + `TutorRuntimeModule`; env `DECK_OCR_FALLBACK`; `textSource: CLAUDE_CLI`.
 - Sửa test: ca "miss" của `match-eval.test.ts` va chạm sau khi bỏ dấu ("cây" ~ "tin cậy"), commit riêng `650832e`.
 
 ## 5. Lỗi đã biết
+
+- `src/ai/codex-cli/codex.test.ts` "does not run the turn timer while a tool waits for the learner" đôi khi đỏ khi máy đang tải nặng (23/11: đỏ 1 lần trong lượt chạy toàn bộ, pass 3/3 khi chạy riêng; code Codex không đổi trong Đợt 12). Test dựa vào thời gian thật.
+- Simulator 23/11: app bị đăng xuất sau khi bị `simctl terminate` lúc đang chạy; nghi refresh token đã xoay trên server mà app chưa lưu. Chưa tái hiện có chủ đích.
 
 Rà soát code 31/10/2026 (K1–K13, Đợt 0) và 01/11/2026 (K14–K16). Các lỗi K1, K5–K12, K14, K15 đã sửa và có test; còn mở các mục chờ UAT thiết bị:
 
