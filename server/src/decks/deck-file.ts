@@ -25,3 +25,16 @@ export function detectDeckFile(buffer: Buffer): SupportedDeckFile | null {
 
   return null;
 }
+
+/** expo/fetch percent-encodes the multipart filename; other clients send it as typed. */
+export function deckFileName(original: string): string {
+  let name = original;
+  if (/%[0-9A-Fa-f]{2}/.test(name)) {
+    try {
+      name = decodeURIComponent(name);
+    } catch {
+      // Not valid percent-encoding (e.g. a literal "%" in the name): keep it as sent.
+    }
+  }
+  return name.slice(0, 255);
+}
