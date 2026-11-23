@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   Headers,
@@ -6,6 +7,7 @@ import {
   HttpStatus,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   UploadedFile,
   UseFilters,
@@ -16,6 +18,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { AccessTokenGuard } from '../auth/access-token.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { DeckTooLargeFilter } from './deck-too-large.filter';
+import { CreateDeckDto, UpdateDeckDto } from './decks.dto';
 import { DecksService } from './decks.service';
 
 @Controller()
@@ -31,9 +34,10 @@ export class DecksController {
     @CurrentUser() user: Express.Request['user'],
     @Param('weekId', new ParseUUIDPipe()) weekId: string,
     @Headers('idempotency-key') idempotencyKey: string,
+    @Body() body: CreateDeckDto,
     @UploadedFile() file?: Express.Multer.File
   ) {
-    return this.decks.create({ ownerId: user.id, weekId, idempotencyKey, file });
+    return this.decks.create({ ownerId: user.id, weekId, idempotencyKey, file, kind: body.kind });
   }
 
   @Get('weeks/:weekId/decks')
@@ -50,6 +54,15 @@ export class DecksController {
     @Param('deckId', new ParseUUIDPipe()) deckId: string
   ) {
     return this.decks.get(user.id, deckId);
+  }
+
+  @Patch('decks/:deckId')
+  update(
+    @CurrentUser() user: Express.Request['user'],
+    @Param('deckId', new ParseUUIDPipe()) deckId: string,
+    @Body() body: UpdateDeckDto
+  ) {
+    return this.decks.updateKind(user.id, deckId, body.kind);
   }
 
   @Post('decks/:deckId/retry')

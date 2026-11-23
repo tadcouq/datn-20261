@@ -25,7 +25,7 @@ export class SlidesService {
   async listInWeek(weekId: string) {
     const slides = await this.prisma.slide.findMany({
       where: { deck: { weekId, status: 'READY' } },
-      include: { deck: { select: { fileName: true } } },
+      include: { deck: { select: { fileName: true, kind: true } } },
       orderBy: [{ deck: { createdAt: 'asc' } }, { index: 'asc' }]
     });
     return Promise.all(slides.map((slide) => this.toCandidate(slide, null)));
@@ -49,7 +49,7 @@ export class SlidesService {
     const select = { id: true, deckId: true, index: true, text: true, thumbKey: true } as const;
     const slides = await this.prisma.slide.findMany({
       where: { deck: { weekId, status: 'READY' } },
-      select: { ...select, deck: { select: { fileName: true } } }
+      select: { ...select, deck: { select: { fileName: true, kind: true } } }
     });
     let ranked: Array<{ slide: (typeof slides)[number] & { deck: { week?: { id: string; title: string } } }; score: number }> =
       rankSlides(ocrText, slides, minCharacters);
@@ -59,7 +59,7 @@ export class SlidesService {
       const courseSlides = week
         ? await this.prisma.slide.findMany({
             where: { deck: { status: 'READY', weekId: { not: weekId }, week: { courseId: week.courseId } } },
-            select: { ...select, deck: { select: { fileName: true, week: { select: { id: true, title: true } } } } }
+            select: { ...select, deck: { select: { fileName: true, kind: true, week: { select: { id: true, title: true } } } } }
           })
         : [];
       ranked = [...ranked, ...rankSlides(ocrText, courseSlides, minCharacters)]
@@ -93,7 +93,7 @@ export class SlidesService {
     index: number;
     text: string;
     thumbKey: string;
-    deck: { fileName: string; week?: { id: string; title: string } };
+    deck: { fileName: string; kind: string; week?: { id: string; title: string } };
   }, score: number | null) {
     const week = slide.deck.week;
     return {
@@ -101,6 +101,7 @@ export class SlidesService {
       deckId: slide.deckId,
       index: slide.index,
       deckFileName: slide.deck.fileName,
+      deckKind: slide.deck.kind,
       excerpt: slide.text.slice(0, 300),
       score,
       thumbnailUrl: await this.storage.signedGetUrl(slide.thumbKey),

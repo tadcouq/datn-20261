@@ -11,6 +11,7 @@ import { ProcessingQueueService } from '../jobs/processing-queue.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 import { detectDeckFile } from './deck-file';
+import type { DeckKindValue } from './decks.dto';
 
 @Injectable()
 export class DecksService {
@@ -27,6 +28,7 @@ export class DecksService {
     weekId: string;
     idempotencyKey: string;
     file?: Express.Multer.File;
+    kind?: DeckKindValue;
   }) {
     const week = await this.courses.assertWeekOwner(input.ownerId, input.weekId);
     assertCourseMode(week.course.mode, ['FULL'], 'Chỉ môn học loại Đầy đủ mới có tài liệu slide.');
@@ -118,7 +120,8 @@ export class DecksService {
             fileHash,
             sourceKey,
             mimeType: detected.mimeType,
-            byteSize: input.file!.size
+            byteSize: input.file!.size,
+            kind: input.kind
           }
         });
         const job = await database.processingJob.create({
@@ -211,6 +214,28 @@ export class DecksService {
     if (!deck) {
       throw new DomainException(HttpStatus.NOT_FOUND, 'DECK_NOT_FOUND', 'Không tìm thấy tài liệu.');
     }
+    const job = await this.prisma.processingJob.findFirst({
+      where: { kind: 'DECK_INGEST', refId: deck.id },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true }
+    });
+    return { ...this.toResponse(deck, job?.id ?? null), slideCount: deck._count.slides };
+  }
+
+  /** Lecture slides or an exercise sheet; only a label, matching treats both the same. */
+  async updateKind(ownerId: string, deckId: string, kind: DeckKindValue) {
+    const owned = await this.prisma.deck.findFirst({
+      where: { id: deckId, week: { course: { ownerId, archivedAt: null } } },
+      select: { id: true }
+    });
+    if (!owned) {
+      throw new DomainException(HttpStatus.NOT_FOUND, 'DECK_NOT_FOUND', 'Không tìm thấy tài liệu.');
+    }
+    const deck = await this.prisma.deck.update({
+      where: { id: owned.id },
+      data: { kind },
+      include: { _count: { select: { slides: true } } }
+    });
     const job = await this.prisma.processingJob.findFirst({
       where: { kind: 'DECK_INGEST', refId: deck.id },
       orderBy: { createdAt: 'desc' },
@@ -422,6 +447,7 @@ export class DecksService {
     mimeType: string;
     byteSize: number;
     status: string;
+    kind: string;
     pageCount: number | null;
     errorCode: string | null;
     errorMessage: string | null;
@@ -435,6 +461,7 @@ export class DecksService {
       mimeType: deck.mimeType,
       byteSize: deck.byteSize,
       status: deck.status,
+      kind: deck.kind,
       pageCount: deck.pageCount,
       error: deck.errorCode ? { code: deck.errorCode, message: deck.errorMessage } : null,
       jobId,

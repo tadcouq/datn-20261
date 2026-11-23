@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { getCourse, setCourseOrganization, setCourseSharing, type CourseDetail, type CourseMode } from '@/api/courses';
-import { getDeck, listDecks, retryDeck, type DeckSummary } from '@/api/decks';
+import { getDeck, listDecks, retryDeck, updateDeckKind, type DeckSummary } from '@/api/decks';
 import { getJob } from '@/api/jobs';
 import { listSlides, type SlideSummary } from '@/api/slides';
 import { slidesOfDeck } from '@/domain/deck-slides';
@@ -186,6 +186,15 @@ export default function CourseDetailScreen() {
     }
   }
 
+  async function toggleDeckKind(deck: DeckSummary): Promise<void> {
+    try {
+      const latest = await updateDeckKind(deck.id, deck.kind === 'EXERCISE' ? 'LECTURE' : 'EXERCISE');
+      setDecks((current) => current.map((item) => item.id === latest.id ? latest : item));
+    } catch (cause) {
+      Alert.alert(t('Không đổi được loại tài liệu'), messageOf(cause));
+    }
+  }
+
   async function retryFailedDeck(deck: DeckSummary): Promise<void> {
     setRetryingDeckId(deck.id);
     try {
@@ -309,6 +318,13 @@ export default function CourseDetailScreen() {
             <Text style={styles.deckTitle}>{deck.fileName}</Text>
             <Text style={styles.caption}>{deckStatusLabel(deck)} · {deck.slideCount ?? deck.pageCount ?? 0} {t('slide')}</Text>
             {deck.status === 'FAILED' && deck.error?.message ? <Text style={styles.caption}>{deck.error.message}</Text> : null}
+            {deck.kind ? <Pressable
+              accessibilityRole="button"
+              accessibilityHint={t('Chạm để đổi giữa slide giảng và bài tập')}
+              onPress={() => void toggleDeckKind(deck)}
+            >
+              <Text style={styles.retryText}>{deck.kind === 'EXERCISE' ? t('Bài tập') : t('Slide giảng')} · {t('Đổi loại')}</Text>
+            </Pressable> : null}
           </View>
           {deck.status === 'READY' ? <Pressable onPress={() => void loadDeckSlides(deck)} style={styles.retryButton}>
             <Text style={styles.retryText}>{slides[deck.id] ? t('Làm mới') : t('Xem slide')}</Text>

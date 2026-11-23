@@ -609,3 +609,51 @@ describe('DecksService.retry', () => {
     );
   });
 });
+
+describe('DecksService deck kind', () => {
+  function createPrisma(created: any[]) {
+    const database = {
+      deck: { create: async ({ data }: any) => (created.push(data), { ...deck(), kind: data.kind ?? 'LECTURE' }) },
+      processingJob: { create: async () => job() },
+      idempotencyRecord: { create: async ({ data }: any) => data }
+    };
+    return {
+      idempotencyRecord: { findUnique: async () => null },
+      processingJob: { findUnique: async () => null },
+      deck: { findUnique: async () => null },
+      $transaction: async (operation: any) => operation(database)
+    };
+  }
+
+  it('stores the kind chosen at upload and defaults to LECTURE', async () => {
+    const created: any[] = [];
+    const exercise = await service(createPrisma(created)).create({ ownerId, weekId, idempotencyKey: key, file: pdf(), kind: 'EXERCISE' });
+    assert.equal(created[0].kind, 'EXERCISE');
+    assert.equal(exercise.kind, 'EXERCISE');
+
+    const lecture = await service(createPrisma(created)).create({ ownerId, weekId, idempotencyKey: key, file: pdf() });
+    assert.equal(created[1].kind, undefined);
+    assert.equal(lecture.kind, 'LECTURE');
+  });
+
+  it('changes the kind of an owned deck and hides decks of other users', async () => {
+    const updates: any[] = [];
+    const prisma = {
+      deck: {
+        findFirst: async ({ where }: any) => (where.week.course.ownerId === ownerId ? { id: existingDeckId } : null),
+        update: async ({ data }: any) => (updates.push(data), { ...deck(), ...data, _count: { slides: 3 } })
+      },
+      processingJob: { findFirst: async () => ({ id: existingJobId }) }
+    };
+
+    const result = await service(prisma).updateKind(ownerId, existingDeckId, 'EXERCISE');
+    assert.deepEqual(updates, [{ kind: 'EXERCISE' }]);
+    assert.equal(result.kind, 'EXERCISE');
+    assert.equal(result.slideCount, 3);
+
+    await assert.rejects(
+      service(prisma).updateKind('intruder', existingDeckId, 'EXERCISE'),
+      (error: unknown) => error instanceof DomainException && error.getStatus() === 404
+    );
+  });
+});

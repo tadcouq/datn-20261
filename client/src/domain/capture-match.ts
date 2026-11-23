@@ -7,6 +7,7 @@ export interface MatchCandidate {
   deckId: string;
   index: number;
   deckFileName: string;
+  deckKind?: 'LECTURE' | 'EXERCISE';
   excerpt: string;
   score: number | null;
   thumbnailUrl: string;

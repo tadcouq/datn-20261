@@ -14,6 +14,11 @@ enum DeckStatus {
   FAILED
 }
 
+enum DeckKind {
+  LECTURE
+  EXERCISE
+}
+
 enum CaptureMatchStatus {
   PENDING
   SUGGESTED
@@ -146,6 +151,7 @@ model Deck {
   mimeType     String     @map("mime_type") @db.VarChar(100)
   byteSize     Int        @map("byte_size")
   status       DeckStatus @default(UPLOADED)
+  kind         DeckKind   @default(LECTURE)
   pageCount    Int?       @map("page_count")
   errorCode    String?    @map("error_code") @db.VarChar(100)
   errorMessage String?    @map("error_message") @db.VarChar(500)
@@ -164,6 +170,8 @@ model Slide {
   deckId    String   @map("deck_id") @db.Uuid
   index     Int
   text      String   @default("") @db.Text
+  /// PDF_TEXT (text layer), TESSERACT or CLAUDE_CLI (OCR of a scanned page at ingest).
+  textSource String  @default("PDF_TEXT") @map("text_source") @db.VarChar(20)
   textHash  String   @map("text_hash") @db.VarChar(64)
   imageKey  String   @map("image_key")
   thumbKey  String   @map("thumb_key")

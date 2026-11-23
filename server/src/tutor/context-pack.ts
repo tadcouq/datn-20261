@@ -2,7 +2,7 @@ export interface ContextPackInput {
   course: string;
   /** null for a course without visible weeks (PHOTO_NOTES): the pack covers the whole course. */
   week: string | null;
-  slides: { deckTitle: string; index: number; text: string }[];
+  slides: { deckTitle: string; index: number; text: string; exercise?: boolean }[];
   captures: { n: number; ocrText: string }[];
 }
 
@@ -29,7 +29,7 @@ export function buildContextPack(input: ContextPackInput, maxChars: number): Con
   slides.forEach((slide, i) => {
     if (slide.deckTitle !== deck) {
       deck = slide.deckTitle;
-      parts.push({ text: `\n## Slide: ${deck}\n` });
+      parts.push({ text: `\n## ${slide.exercise ? 'Bài tập' : 'Slide'}: ${deck}\n` });
     }
     parts.push({ text: `[slide ${i + 1}] ${slide.text.trim()}\n`, ref: `slide:${i + 1}` });
   });

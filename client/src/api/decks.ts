@@ -2,6 +2,7 @@ import type { DeckStatus } from '../domain/deck-status';
 import { apiRequest } from './http';
 
 export type { DeckStatus };
+export type DeckKind = 'LECTURE' | 'EXERCISE';
 
 export interface DeckSummary {
   id: string;
@@ -10,6 +11,8 @@ export interface DeckSummary {
   mimeType: string;
   byteSize: number;
   status: DeckStatus;
+  /** Absent on decks read back from the offline cache (deck_cache has no column for it). */
+  kind?: DeckKind;
   pageCount: number | null;
   slideCount?: number;
   error: { code: string; message: string | null } | null;
@@ -44,6 +47,11 @@ export function uploadDeck(input: {
 
 export function getDeck(deckId: string): Promise<DeckSummary> {
   return apiRequest(`/decks/${encodeURIComponent(deckId)}`);
+}
+
+/** Lecture slides or an exercise sheet; only a label. */
+export function updateDeckKind(deckId: string, kind: DeckKind): Promise<DeckSummary> {
+  return apiRequest(`/decks/${encodeURIComponent(deckId)}`, { method: 'PATCH', body: JSON.stringify({ kind }) });
 }
 
 /** Re-runs ingest for a FAILED deck; the same file cannot be uploaded twice to a week. */

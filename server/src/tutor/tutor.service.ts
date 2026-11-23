@@ -587,7 +587,7 @@ export class TutorService implements OnModuleDestroy {
     const pack = buildContextPack({
       course: week.course.title,
       week: mode === 'FULL' ? week.title : null,
-      slides: slides.map(({ deck, slide }) => ({ deckTitle: deck.fileName, index: slide.index, text: slide.text })),
+      slides: slides.map(({ deck, slide }) => ({ deckTitle: deck.fileName, index: slide.index, text: slide.text, exercise: deck.kind === 'EXERCISE' })),
       captures: shots.map((capture, i) => ({ n: i + 1, ocrText: capture.ocrText }))
     }, this.config.get('TUTOR_CONTEXT_MAX_CHARS', { infer: true }));
     const profile = renderLearnerProfile(await loadLearnerProfile(this.prisma, ownerId, week.courseId));
