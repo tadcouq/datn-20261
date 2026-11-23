@@ -17,6 +17,16 @@ import type { DeckIngestJobData } from './queue.constants';
 
 const run = promisify(execFile);
 const clean = (text: string) => text.replace(/\s+/g, ' ').trim();
+// Mean word confidence under this means Tesseract mostly guessed (measured: blurred scan 27, readable scan 75).
+const TESSERACT_MIN_CONFIDENCE = 50;
+
+/** Words and their mean confidence from `tesseract … tsv` (level-5 rows: column 11 conf, column 12 text). */
+export function readTesseractTsv(tsv: string): { text: string; confidence: number } {
+  const words = tsv.split('\n').slice(1).map((line) => line.split('\t'))
+    .filter((cols) => cols[0] === '5' && Number(cols[10]) >= 0 && (cols[11] ?? '').trim());
+  const confidence = words.length ? words.reduce((sum, cols) => sum + Number(cols[10]), 0) / words.length : 0;
+  return { text: clean(words.map((cols) => cols[11]).join(' ')), confidence };
+}
 const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 // Jobs older than this that are QUEUED/RUNNING in Postgres but missing from
 // Redis were lost (Redis flush, enqueue crash); they will never progress.
@@ -283,17 +293,22 @@ export class DeckIngestProcessor {
     );
     let best: { text: string; textSource: 'PDF_TEXT' | 'TESSERACT' | 'CLAUDE_CLI' } = { text: clean(stdout), textSource: 'PDF_TEXT' };
     if (best.text.length >= minCharacters) return best;
+    let confident = false;
     try {
       // shortcut: OCR runs on the 150 dpi slide render, re-render the page at 300 dpi if real scans read poorly
-      const { stdout: read } = await this.runTool(this.config.get('TESSERACT_BIN', { infer: true }), [imagePath, '-', '-l', 'vie+eng']);
-      if (clean(read).length > best.text.length) best = { text: clean(read), textSource: 'TESSERACT' };
+      const { stdout: tsv } = await this.runTool(this.config.get('TESSERACT_BIN', { infer: true }), [imagePath, '-', '-l', 'vie+eng', 'tsv']);
+      const read = readTesseractTsv(tsv);
+      confident = read.confidence >= TESSERACT_MIN_CONFIDENCE;
+      if (read.text.length > best.text.length) best = { text: read.text, textSource: 'TESSERACT' };
     } catch (error) {
       this.logger.warn(`deck.ocrFailed page=${index} ${error instanceof Error ? error.message.slice(0, 200) : String(error)}`);
     }
-    if (best.text.length >= minCharacters || !owner || !image || this.config.get('DECK_OCR_FALLBACK', { infer: true }) !== 'CLAUDE_CLI') return best;
+    const enough = best.text.length >= minCharacters && confident;
+    if (enough || !owner || !image || this.config.get('DECK_OCR_FALLBACK', { infer: true }) !== 'CLAUDE_CLI') return best;
     try {
       const read = clean(await this.ocr.readImage(owner, { mediaType: 'image/jpeg', data: image }));
-      if (read.length > best.text.length) best = { text: read, textSource: 'CLAUDE_CLI' };
+      // Low-confidence Tesseract text is mostly noise: a usable Claude read replaces it even when shorter.
+      if (read.length > best.text.length || (!confident && read.length >= minCharacters)) best = { text: read, textSource: 'CLAUDE_CLI' };
     } catch (error) {
       this.logger.warn(`deck.claudeOcrFailed page=${index} ${error instanceof Error ? error.message.slice(0, 200) : String(error)}`);
     }
