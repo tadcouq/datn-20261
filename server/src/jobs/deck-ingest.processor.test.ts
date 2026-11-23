@@ -123,6 +123,13 @@ describe('DeckIngestProcessor LibreOffice isolation', () => {
   });
 });
 
+/** Tesseract `tsv` output: one level-5 row per word with its confidence. */
+function tsv(text: string, conf = 92) {
+  const header = 'level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext';
+  const block = '1\t1\t0\t0\t0\t0\t0\t0\t100\t100\t-1\t';
+  return [header, block, ...text.split(/\s+/).filter(Boolean).map((word, i) => `5\t1\t1\t1\t1\t${i + 1}\t0\t0\t10\t10\t${conf}\t${word}`)].join('\n') + '\n';
+}
+
 describe('DeckIngestProcessor.pageText', () => {
   const layer = 'Hồi quy tuyến tính: mô hình tối thiểu hóa sai số bình phương.';
 
@@ -135,11 +142,11 @@ describe('DeckIngestProcessor.pageText', () => {
 
   it('reads a scanned page (no text layer) with Tesseract from its rendered image', async () => {
     const { processor, toolCalls } = harness({
-      runTool: async (command) => ({ stdout: command === 'tesseract_bin' ? `Bài tập 3.\nVẽ đồ thị hàm mất mát\n` : '\f' })
+      runTool: async (command) => ({ stdout: command === 'tesseract_bin' ? tsv('Bài tập 3. Vẽ đồ thị hàm mất mát') : '\f' })
     });
     const page = await processor.pageText('/tmp/deck.pdf', 2, '/tmp/page-2.jpg');
     assert.deepEqual(page, { text: 'Bài tập 3. Vẽ đồ thị hàm mất mát', textSource: 'TESSERACT' });
-    assert.deepEqual(toolCalls[1], { command: 'tesseract_bin', args: ['/tmp/page-2.jpg', '-', '-l', 'vie+eng'] });
+    assert.deepEqual(toolCalls[1], { command: 'tesseract_bin', args: ['/tmp/page-2.jpg', '-', '-l', 'vie+eng', 'tsv'] });
   });
 
   it('falls back to Claude CLI for the deck owner when Tesseract still reads too little', async () => {
@@ -147,15 +154,31 @@ describe('DeckIngestProcessor.pageText', () => {
     const { processor } = harness({
       fallback: 'CLAUDE_CLI',
       ocr: async (user, image) => (reads.push({ user, image }), 'Bài tập 3. Vẽ đồ thị hàm mất mát theo w'),
-      runTool: async (command) => ({ stdout: command === 'tesseract_bin' ? 'Bai' : '' })
+      runTool: async (command) => ({ stdout: command === 'tesseract_bin' ? tsv('Bai') : '' })
     });
     const page = await processor.pageText('/tmp/deck.pdf', 1, '/tmp/page-1.jpg', { id: 'owner', email: 'a@b.c' }, Buffer.from('jpg'));
     assert.deepEqual(page, { text: 'Bài tập 3. Vẽ đồ thị hàm mất mát theo w', textSource: 'CLAUDE_CLI' });
     assert.deepEqual(reads, [{ user: { id: 'owner', email: 'a@b.c' }, image: { mediaType: 'image/jpeg', data: Buffer.from('jpg') } }]);
   });
 
+  it('also asks Claude when Tesseract reads plenty of text but with low confidence (garbage from a blurred scan)', async () => {
+    const garbage = '0% 806.f 8902046 16/8548 1 sẽ Pe rararm muewncns tbe a oe';
+    const { processor } = harness({
+      fallback: 'CLAUDE_CLI',
+      ocr: async () => 'Bài tập 1. Cho tập dữ liệu gồm 5 điểm',
+      runTool: async (command) => ({ stdout: command === 'tesseract_bin' ? tsv(garbage, 27) : '' })
+    });
+    assert.deepEqual(
+      await processor.pageText('/tmp/d.pdf', 1, '/tmp/p.jpg', { id: 'owner', email: 'a@b.c' }, Buffer.from('jpg')),
+      { text: 'Bài tập 1. Cho tập dữ liệu gồm 5 điểm', textSource: 'CLAUDE_CLI' }
+    );
+    const confident = harness({ fallback: 'CLAUDE_CLI', ocr: async () => { throw new Error('not expected'); },
+      runTool: async (command) => ({ stdout: command === 'tesseract_bin' ? tsv(garbage, 80) : '' }) });
+    assert.equal((await confident.processor.pageText('/tmp/d.pdf', 1, '/tmp/p.jpg', { id: 'owner', email: 'a@b.c' }, Buffer.from('jpg'))).textSource, 'TESSERACT');
+  });
+
   it('keeps the Tesseract text when Claude is off, refused or fails', async () => {
-    const short = { runTool: async (command: string) => ({ stdout: command === 'tesseract_bin' ? 'Bai tap' : '' }) };
+    const short = { runTool: async (command: string) => ({ stdout: command === 'tesseract_bin' ? tsv('Bai tap') : '' }) };
     const owner = { id: 'owner', email: 'a@b.c' };
     const image = Buffer.from('jpg');
     let called = 0;
