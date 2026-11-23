@@ -1258,10 +1258,10 @@ paths:
       operationId: confirmCapture
       summary: Người dùng xác nhận slide hoặc NONE
       description: >-
-        slideId phải thuộc cùng tuần với Capture. slideId null nghĩa là "Không thuộc slide"
-        (matchStatus NONE). Gọi lại với cùng giá trị là idempotent; đổi lựa chọn được phép
-        khi Capture chưa có Card ACCEPTED. Slide phải thuộc Deck READY của cùng tuần, nếu không
-        trả 422 CAPTURE_SLIDE_NOT_IN_WEEK.
+        slideId phải thuộc cùng môn với Capture (tuần/chương bất kỳ; Capture vẫn ở tuần của nó).
+        slideId null nghĩa là "Không thuộc slide" (matchStatus NONE). Gọi lại với cùng giá trị là
+        idempotent; đổi lựa chọn được phép khi Capture chưa có Card ACCEPTED. Slide phải thuộc Deck
+        READY của cùng môn, nếu không trả 422 CAPTURE_SLIDE_NOT_IN_WEEK (giữ tên mã cũ).
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -3572,6 +3572,18 @@ components:
           type: string
           format: uri
           description: Signed URL ngắn hạn; client không được lưu bền vững.
+        outsideWeek:
+          type: boolean
+          description: >-
+            Chỉ có khi tuần/chương của ảnh chỉ cho điểm LOW và slide này lấy từ tuần/chương khác
+            của cùng môn.
+        weekId:
+          type: string
+          format: uuid
+          description: Tuần/chương chứa slide; chỉ có cùng outsideWeek.
+        weekTitle:
+          type: string
+          description: Tên tuần/chương chứa slide; chỉ có cùng outsideWeek.
     SlideMatchResult:
       type: object
       required: [confidence, candidates]
