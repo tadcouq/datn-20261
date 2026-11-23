@@ -115,7 +115,18 @@ export async function retryDeckUpload(jobId: string): Promise<void> {
   );
 }
 
-type DeckUploadRunResult = { uploaded: DeckSummary[]; failed: number; blocked: number };
+/** Drops a failed or blocked upload and its local copy; an upload in flight is left alone. */
+export async function discardDeckUpload(jobId: string): Promise<void> {
+  const database = await getDatabase();
+  const row = await database.getFirstAsync<Pick<DeckUploadJobRow, 'local_uri'>>(
+    `SELECT local_uri FROM deck_upload_jobs WHERE id = ? AND status IN ('failed', 'blocked')`, jobId
+  );
+  if (!row) return;
+  await database.runAsync(`DELETE FROM deck_upload_jobs WHERE id = ? AND status IN ('failed', 'blocked')`, jobId);
+  await removeDeckUpload(row.local_uri).catch(() => undefined);
+}
+
+type DeckUploadRunResult ={ uploaded: DeckSummary[]; failed: number; blocked: number };
 
 // Startup, the course screen poll and the picker all trigger the queue; one run at a time.
 const deckUploadFlight = singleFlight(() => withServerOperation(uploadReadyDeckJobs));
