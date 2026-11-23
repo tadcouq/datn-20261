@@ -9,12 +9,14 @@ import { UnrecoverableError } from 'bullmq';
 import { ConfigService } from '@nestjs/config';
 import sharp from 'sharp';
 import type { Environment } from '../config/env';
+import { ServerOcrService } from '../captures/server-ocr.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { rankSlides } from '../slides/text-matching';
 import { StorageService } from '../storage/storage.service';
 import type { DeckIngestJobData } from './queue.constants';
 
 const run = promisify(execFile);
+const clean = (text: string) => text.replace(/\s+/g, ' ').trim();
 const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 // Jobs older than this that are QUEUED/RUNNING in Postgres but missing from
 // Redis were lost (Redis flush, enqueue crash); they will never progress.
@@ -39,7 +41,8 @@ export class DeckIngestProcessor {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
-    private readonly config: ConfigService<Environment, true>
+    private readonly config: ConfigService<Environment, true>,
+    private readonly ocr: ServerOcrService
   ) {}
 
   async process(
@@ -116,6 +119,10 @@ export class DeckIngestProcessor {
         throw new IngestError('DECK_RENDER_INCOMPLETE', 'Không kết xuất đủ các trang của tài liệu.');
       }
 
+      // Claude CLI reads pages Tesseract could not, on the deck owner's tutor access (DECK_OCR_FALLBACK).
+      const ocrOwner = this.config.get('DECK_OCR_FALLBACK', { infer: true }) === 'CLAUDE_CLI'
+        ? await this.prisma.user.findUnique({ where: { id: processingJob.ownerId }, select: { id: true, email: true } })
+        : null;
       const slides: Array<{
         deckId: string;
         index: number;
@@ -132,7 +139,7 @@ export class DeckIngestProcessor {
           .resize({ width: 480, height: 480, fit: 'inside', withoutEnlargement: true })
           .jpeg({ quality: 76, mozjpeg: true })
           .toBuffer();
-        const { text, textSource } = await this.pageText(pdfPath, index, join(directory, pageFiles[offset]!));
+        const { text, textSource } = await this.pageText(pdfPath, index, join(directory, pageFiles[offset]!), ocrOwner, image);
         const root = `users/${processingJob.ownerId}/weeks/${deck.weekId}/decks/${deck.id}/slides/${index}`;
         const imageKey = `${root}/image.jpg`;
         const thumbKey = `${root}/thumbnail.jpg`;
@@ -259,24 +266,38 @@ export class DeckIngestProcessor {
 
   /**
    * The PDF text layer first; a page with almost none (a scan) is read by Tesseract from the page
-   * image already rendered for the slide. A missing or failing Tesseract keeps the empty text.
+   * image already rendered for the slide, then by Claude CLI when that is switched on and the owner
+   * may use it. Any OCR failure keeps the best text so far: a page never fails the deck.
    */
-  async pageText(pdfPath: string, index: number, imagePath: string): Promise<{ text: string; textSource: 'PDF_TEXT' | 'TESSERACT' }> {
+  async pageText(
+    pdfPath: string,
+    index: number,
+    imagePath: string,
+    owner: { id: string; email: string } | null = null,
+    image: Buffer | null = null
+  ): Promise<{ text: string; textSource: 'PDF_TEXT' | 'TESSERACT' | 'CLAUDE_CLI' }> {
+    const minCharacters = this.config.get('MATCH_MIN_OCR_CHARACTERS', { infer: true });
     const { stdout } = await this.runTool(
       this.config.get('PDFTOTEXT_BIN', { infer: true }),
       ['-f', String(index), '-l', String(index), '-layout', pdfPath, '-']
     );
-    const text = stdout.replace(/\s+/g, ' ').trim();
-    if (text.length >= this.config.get('MATCH_MIN_OCR_CHARACTERS', { infer: true })) return { text, textSource: 'PDF_TEXT' };
+    let best: { text: string; textSource: 'PDF_TEXT' | 'TESSERACT' | 'CLAUDE_CLI' } = { text: clean(stdout), textSource: 'PDF_TEXT' };
+    if (best.text.length >= minCharacters) return best;
     try {
       // shortcut: OCR runs on the 150 dpi slide render, re-render the page at 300 dpi if real scans read poorly
       const { stdout: read } = await this.runTool(this.config.get('TESSERACT_BIN', { infer: true }), [imagePath, '-', '-l', 'vie+eng']);
-      const ocr = read.replace(/\s+/g, ' ').trim();
-      return ocr.length > text.length ? { text: ocr, textSource: 'TESSERACT' } : { text, textSource: 'PDF_TEXT' };
+      if (clean(read).length > best.text.length) best = { text: clean(read), textSource: 'TESSERACT' };
     } catch (error) {
       this.logger.warn(`deck.ocrFailed page=${index} ${error instanceof Error ? error.message.slice(0, 200) : String(error)}`);
-      return { text, textSource: 'PDF_TEXT' };
     }
+    if (best.text.length >= minCharacters || !owner || !image || this.config.get('DECK_OCR_FALLBACK', { infer: true }) !== 'CLAUDE_CLI') return best;
+    try {
+      const read = clean(await this.ocr.readImage(owner, { mediaType: 'image/jpeg', data: image }));
+      if (read.length > best.text.length) best = { text: read, textSource: 'CLAUDE_CLI' };
+    } catch (error) {
+      this.logger.warn(`deck.claudeOcrFailed page=${index} ${error instanceof Error ? error.message.slice(0, 200) : String(error)}`);
+    }
+    return best;
   }
 
   private runTool(command: string, args: string[]) {

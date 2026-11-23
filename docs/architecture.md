@@ -103,7 +103,7 @@ Chưa có: Highlight, StudyNote, AiUsage, CoursePack (Post-MVP). `fileHash` nh�
 
 1. Upload object private, Deck `UPLOADED` (Idempotency-Key, replay 24h).
 2. Worker đổi PPTX sang PDF bằng LibreOffice headless (profile riêng).
-3. Poppler tách trang và text. Trang có dưới `MATCH_MIN_OCR_CHARACTERS` ký tự lớp chữ (scan) được Tesseract (`vie+eng`) đọc từ ảnh trang đã render; `Slide.textSource` ghi `PDF_TEXT` hoặc `TESSERACT`. Tesseract lỗi thì giữ text rỗng, deck vẫn `READY`. OCR chạy một lần lúc ingest; khớp ảnh chụp chỉ đọc `Slide.text` trong DB, không mở lại file.
+3. Poppler tách trang và text. Trang có dưới `MATCH_MIN_OCR_CHARACTERS` ký tự lớp chữ (scan) được Tesseract (`vie+eng`) đọc từ ảnh trang đã render; `Slide.textSource` ghi `PDF_TEXT` hoặc `TESSERACT`. Tesseract vẫn dưới ngưỡng và `DECK_OCR_FALLBACK=CLAUDE_CLI` thì Claude CLI (`haiku`, `ServerOcrService.readImage`) đọc ảnh trang, theo cổng quyền gia sư của chủ deck (`textSource: CLAUDE_CLI`). OCR lỗi hay bị từ chối thì giữ text tốt nhất đã có, deck vẫn `READY`. OCR chạy một lần lúc ingest; khớp ảnh chụp chỉ đọc `Slide.text` trong DB, không mở lại file.
 4. Sinh ảnh trang, thumbnail, `fileHash`, `textHash`; Deck `READY`.
 5. File lỗi, có mật khẩu hoặc vượt giới hạn thành `FAILED` kèm error code; `POST /decks/{id}/retry` chạy lại. Chỉ đánh `FAILED` ở lần thử cuối; job `RUNNING` quá hạn được reconcile khi worker khởi động.
 

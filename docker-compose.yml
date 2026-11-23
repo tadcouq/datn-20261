@@ -100,6 +100,8 @@ services:
       CLAUDE_AGENT_ENABLED: ${CLAUDE_AGENT_ENABLED:-false}
       CLAUDE_CLI_MODEL: ${CLAUDE_CLI_MODEL:-sonnet}
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      # Trang PDF scan mà Tesseract đọc không ra: deck-worker nhờ Claude CLI đọc (chủ deck phải được mở gia sư). NONE để tắt.
+      DECK_OCR_FALLBACK: ${DECK_OCR_FALLBACK:-CLAUDE_CLI}
       # Codex (server): runtime thay thế cho gia sư. Đăng nhập ở /admin (device code), hoặc đặt OPENAI_API_KEY.
       CODEX_AGENT_ENABLED: ${CODEX_AGENT_ENABLED:-false}
       CODEX_MODEL: ${CODEX_MODEL:-}
@@ -126,6 +128,9 @@ services:
       dockerfile: server/Dockerfile
     command: ["node", "server/dist/worker.js"]
     environment: *app-env
+    volumes:
+      # Same Claude login as api, for the scanned-page OCR fallback.
+      - claude_home:/home/node/.claude
     depends_on:
       api:
         condition: service_started
