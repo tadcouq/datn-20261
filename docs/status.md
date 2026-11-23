@@ -1,6 +1,6 @@
 # StudySnap — hiện trạng và lịch sử
 
-Cập nhật gần nhất: **17/11/2026**, nhánh `demo`. Từ 17/11/2026 `demo` là nhánh làm việc chính: mọi việc commit lên `demo`, hạn chế tạo nhánh mới (quy tắc: [agent-rules](agent-rules.md) mục 1). `demo` xếp chồng trên `dot10-tutor-runtimes`, `dot9-tutor-roadmap`, rồi `v2-ai-test`.
+Cập nhật gần nhất: **23/11/2026** (Đợt 12, nhánh `worktree-dot12-capture-match`, chờ gộp vào `demo`). Từ 17/11/2026 `demo` là nhánh làm việc chính: mọi việc commit lên `demo`, hạn chế tạo nhánh mới (quy tắc: [agent-rules](agent-rules.md) mục 1). `demo` xếp chồng trên `dot10-tutor-runtimes`, `dot9-tutor-roadmap`, rồi `v2-ai-test`.
 
 Sơ đồ kiến trúc runtime (Archify) nằm ở `archify/studysnap-runtime-architecture.html` trong checkout chính; thư mục `archify/` không đưa vào git (bỏ qua qua `.git/info/exclude`).
 
@@ -15,14 +15,15 @@ StudySnap **chưa nghiệm thu là MVP iPhone-first hoàn chỉnh** theo vòng: 
 - Card AI nháp với BYOK (Anthropic, OpenAI, OpenAI-compatible, Gemini, DeepSeek) và Apple Intelligence (`APPLE_ON_DEVICE`, `APPLE_PCC`); ôn Card offline-first (SQLite + outbox).
 - Gia sư AI tự host qua CLI (Claude, Codex), có pha PROBE → PREFS → PLAN → TEACH → DONE, lộ trình dạng sơ đồ node kèm danh sách khái quát, quyền hai tầng, runtime mặc định chọn trong `/admin`. Từ Đợt 11 gia sư tự đánh giá mỗi buổi, nhớ điểm mạnh/yếu theo môn, mở đầu buổi mới bằng câu ôn bài cũ, và thấy % lộ trình cùng kết quả ôn thẻ.
 - Môn FULL sắp xếp theo tuần hoặc theo bài/chương (Đợt 11); môn cũ chuyển được sang chương.
+- Khớp ảnh chụp với slide (Đợt 12): không phân biệt dấu tiếng Việt; tuần/chương chỉ cho điểm LOW thì tìm thêm trong cả môn (ứng viên ghi "Ở {chương}"); tài liệu có nhãn Slide giảng/Bài tập; trang PDF scan được OCR bằng Tesseract lúc ingest; script đo `match-eval`.
 - Chia sẻ môn học chỉ đọc trong server; trang `/admin` (Tổng quan, Gia sư AI, Phiên gia sư, Dữ liệu kèm sơ đồ quan hệ DB) và `/status`.
 - Nhóm, mã mời, chia sẻ ảnh và báo cáo vi phạm đã gỡ (Đợt 8.2). Baseline v1 (Photo v1, progress, nhắc ôn) vẫn chạy song song; ảnh cũ xem ở Cài đặt → Thư viện ảnh cũ.
 
-**Test tự động (19/11/2026):** server 354, client 137; `pnpm test` và `pnpm typecheck` ở gốc repo đều pass.
+**Test tự động (23/11/2026):** server 366, client 137; `pnpm test` và `pnpm typecheck` ở gốc repo đều pass.
 
 **Đã kiểm chứng khi chạy thật (13/11/2026):** Docker rebuild (Claude CLI 2.1.311, codex-cli 0.163.0 trong image); migration tới `20261113100000_tutor_runtime` trên Postgres local; API admin DB và `admin/runtimes*` qua HTTP; simulator iPhone 17 (iOS 27.2, Xcode 27.2): tab Môn học, màn tạo môn, nhãn "Quay lại", lộ trình toàn màn hình, khối lộ trình trên màn môn học, nhãn runtime trên thẻ gia sư, lộ trình ghim trong chat; `StudySnap-unsigned.ipa` đã đóng gói lại. Trước đó: smoke API Đợt 3–8 trên Docker local, buổi gia sư thật với Claude (Đợt 7).
 
-**Graphify (19/11/2026): cần build lại (code-only).** Đợt 11 thêm `server/src/tutor/learner-profile.ts`, màn `client/app/courses/chapters/[courseId].tsx`, route `admin/db/schema`, đổi Prisma schema và `contracts/openapi.yaml`; chạy `graphify update .` ở checkout của `demo` sau khi gộp. Trước đó OCR server thêm `server/src/captures/server-ocr.service.ts`, `client/src/features/capture/capture-ocr.ts`, `client/src/settings/ocr-mode.ts` và đổi `contracts/openapi.yaml`; sau khi gộp vào `demo`, chạy `graphify update .` ở checkout của `demo`. Ghi chú cũ: Graph đang dùng là `.claude/graphify-out-dot10/` ở checkout chính, dựng ngày 16/11 từ `dot10-tutor-runtimes` (371 file nguồn, khớp với mã hiện tại). Sau lần dựng chỉ có tài liệu thay đổi (`README.md`, `docs/progress.md`, `docs/features.md`, `AGENTS.md`, `docs/agent-rules.md`, file này); muốn graph phủ cả phần đó thì chạy `/graphify . --update` (tốn token LLM, chủ dự án quyết định). `graphify-out/` ở gốc repo là graph của cây mã cũ (181 file, còn module nhóm, chưa có `server/src/ai`): không dùng cho việc hiện tại. Quy tắc dùng và ghi chú: [agent-rules](agent-rules.md) mục 6.
+**Graphify (23/11/2026): cần build lại (code-only).** Đợt 12 thêm `server/src/scripts/match-eval.ts`, `server/src/decks/decks.dto.ts`, route `PATCH /decks/:deckId`, đổi Prisma schema (`DeckKind`, `slides.text_source`) và `contracts/openapi.yaml`. Đợt 11 thêm `server/src/tutor/learner-profile.ts`, màn `client/app/courses/chapters/[courseId].tsx`, route `admin/db/schema`, đổi Prisma schema và `contracts/openapi.yaml`; chạy `graphify update .` ở checkout của `demo` sau khi gộp. Trước đó OCR server thêm `server/src/captures/server-ocr.service.ts`, `client/src/features/capture/capture-ocr.ts`, `client/src/settings/ocr-mode.ts` và đổi `contracts/openapi.yaml`; sau khi gộp vào `demo`, chạy `graphify update .` ở checkout của `demo`. Ghi chú cũ: Graph đang dùng là `.claude/graphify-out-dot10/` ở checkout chính, dựng ngày 16/11 từ `dot10-tutor-runtimes` (371 file nguồn, khớp với mã hiện tại). Sau lần dựng chỉ có tài liệu thay đổi (`README.md`, `docs/progress.md`, `docs/features.md`, `AGENTS.md`, `docs/agent-rules.md`, file này); muốn graph phủ cả phần đó thì chạy `/graphify . --update` (tốn token LLM, chủ dự án quyết định). `graphify-out/` ở gốc repo là graph của cây mã cũ (181 file, còn module nhóm, chưa có `server/src/ai`): không dùng cho việc hiện tại. Quy tắc dùng và ghi chú: [agent-rules](agent-rules.md) mục 6.
 
 **Đã kiểm chứng khi chạy thật (17/11/2026, OCR server):** image `api` build lại; container thử trên Docker local gọi `POST /v1/captures/ocr` với ảnh PNG chữ tiếng Việt: 200 sau 4,75 s, chữ đúng nguyên văn, `source: CLAUDE_CLI`; thành viên chưa được mở gia sư nhận 403 `TUTOR_NOT_OFFERED`; PDF nhận 400 `OCR_IMAGE_INVALID`; `ocrSource: CLAUDE_CLI` qua được validation khi tạo Capture. Sau đó stack `studysnap-local` (`api`, `deck-worker`) build lại từ nhánh OCR, `health/ready` đạt, OCR trên image mới 200 sau 3,3 s. Simulator iPhone 17 (Release): thẻ "Nhận dạng chữ trong ảnh" hiện ở cuối màn AI provider, mặc định Apple Vision; migration v11 chạy trên DB có sẵn của simulator (bảng `capture_jobs` rỗng). IPA unsigned mới: `../studysnap-ipa/StudySnap-unsigned-ocr-20261117.ipa` (API `http://10.75.236.231:3000/v1`); `StudySnap-unsigned.ipa` ngày 13/11 giữ nguyên.
 
@@ -33,7 +34,10 @@ StudySnap **chưa nghiệm thu là MVP iPhone-first hoàn chỉnh** theo vòng: 
 - Simulator iPhone 17 (Release): thẻ tổng kết có mức hiểu/điểm mạnh/cần ôn/bài cũ còn quên; danh sách khái quát và sơ đồ mới (màn gia sư, màn lộ trình); màn tạo môn có "Sắp xếp tài liệu"; màn môn theo chương, "Quản lý chương", môn đã chuyển. SQLite v12 chạy trên cache có dữ liệu (14 môn, 26 tuần/chương).
 - IPA unsigned: `../studysnap-ipa/StudySnap-unsigned-dot11-20261119.ipa` (API `http://192.168.1.4:3000/v1`); các IPA cũ giữ nguyên.
 
+**Đã kiểm chứng khi chạy thật (23/11/2026, Đợt 12):** image dựng từ `server/Dockerfile` mới (tag riêng `studysnap-ocr-check:dot12`, stack `studysnap-local` không đụng tới) có Tesseract với `eng osd vie`. Chạy `DeckIngestProcessor.pageText` đã build trong container: PDF có lớp chữ → `PDF_TEXT`, 10 ms, không gọi OCR; cùng trang chuyển thành ảnh (612×792 px, ~72 dpi, 0 ký tự lớp chữ) → `TESSERACT`, 0,59 s, đọc được phần lớn nội dung tiếng Việt nhưng có đoạn nhiễu. Ảnh chụp đề bài không dấu so với text OCR đó: 0,595 (`MEDIUM`), so với slide không liên quan: 0,186 (`LOW`).
+
 **Chưa kiểm chứng**
+- Đợt 12: migration `20261123090000_deck_kind_slide_text_source` chưa chạy trên Postgres local; stack `studysnap-local` chưa build lại; chưa tải PDF scan thật qua HTTP; chưa gọi `PATCH /decks/:id` thật; màn môn học (nút "Đổi loại") và nhãn "Ở {chương}"/"Bài tập" trên màn xác nhận chưa xem trên simulator; `match-eval` mới chạy trên 5 ca mẫu tự soạn, chưa có ảnh thật.
 - Đợt 11: chạm thật trên các nút (Lên/Xuống/Xoá/Thêm chương, chuyển môn, tab Danh sách/Sơ đồ) chưa thao tác trên simulator, mới xem màn và gọi API tương ứng; buổi gia sư đầy đủ tới `finish` thường (không dừng sớm) với Claude thật; đánh giá khi người học dừng lúc tiến trình đã thoát (đóng không đánh giá theo thiết kế); kéo/zoom sơ đồ quan hệ bằng chuột; IPA mới chưa cài lên iPhone.
 - OCR server trên app: chạm chọn "Claude Agent (server)" và dòng gợi ý của chế độ server chưa xem trên simulator (không tự động chạm được); luồng chụp gửi ảnh và lùi về Vision chưa chạy; migration SQLite v11 chưa chạy trên DB có capture thật (chỉ có unit test); ảnh chụp thật (chữ viết tay, bảng, công thức) chưa đo; IPA mới chưa cài lên iPhone.
 - Đăng nhập Codex từ `/admin` (device-auth chưa chạy thật) và một buổi học thật trên Codex.
@@ -45,6 +49,7 @@ StudySnap **chưa nghiệm thu là MVP iPhone-first hoàn chỉnh** theo vòng: 
 - IPA ký bằng personal team không dựng được từ `expo prebuild` mới (Push + App Group không hỗ trợ trên personal team); bản trong `../studysnap-ipa/` có từ 09/11. `client/ios` là thư mục sinh ra, không nằm trong git: `npx expo prebuild --platform ios`.
 
 **Bước tiếp theo cho chủ dự án**
+0. Đợt 12: gộp `worktree-dot12-capture-match` vào `demo`, sao lưu DB, build lại `api` + `deck-worker`; gửi ~20 ảnh thật kèm slide/trang đúng để đo bằng `match-eval`; quyết định có dùng Claude CLI làm OCR dự phòng cho trang scan không (mục 3, Đợt 12).
 1. Build lại image `api` và `deck-worker` sau mỗi lần kéo code (xem [deployment](deployment.md)) và build lại app.
 2. Đăng nhập Codex trong `/admin` rồi chạy một buổi học trên Codex; chạy lại một buổi Claude để chắc không hồi quy. Muốn dùng Codex trên production thì bổ sung `CODEX_*`, `OPENAI_API_KEY` và volume `codex_home` vào `deploy/docker-compose.production.yml` (hiện mới có ở `docker-compose.yml` local).
 3. Mở `/admin` trên trình duyệt, kiểm tra các tab Gia sư AI, Dữ liệu và sơ đồ phiên.
@@ -85,19 +90,22 @@ Một yêu cầu chỉ ghi "đạt" khi có: nguồn đặc tả, OpenAPI/schema
 
 | Chủ đề | Quyết định |
 |---|---|
+| OCR trang tài liệu | Trang PDF không có lớp chữ (scan) được OCR một lần lúc ingest bằng Tesseract (`vie+eng`) trong deck-worker, text lưu vào `Slide.text`, `textSource` ghi nguồn. Claude CLI làm dự phòng: chờ chủ dự án duyệt (mục 3, Đợt 12). Quyết định 23/11/2026. |
+| Phạm vi khớp ảnh | Khớp trong tuần/chương đã chọn trước; điểm LOW thì tìm thêm trong cả môn. Vẫn không tự gắn (quyết định 23/11/2026). |
 | OCR Capture | Mặc định Apple Vision on-device. Người học có thể chọn OCR server qua Claude CLI (haiku); ảnh chỉ nằm trong bộ nhớ một lượt, không lưu; Capture chỉ nhận text (chủ dự án quyết định 17/11/2026). |
 | AI provider | Người dùng chọn provider bằng key riêng; có provider hệ thống mặc định. Bắt buộc mã hoá key và SSRF guard. |
 | Đăng nhập provider | Claude và Gemini giữ API key (Anthropic cấm app bên thứ ba dùng OAuth/hạn mức gói Claude; Google không có OAuth tính vào gói AI). OpenAI "Sign in with ChatGPT" cần client ID `oaiapp_…` của OpenAI, chưa code. |
 | Xác nhận slide | Không tự gắn; luôn chọn slide hoặc `NONE`; tối đa 4 ứng viên. |
 | Runtime gia sư | Claude CLI và Codex CLI. Antigravity (`agy`) không hỗ trợ, xem [kiến trúc](architecture.md). |
-| Hoãn post-MVP | iOS Share Extension, migration Photo v1 sang Card, OCR trang PDF scan, Highlight/StudyNote, Course Pack, Android, fallback chain provider. |
+| Hoãn post-MVP | iOS Share Extension, migration Photo v1 sang Card, Highlight/StudyNote, Course Pack, Android, fallback chain provider. |
 | Quality gate | Mục tiêu đo và báo cáo trên dataset nhỏ, không chặn phát triển. |
 | Tách repo | Giữ monorepo tới khi bảo vệ xong. Nếu tách: chốt OpenAPI làm nguồn sự thật, viết lại `server/Dockerfile` và compose/`deploy/`/`scripts/`, tách CI bằng `git filter-repo`. |
 
 Hạng mục chưa làm (post-MVP hoặc chờ đo):
 - Migration Photo v1 sang Card `PHOTO` (Photo v1 chạy song song). Nếu làm: Course "Chưa phân loại", `photos` → `Capture` + Card `PHOTO`, `review_logs` → `card_reviews` giữ timestamp/confidence/grade/step, không xoá bảng/file cũ cho tới khi kiểm chứng và có rollback.
 - `Highlight`, `StudyNote`, `AiUsage`, `CoursePack` (chưa có trong schema; Course Pack phải thiết kế lại vì nhóm đã gỡ).
-- Sync theo cursor, fallback chain giữa provider, ma trận capabilities, OCR server cho trang PDF scan, Share Extension, Android/web, embedding; dataset đo top-1/top-3 và tỉ lệ Card được chấp nhận; load/NFR, restore drill, device UAT.
+- Sync theo cursor, fallback chain giữa provider, ma trận capabilities, Share Extension, Android/web, embedding (chỉ làm nếu `match-eval` trên ảnh thật vẫn dưới mục tiêu); dataset ảnh thật cho `match-eval` và tỉ lệ Card được chấp nhận;
+- Từ Đợt 12: tách một ảnh trang bài tập thành nhiều câu/slide; khớp tới từng câu trong trang; match lại Capture `PENDING` của tuần khác khi deck mới `READY` (hiện chỉ match lại trong tuần của deck); cache token slide hoặc `pg_trgm` khi một môn vượt ~5.000 slide; load/NFR, restore drill, device UAT.
 
 ## 3. Giả định chờ chủ dự án duyệt
 
@@ -139,6 +147,15 @@ Hạng mục chưa làm (post-MVP hoặc chờ đo):
 3. Dùng chung cổng quyền của gia sư: thành viên phải được host mở gia sư và tự bật gia sư mới dùng được OCR server.
 4. Lỗi hoặc offline thì app tự lùi về Apple Vision và báo bằng một thông báo; không có hàng đợi để OCR server chạy lại sau.
 5. Giới hạn 20 lần/phút mỗi người, ảnh tối đa 5 MiB, app thu ảnh về 2048 px JPEG 0,8.
+
+**Đợt 12 (23/11, khớp ảnh chụp)**
+
+1. Gắn ảnh vào slide của tuần/chương khác **không** chuyển ảnh sang tuần đó: Capture (và thẻ sinh ra) vẫn ở tuần lúc chụp; gia sư của tuần chứa slide không thấy ảnh này.
+2. Giữ mã lỗi `CAPTURE_SLIDE_NOT_IN_WEEK` dù luật đã nới thành "cùng môn", để không đổi hợp đồng với client.
+3. Nhãn tài liệu đổi bằng nút "Đổi loại" trên màn môn học sau khi tải lên, không chọn ngay lúc tải (lúc tải cần thêm cột vào hàng đợi upload SQLite). Server vẫn nhận `kind` khi upload. Deck đọc từ cache offline không có nhãn.
+4. Bỏ dấu khi khớp làm vài từ khác nghĩa trùng nhau ("cây" và "cậy"), nên slide không liên quan được thêm chút điểm; vẫn lấy điểm cao hơn giữa có dấu và không dấu.
+5. Tesseract chạy trên ảnh trang 150 dpi đã render cho slide; Tesseract lỗi hoặc thiếu thì trang giữ text rỗng, deck vẫn `READY` (ghi log `deck.ocrFailed`).
+6. **Chưa làm, cần chủ dự án quyết:** Claude CLI làm OCR dự phòng cho trang scan. Muốn có thì deck-worker phải nạp registry runtime và gắn volume đăng nhập `claude_home` của host (hiện chỉ `api` có), tức dùng gói Claude của host cho tài liệu của mọi thành viên, đụng điều khoản gói cá nhân. Đề xuất: chỉ làm khi đo thấy Tesseract kém trên tài liệu thật, và dùng `ANTHROPIC_API_KEY`.
 
 **Quy tắc cho agent (17/11, [agent-rules](agent-rules.md) mục 6 và 8)**
 
@@ -192,6 +209,14 @@ Từ Đợt 3, app được thử trên iOS Simulator (Release), không cài iPh
 - D, bài/chương: `CourseOrganization` (migration `20261119100000_course_chapters`), CRUD + sắp xếp chương, chuyển môn cũ, màn "Quản lý chương", SQLite v12.
 
 **OCR server (17/11, nhánh `worktree-ocr-server-option`).** Chủ dự án sửa D-09: OCR là lựa chọn trong Cài đặt → AI provider, Apple Vision (mặc định) hoặc Claude Agent (server). `POST /v1/captures/ocr` (multipart `image`) chạy một lượt Claude CLI `haiku` không tool; `sendUser` nhận ảnh base64 (Codex từ chối ảnh); `ocrSource` thêm `CLAUDE_CLI`; client SQLite v11 dựng lại `capture_jobs` để mở `CHECK`. Không đổi Prisma schema.
+
+**Đợt 12 (23/11, nhánh `worktree-dot12-capture-match`).** Khớp ảnh chụp với slide và bài tập, đo trước rồi sửa:
+- 12a: `server/src/scripts/match-eval.ts` đọc bộ ca JSON (`server/test/fixtures/match-eval/`) và in top-1/top-3; ingest ghi log `deck.emptyTextPages`.
+- 12b: khớp không phân biệt dấu (lấy điểm cao hơn giữa token gốc và token bỏ dấu, `đ` → `d`). Bộ mẫu: ca "đề bài in" 0,233 → 0,874, "OCR mất dấu" 0,264 → 0,617.
+- 12c: tuần/chương cho điểm LOW thì xếp thêm slide READY của cả môn; ứng viên ngoài tuần có `outsideWeek`, `weekId`, `weekTitle`; `confirm` nhận slide của cùng môn.
+- 12d: `Deck.kind` (`LECTURE`/`EXERCISE`, migration `20261123090000_deck_kind_slide_text_source`), `PATCH /decks/:deckId`, `deckKind` trên ứng viên, gia sư thấy tiêu đề "Bài tập".
+- 12e: trang có dưới 15 ký tự lớp chữ được OCR bằng Tesseract (`TESSERACT_BIN`, gói `tesseract-ocr-vie` trong image), `Slide.textSource`.
+- Sửa test: ca "miss" của `match-eval.test.ts` va chạm sau khi bỏ dấu ("cây" ~ "tin cậy"), commit riêng `650832e`.
 
 ## 5. Lỗi đã biết
 
