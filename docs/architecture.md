@@ -103,7 +103,7 @@ Chưa có: Highlight, StudyNote, AiUsage, CoursePack (Post-MVP). `fileHash` nh�
 
 1. Upload object private, Deck `UPLOADED` (Idempotency-Key, replay 24h).
 2. Worker đổi PPTX sang PDF bằng LibreOffice headless (profile riêng).
-3. Poppler tách trang và text; trang không có text được đánh dấu (OCR server cho trang scan là Post-MVP).
+3. Poppler tách trang và text. Trang có dưới `MATCH_MIN_OCR_CHARACTERS` ký tự lớp chữ (scan) được Tesseract (`vie+eng`) đọc từ ảnh trang đã render; `Slide.textSource` ghi `PDF_TEXT` hoặc `TESSERACT`. Tesseract lỗi thì giữ text rỗng, deck vẫn `READY`. OCR chạy một lần lúc ingest; khớp ảnh chụp chỉ đọc `Slide.text` trong DB, không mở lại file.
 4. Sinh ảnh trang, thumbnail, `fileHash`, `textHash`; Deck `READY`.
 5. File lỗi, có mật khẩu hoặc vượt giới hạn thành `FAILED` kèm error code; `POST /decks/{id}/retry` chạy lại. Chỉ đánh `FAILED` ở lần thử cuối; job `RUNNING` quá hạn được reconcile khi worker khởi động.
 
@@ -113,8 +113,8 @@ Chưa có: Highlight, StudyNote, AiUsage, CoursePack (Post-MVP). `fileHash` nh�
 2. Apple Vision (`VNRecognizeTextRequest`) chạy on-device. OCR lỗi hoặc rỗng thì Capture vẫn lưu; người học chọn slide tay hoặc `NONE`.
    Nếu người học chọn OCR server (cài đặt `ocrMode` trên máy), app thu ảnh về cạnh dài 2048 px rồi gửi `POST /captures/ocr`. Server dùng cùng cổng quyền với gia sư (`TUTOR_NOT_OFFERED`/`TUTOR_NOT_ENABLED`), `CLAUDE_AGENT_NOT_READY` khi CLI chưa sẵn sàng, `SERVER_OCR_FAILED` khi CLI lỗi, ảnh tối đa 5 MiB, 20 lần/phút. Lỗi hoặc offline thì app lùi về Apple Vision và báo cho người học.
 3. Client gửi metadata và OCR text với Idempotency-Key; tạo Capture không bao giờ kèm ảnh.
-4. Matching (`server/src/slides/slides.service.ts`) so OCR text với slide `READY` trong Tuần: token cosine + coverage + bigram, tối đa 4 ứng viên. Ngưỡng: `HIGH` khi score ≥ 0,75, `MEDIUM` khi ≥ 0,40, còn lại `LOW`; OCR dưới 15 ký tự trả `LOW` không ứng viên. `confidence` chỉ để hiển thị. Deck chưa `READY` thì Capture `PENDING` và được match lại khi ingest xong.
-5. Người học xác nhận slide hoặc `NONE` (`POST /captures/{id}/confirm`, chặn slide khác Tuần bằng `CAPTURE_SLIDE_NOT_IN_WEEK`, chặn khi đã có Card `ACCEPTED`). Sau đó worker `CARD_GENERATION` gửi OCR text và slide text tới provider của người học qua `LlmPort`.
+4. Matching (`server/src/slides/slides.service.ts`, `text-matching.ts`) so OCR text với slide `READY` trong Tuần: token cosine + coverage + bigram, lấy điểm cao hơn giữa token có dấu và token bỏ dấu, tối đa 4 ứng viên. Nếu điểm tốt nhất trong Tuần là `LOW`, xếp thêm slide của các tuần/chương khác cùng môn; ứng viên ngoài Tuần có `outsideWeek`, `weekId`, `weekTitle`. Mỗi ứng viên có `deckKind` (`LECTURE`/`EXERCISE`). Ngưỡng: `HIGH` khi score ≥ 0,75, `MEDIUM` khi ≥ 0,40, còn lại `LOW`; OCR dưới 15 ký tự trả `LOW` không ứng viên. `confidence` chỉ để hiển thị. Deck chưa `READY` thì Capture `PENDING` và được match lại khi ingest xong.
+5. Người học xác nhận slide hoặc `NONE` (`POST /captures/{id}/confirm`, nhận slide của cùng môn, chặn slide môn khác bằng `CAPTURE_SLIDE_NOT_IN_WEEK`; Capture vẫn ở Tuần của nó, chặn khi đã có Card `ACCEPTED`). Sau đó worker `CARD_GENERATION` gửi OCR text và slide text tới provider của người học qua `LlmPort`.
 6. Structured output được validate bằng schema có version; 1–3 Card mỗi Capture; `sourceQuote` không nằm trong slide text/OCR text thì `SUSPECT`; Card trùng trong Tuần bị loại. Card lưu `DRAFT`; `PATCH /cards/{id}` ACCEPT/REJECT (front ≤300, back ≤1000; chuyển sai → `CARD_INVALID_TRANSITION`); chỉ ACCEPT đặt lịch ôn đầu tiên.
 
 Retry job tối đa 3 lần, exponential backoff, mọi job có idempotency key.

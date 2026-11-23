@@ -64,7 +64,13 @@ trên (có `--build`) hoặc `scripts/setup-server.sh production`.
 
 Migration gần đây: `20261112090000_tutor_access`, `20261112100000_remove_groups_shares`,
 `20261112110000_course_mode`, `20261112120000_course_sharing`, `20261113090000_tutor_prefs_roadmap`,
-`20261113100000_tutor_runtime` (cột `server_settings.tutor_runtime`, mặc định `CLAUDE_CLI`).
+`20261113100000_tutor_runtime` (cột `server_settings.tutor_runtime`, mặc định `CLAUDE_CLI`),
+`20261119090000_tutor_assessment`, `20261119100000_course_chapters`, `20261123090000_deck_kind_slide_text_source`
+(enum `DeckKind`, cột `decks.kind`, `slides.text_source`; chỉ thêm cột có mặc định). Sao lưu DB trước khi chạy (mục 4).
+
+Từ Đợt 12 image có Tesseract (`tesseract-ocr`, `-eng`, `-vie`) để OCR trang PDF scan lúc ingest; build fail nếu thiếu.
+Chạy server ngoài Docker mà không cài Tesseract thì trang scan giữ text rỗng (log `deck.ocrFailed`), mọi thứ khác
+vẫn chạy. `TESSERACT_BIN` đổi đường dẫn binary. Deck tải lên trước Đợt 12 không tự OCR lại: tải lại file đó.
 
 App có `react-native-svg` (native): build lại dev build hoặc bản Release, không chỉ tải lại JS, và đóng gói lại
 IPA trước khi phát hành (xem [development.md](development.md) mục Build iOS).
