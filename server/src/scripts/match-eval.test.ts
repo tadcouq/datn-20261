@@ -11,7 +11,8 @@ describe('evaluateMatchSet', () => {
       ],
       cases: [
         { name: 'hit', ocr: 'hồi quy tuyến tính sai số bình phương', expected: 'reg' },
-        { name: 'miss', ocr: 'cây quyết định chia nút theo entropy', expected: 'net' }
+        // No shared word even after folding diacritics ("cây" would fold onto "tin cậy").
+        { name: 'miss', ocr: 'phân cụm k-means chọn tâm cụm ngẫu nhiên', expected: 'net' }
       ]
     });
     assert.equal(result.total, 2);
