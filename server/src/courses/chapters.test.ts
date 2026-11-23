@@ -140,3 +140,21 @@ describe('chapters', () => {
     await assert.rejects(service.update(OWNER, course.id, { organization: 'WEEK' }), (e) => code(e) === 'COURSE_ORGANIZATION_INVALID');
   });
 });
+
+describe('course edit', () => {
+  it('renames a course and changes or clears its code', async () => {
+    const { service } = store();
+    const course = await service.create(OWNER, { title: 'Học máy', code: 'IT3190', mode: 'TUTOR_FREE' });
+    const renamed = await service.update(OWNER, course.id, { title: '  Học máy nâng cao ', code: ' IT4190 ' });
+    assert.deepEqual([renamed.title, renamed.code], ['Học máy nâng cao', 'IT4190']);
+    const cleared = await service.update(OWNER, course.id, { code: '  ' });
+    assert.deepEqual([cleared.title, cleared.code], ['Học máy nâng cao', null]);
+  });
+
+  it('rejects an empty or too long title and a too long code', async () => {
+    const errors = async (plain: object) => (await validate(plainToInstance(UpdateCourseDto, plain))).map((e) => e.property).sort();
+    assert.deepEqual(await errors({ title: 'Môn mới', code: '' }), []);
+    assert.deepEqual(await errors({ title: '   ' }), ['title']);
+    assert.deepEqual(await errors({ title: 'x'.repeat(121), code: 'y'.repeat(31) }), ['code', 'title']);
+  });
+});

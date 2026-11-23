@@ -109,6 +109,8 @@ export class CoursesService {
     const course = await this.prisma.course.update({
       where: { id: courseId },
       data: {
+        ...(input.title !== undefined ? { title: input.title.trim() } : {}),
+        ...(input.code !== undefined ? { code: input.code.trim() || null } : {}),
         ...(input.sharedWithServer !== undefined ? { sharedWithServer: input.sharedWithServer } : {}),
         ...(input.organization !== undefined ? { organization: input.organization } : {})
       },
