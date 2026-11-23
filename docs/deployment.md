@@ -72,7 +72,7 @@ Từ Đợt 12 image có Tesseract (`tesseract-ocr`, `-eng`, `-vie`) để OCR t
 Chạy server ngoài Docker mà không cài Tesseract thì trang scan giữ text rỗng (log `deck.ocrFailed`), mọi thứ khác
 vẫn chạy. `TESSERACT_BIN` đổi đường dẫn binary. Deck tải lên trước Đợt 12 không tự OCR lại: tải lại file đó.
 
-OCR dự phòng bằng Claude CLI cho trang scan Tesseract không đọc được: `DECK_OCR_FALLBACK=CLAUDE_CLI` (compose local bật
+OCR dự phòng bằng Claude CLI cho trang scan Tesseract không đọc được (dưới 15 ký tự hoặc độ tin cậy dưới 50): `DECK_OCR_FALLBACK=CLAUDE_CLI` (compose local bật
 sẵn; production mặc định `NONE`). `deck-worker` dùng chung volume `claude_home` (đăng nhập ở `/admin`) và cùng cổng quyền
 với gia sư: chủ deck phải được mở gia sư và tự bật. Mỗi trang mất vài giây và tính vào gói Claude của host; dùng gói
 cá nhân cho tài liệu của thành viên có thể trái điều khoản (xem mục 6), nên trên production dùng `ANTHROPIC_API_KEY`.
