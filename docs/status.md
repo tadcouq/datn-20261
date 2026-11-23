@@ -2,7 +2,7 @@
 
 Cập nhật gần nhất: **23/11/2026** (Đợt 12, nhánh `worktree-dot12-capture-match`, chờ gộp vào `demo`). Từ 17/11/2026 `demo` là nhánh làm việc chính: mọi việc commit lên `demo`, hạn chế tạo nhánh mới (quy tắc: [agent-rules](agent-rules.md) mục 1). `demo` xếp chồng trên `dot10-tutor-runtimes`, `dot9-tutor-roadmap`, rồi `v2-ai-test`.
 
-Sơ đồ kiến trúc runtime (Archify) nằm ở `archify/studysnap-runtime-architecture.html` trong checkout chính; thư mục `archify/` không đưa vào git (bỏ qua qua `.git/info/exclude`).
+Sơ đồ Archify (23/11/2026, kiểu `editorial` cho demo, dựng từ commit `73070c9`) nằm trong `archify/` ở checkout chính: `studysnap-runtime-architecture.html` (kiến trúc runtime), `studysnap-database-erd.html` (17 bảng, 175 cột, 20 khoá ngoại, sinh từ `schema.prisma`), `studysnap-db-dataflow.html` (luồng đọc/ghi DB), `studysnap-user-journey.html` (hành trình người học). Candidate JSON ở `archify/src-20261123/`, bản 17/11 ở `archify/old-20261117/`. Thư mục `archify/` không đưa vào git (`.gitignore`). Sau khi đổi Prisma schema, dựng lại ERD bằng cách sinh lại candidate từ `schema.prisma` rồi chạy `finalize`.
 
 Tài liệu liên quan: [README](../README.md), [kiến trúc](architecture.md), [phát triển](development.md), [triển khai](deployment.md).
 
