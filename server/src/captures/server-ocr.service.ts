@@ -32,6 +32,11 @@ export class ServerOcrService {
     if (!file || !IMAGE_TYPES.includes(file.mimetype)) {
       throw new DomainException(HttpStatus.BAD_REQUEST, 'OCR_IMAGE_INVALID', 'Cần một ảnh JPEG hoặc PNG.');
     }
+    return { text: await this.readImage(user, { mediaType: file.mimetype as InlineImage['mediaType'], data: file.buffer }), source: 'CLAUDE_CLI' };
+  }
+
+  /** One OCR turn on an image already in memory; also used by the deck worker for scanned pages Tesseract could not read. */
+  async readImage(user: { id: string; email: string }, image: { mediaType: InlineImage['mediaType']; data: Buffer }): Promise<string> {
     // Same gate as the tutor: the host's CLI login is shared only with members it was opened to.
     const { offered, optedIn } = await this.gate.access(user);
     if (!offered) throw new DomainException(HttpStatus.FORBIDDEN, 'TUTOR_NOT_OFFERED', 'Máy chủ này chưa mở Claude Agent (server) cho thành viên.');
@@ -56,12 +61,12 @@ export class ServerOcrService {
         onExit: () => done(null)
       }).then((started) => {
         child = started;
-        started.sendUser('Chép lại chữ trong ảnh này.', [{ mediaType: file.mimetype as InlineImage['mediaType'], data: file.buffer.toString('base64') }]);
+        started.sendUser('Chép lại chữ trong ảnh này.', [{ mediaType: image.mediaType, data: image.data.toString('base64') }]);
       }, () => done(null));
     });
     (child as TutorRuntimeProcess | null)?.abort();
     if (result?.authError) runtime.invalidate();
     if (!result?.ok) throw new DomainException(HttpStatus.BAD_GATEWAY, 'SERVER_OCR_FAILED', 'Claude Agent (server) chưa đọc được ảnh. Vui lòng thử lại.');
-    return { text: result.text.trim().slice(0, MAX_TEXT), source: 'CLAUDE_CLI' };
+    return result.text.trim().slice(0, MAX_TEXT);
   }
 }

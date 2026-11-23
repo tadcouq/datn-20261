@@ -127,6 +127,13 @@ services:
       AI_SYSTEM_MODEL: ${AI_SYSTEM_MODEL:-}
       AI_SYSTEM_API_KEY: ${AI_SYSTEM_API_KEY:-}
       AI_SYSTEM_BASE_URL: ${AI_SYSTEM_BASE_URL:-}
+      # Scanned pages Tesseract cannot read go to Claude CLI (same login and gate as api). Off unless set.
+      DECK_OCR_FALLBACK: ${DECK_OCR_FALLBACK:-NONE}
+      CLAUDE_AGENT_ENABLED: ${CLAUDE_AGENT_ENABLED:-false}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - claude_home:/home/node/.claude
     depends_on:
       postgres: { condition: service_healthy }
       minio-init: { condition: service_completed_successfully }

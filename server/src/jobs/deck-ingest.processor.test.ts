@@ -11,6 +11,8 @@ function harness(options: {
   mimeType?: string;
   storageGet?: () => Promise<Buffer>;
   runTool?: (command: string, args: string[]) => Promise<{ stdout: string }>;
+  fallback?: 'NONE' | 'CLAUDE_CLI';
+  ocr?: (user: { id: string; email: string }, image: { mediaType: string; data: Buffer }) => Promise<string>;
 } = {}) {
   const jobUpdates: any[] = [];
   const deckUpdates: any[] = [];
@@ -42,8 +44,9 @@ function harness(options: {
     delete: async () => undefined
   };
   const numbers: Record<string, number> = { MAX_DECK_PAGES: 200, MATCH_MIN_OCR_CHARACTERS: 15 };
-  const config = { get: (key: string) => numbers[key] ?? `${key.toLowerCase()}` };
-  const processor = new DeckIngestProcessor(prisma as any, storage as any, config as any);
+  const config = { get: (key: string) => (key === 'DECK_OCR_FALLBACK' ? options.fallback ?? 'NONE' : numbers[key] ?? `${key.toLowerCase()}`) };
+  const ocr = { readImage: options.ocr ?? (async () => { throw new Error('ocr not expected'); }) };
+  const processor = new DeckIngestProcessor(prisma as any, storage as any, config as any, ocr as any);
   const toolCalls: Array<{ command: string; args: string[] }> = [];
   Object.defineProperty(processor, 'runTool', {
     value: async (command: string, args: string[]) => {
@@ -139,6 +142,30 @@ describe('DeckIngestProcessor.pageText', () => {
     assert.deepEqual(toolCalls[1], { command: 'tesseract_bin', args: ['/tmp/page-2.jpg', '-', '-l', 'vie+eng'] });
   });
 
+  it('falls back to Claude CLI for the deck owner when Tesseract still reads too little', async () => {
+    const reads: any[] = [];
+    const { processor } = harness({
+      fallback: 'CLAUDE_CLI',
+      ocr: async (user, image) => (reads.push({ user, image }), 'Bài tập 3. Vẽ đồ thị hàm mất mát theo w'),
+      runTool: async (command) => ({ stdout: command === 'tesseract_bin' ? 'Bai' : '' })
+    });
+    const page = await processor.pageText('/tmp/deck.pdf', 1, '/tmp/page-1.jpg', { id: 'owner', email: 'a@b.c' }, Buffer.from('jpg'));
+    assert.deepEqual(page, { text: 'Bài tập 3. Vẽ đồ thị hàm mất mát theo w', textSource: 'CLAUDE_CLI' });
+    assert.deepEqual(reads, [{ user: { id: 'owner', email: 'a@b.c' }, image: { mediaType: 'image/jpeg', data: Buffer.from('jpg') } }]);
+  });
+
+  it('keeps the Tesseract text when Claude is off, refused or fails', async () => {
+    const short = { runTool: async (command: string) => ({ stdout: command === 'tesseract_bin' ? 'Bai tap' : '' }) };
+    const owner = { id: 'owner', email: 'a@b.c' };
+    const image = Buffer.from('jpg');
+    let called = 0;
+    const off = harness({ ...short, ocr: async () => (called++, 'x'.repeat(40)) });
+    assert.deepEqual(await off.processor.pageText('/tmp/d.pdf', 1, '/tmp/p.jpg', owner, image), { text: 'Bai tap', textSource: 'TESSERACT' });
+    assert.equal(called, 0);
+    const refused = harness({ ...short, fallback: 'CLAUDE_CLI', ocr: async () => { throw new Error('TUTOR_NOT_ENABLED'); } });
+    assert.deepEqual(await refused.processor.pageText('/tmp/d.pdf', 1, '/tmp/p.jpg', owner, image), { text: 'Bai tap', textSource: 'TESSERACT' });
+  });
+
   it('keeps ingest going with the empty text layer when Tesseract is missing or fails', async () => {
     const { processor } = harness({
       runTool: async (command) => {
@@ -205,7 +232,7 @@ describe('DeckIngestProcessor.rematchPendingCaptures', () => {
         findMany: async () => [{ id: 's1', text: 'Hồi quy tuyến tính tối thiểu hóa tổng sai số bình phương.' }]
       }
     };
-    const processor = new DeckIngestProcessor({} as any, {} as any, { get: () => 15 } as any);
+    const processor = new DeckIngestProcessor({} as any, {} as any, { get: () => 15 } as any, {} as any);
 
     assert.equal(await processor.rematchPendingCaptures(database as any, 'week'), 1);
     assert.equal(updates.length, 1);

@@ -37,7 +37,7 @@ StudySnap **chưa nghiệm thu là MVP iPhone-first hoàn chỉnh** theo vòng: 
 **Đã kiểm chứng khi chạy thật (23/11/2026, Đợt 12):** image dựng từ `server/Dockerfile` mới (tag riêng `studysnap-ocr-check:dot12`, stack `studysnap-local` không đụng tới) có Tesseract với `eng osd vie`. Chạy `DeckIngestProcessor.pageText` đã build trong container: PDF có lớp chữ → `PDF_TEXT`, 10 ms, không gọi OCR; cùng trang chuyển thành ảnh (612×792 px, ~72 dpi, 0 ký tự lớp chữ) → `TESSERACT`, 0,59 s, đọc được phần lớn nội dung tiếng Việt nhưng có đoạn nhiễu. Ảnh chụp đề bài không dấu so với text OCR đó: 0,595 (`MEDIUM`), so với slide không liên quan: 0,186 (`LOW`).
 
 **Chưa kiểm chứng**
-- Đợt 12: migration `20261123090000_deck_kind_slide_text_source` chưa chạy trên Postgres local; stack `studysnap-local` chưa build lại; chưa tải PDF scan thật qua HTTP; chưa gọi `PATCH /decks/:id` thật; màn môn học (nút "Đổi loại") và nhãn "Ở {chương}"/"Bài tập" trên màn xác nhận chưa xem trên simulator; `match-eval` mới chạy trên 5 ca mẫu tự soạn, chưa có ảnh thật.
+- Đợt 12: OCR dự phòng bằng Claude CLI chưa chạy với Claude thật trong deck-worker (mới có unit test); migration `20261123090000_deck_kind_slide_text_source` chưa chạy trên Postgres local; stack `studysnap-local` chưa build lại; chưa tải PDF scan thật qua HTTP; chưa gọi `PATCH /decks/:id` thật; màn môn học (nút "Đổi loại") và nhãn "Ở {chương}"/"Bài tập" trên màn xác nhận chưa xem trên simulator; `match-eval` mới chạy trên 5 ca mẫu tự soạn, chưa có ảnh thật.
 - Đợt 11: chạm thật trên các nút (Lên/Xuống/Xoá/Thêm chương, chuyển môn, tab Danh sách/Sơ đồ) chưa thao tác trên simulator, mới xem màn và gọi API tương ứng; buổi gia sư đầy đủ tới `finish` thường (không dừng sớm) với Claude thật; đánh giá khi người học dừng lúc tiến trình đã thoát (đóng không đánh giá theo thiết kế); kéo/zoom sơ đồ quan hệ bằng chuột; IPA mới chưa cài lên iPhone.
 - OCR server trên app: chạm chọn "Claude Agent (server)" và dòng gợi ý của chế độ server chưa xem trên simulator (không tự động chạm được); luồng chụp gửi ảnh và lùi về Vision chưa chạy; migration SQLite v11 chưa chạy trên DB có capture thật (chỉ có unit test); ảnh chụp thật (chữ viết tay, bảng, công thức) chưa đo; IPA mới chưa cài lên iPhone.
 - Đăng nhập Codex từ `/admin` (device-auth chưa chạy thật) và một buổi học thật trên Codex.
@@ -49,7 +49,7 @@ StudySnap **chưa nghiệm thu là MVP iPhone-first hoàn chỉnh** theo vòng: 
 - IPA ký bằng personal team không dựng được từ `expo prebuild` mới (Push + App Group không hỗ trợ trên personal team); bản trong `../studysnap-ipa/` có từ 09/11. `client/ios` là thư mục sinh ra, không nằm trong git: `npx expo prebuild --platform ios`.
 
 **Bước tiếp theo cho chủ dự án**
-0. Đợt 12: gộp `worktree-dot12-capture-match` vào `demo`, sao lưu DB, build lại `api` + `deck-worker`; gửi ~20 ảnh thật kèm slide/trang đúng để đo bằng `match-eval`; quyết định có dùng Claude CLI làm OCR dự phòng cho trang scan không (mục 3, Đợt 12).
+0. Đợt 12: gộp `worktree-dot12-capture-match` vào `demo`, sao lưu DB, build lại `api` + `deck-worker`; gửi ~20 ảnh thật kèm slide/trang đúng để đo bằng `match-eval`; thử một PDF scan khó đọc để thấy `textSource: CLAUDE_CLI`.
 1. Build lại image `api` và `deck-worker` sau mỗi lần kéo code (xem [deployment](deployment.md)) và build lại app.
 2. Đăng nhập Codex trong `/admin` rồi chạy một buổi học trên Codex; chạy lại một buổi Claude để chắc không hồi quy. Muốn dùng Codex trên production thì bổ sung `CODEX_*`, `OPENAI_API_KEY` và volume `codex_home` vào `deploy/docker-compose.production.yml` (hiện mới có ở `docker-compose.yml` local).
 3. Mở `/admin` trên trình duyệt, kiểm tra các tab Gia sư AI, Dữ liệu và sơ đồ phiên.
@@ -90,7 +90,7 @@ Một yêu cầu chỉ ghi "đạt" khi có: nguồn đặc tả, OpenAPI/schema
 
 | Chủ đề | Quyết định |
 |---|---|
-| OCR trang tài liệu | Trang PDF không có lớp chữ (scan) được OCR một lần lúc ingest bằng Tesseract (`vie+eng`) trong deck-worker, text lưu vào `Slide.text`, `textSource` ghi nguồn. Claude CLI làm dự phòng: chờ chủ dự án duyệt (mục 3, Đợt 12). Quyết định 23/11/2026. |
+| OCR trang tài liệu | Trang PDF không có lớp chữ (scan) được OCR một lần lúc ingest bằng Tesseract (`vie+eng`) trong deck-worker, text lưu vào `Slide.text`, `textSource` ghi nguồn. Trang Tesseract vẫn đọc dưới 15 ký tự thì deck-worker nhờ Claude CLI (`haiku`) đọc, theo cổng quyền gia sư của chủ deck (`DECK_OCR_FALLBACK=CLAUDE_CLI`; local bật, production mặc định `NONE`). Quyết định 23/11/2026. |
 | Phạm vi khớp ảnh | Khớp trong tuần/chương đã chọn trước; điểm LOW thì tìm thêm trong cả môn. Vẫn không tự gắn (quyết định 23/11/2026). |
 | OCR Capture | Mặc định Apple Vision on-device. Người học có thể chọn OCR server qua Claude CLI (haiku); ảnh chỉ nằm trong bộ nhớ một lượt, không lưu; Capture chỉ nhận text (chủ dự án quyết định 17/11/2026). |
 | AI provider | Người dùng chọn provider bằng key riêng; có provider hệ thống mặc định. Bắt buộc mã hoá key và SSRF guard. |
@@ -155,7 +155,7 @@ Hạng mục chưa làm (post-MVP hoặc chờ đo):
 3. Nhãn tài liệu đổi bằng nút "Đổi loại" trên màn môn học sau khi tải lên, không chọn ngay lúc tải (lúc tải cần thêm cột vào hàng đợi upload SQLite). Server vẫn nhận `kind` khi upload. Deck đọc từ cache offline không có nhãn.
 4. Bỏ dấu khi khớp làm vài từ khác nghĩa trùng nhau ("cây" và "cậy"), nên slide không liên quan được thêm chút điểm; vẫn lấy điểm cao hơn giữa có dấu và không dấu.
 5. Tesseract chạy trên ảnh trang 150 dpi đã render cho slide; Tesseract lỗi hoặc thiếu thì trang giữ text rỗng, deck vẫn `READY` (ghi log `deck.ocrFailed`).
-6. **Chưa làm, cần chủ dự án quyết:** Claude CLI làm OCR dự phòng cho trang scan. Muốn có thì deck-worker phải nạp registry runtime và gắn volume đăng nhập `claude_home` của host (hiện chỉ `api` có), tức dùng gói Claude của host cho tài liệu của mọi thành viên, đụng điều khoản gói cá nhân. Đề xuất: chỉ làm khi đo thấy Tesseract kém trên tài liệu thật, và dùng `ANTHROPIC_API_KEY`.
+6. Chủ dự án duyệt (23/11) Claude CLI làm OCR dự phòng. Cách làm: chỉ cho trang Tesseract vẫn dưới 15 ký tự; chủ deck phải qua cùng cổng với OCR khi chụp (host mở gia sư cho thành viên và người đó tự bật), nếu không thì giữ text Tesseract. `deck-worker` gắn chung volume `claude_home` với `api`. Docker local bật sẵn (`DECK_OCR_FALLBACK=CLAUDE_CLI`), production mặc định `NONE` vì dùng gói đăng nhập cá nhân của host cho tài liệu thành viên có thể trái điều khoản; bật trên production thì nên dùng `ANTHROPIC_API_KEY`.
 
 **Quy tắc cho agent (17/11, [agent-rules](agent-rules.md) mục 6 và 8)**
 
@@ -216,6 +216,7 @@ Từ Đợt 3, app được thử trên iOS Simulator (Release), không cài iPh
 - 12c: tuần/chương cho điểm LOW thì xếp thêm slide READY của cả môn; ứng viên ngoài tuần có `outsideWeek`, `weekId`, `weekTitle`; `confirm` nhận slide của cùng môn.
 - 12d: `Deck.kind` (`LECTURE`/`EXERCISE`, migration `20261123090000_deck_kind_slide_text_source`), `PATCH /decks/:deckId`, `deckKind` trên ứng viên, gia sư thấy tiêu đề "Bài tập".
 - 12e: trang có dưới 15 ký tự lớp chữ được OCR bằng Tesseract (`TESSERACT_BIN`, gói `tesseract-ocr-vie` trong image), `Slide.textSource`.
+- 12f: Tesseract vẫn đọc dưới 15 ký tự thì gọi Claude CLI qua `ServerOcrService.readImage` (lõi tách ra từ `recognize`); `WorkerModule` nạp `ClaudeAgentModule` + `TutorRuntimeModule`; env `DECK_OCR_FALLBACK`; `textSource: CLAUDE_CLI`.
 - Sửa test: ca "miss" của `match-eval.test.ts` va chạm sau khi bỏ dấu ("cây" ~ "tin cậy"), commit riêng `650832e`.
 
 ## 5. Lỗi đã biết
