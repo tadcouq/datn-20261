@@ -1,10 +1,10 @@
 # StudySnap — hiện trạng và lịch sử
 
-Cập nhật gần nhất: **23/11/2026** (Đợt 12, đã gộp vào `demo`). Từ 17/11/2026 `demo` là nhánh làm việc chính: mọi việc commit lên `demo`, hạn chế tạo nhánh mới (quy tắc: [agent-rules](agent-rules.md) mục 1). `demo` xếp chồng trên `dot10-tutor-runtimes`, `dot9-tutor-roadmap`, rồi `v2-ai-test`.
+Cập nhật gần nhất: **25/11/2026** (ghi lộ trình Đợt 13–15; code mới nhất vẫn là Đợt 12, đã gộp vào `demo`). Từ 17/11/2026 `demo` là nhánh làm việc chính: mọi việc commit lên `demo`, hạn chế tạo nhánh mới (quy tắc: [agent-rules](agent-rules.md) mục 1). `demo` xếp chồng trên `dot10-tutor-runtimes`, `dot9-tutor-roadmap`, rồi `v2-ai-test`.
 
 Sơ đồ Archify (23/11/2026, kiểu `editorial` cho demo, dựng từ commit `73070c9`) nằm trong `archify/` ở checkout chính: `studysnap-runtime-architecture.html` (kiến trúc runtime), `studysnap-database-erd.html` (17 bảng, 175 cột, 20 khoá ngoại, sinh từ `schema.prisma`), `studysnap-db-dataflow.html` (luồng đọc/ghi DB), `studysnap-user-journey.html` (hành trình người học). Candidate JSON ở `archify/src-20261123/`, bản 17/11 ở `archify/old-20261117/`. Thư mục `archify/` không đưa vào git (`.gitignore`). Sau khi đổi Prisma schema, dựng lại ERD bằng cách sinh lại candidate từ `schema.prisma` rồi chạy `finalize`.
 
-Tài liệu liên quan: [README](../README.md), [kiến trúc](architecture.md), [phát triển](development.md), [triển khai](deployment.md).
+Tài liệu liên quan: [README](../README.md), [lộ trình Đợt 13–15](roadmap.md), [kiến trúc](architecture.md), [phát triển](development.md), [triển khai](deployment.md).
 
 ## 1. Hiện trạng
 
@@ -115,6 +115,7 @@ Một yêu cầu chỉ ghi "đạt" khi có: nguồn đặc tả, OpenAPI/schema
 | Tách repo | Giữ monorepo tới khi bảo vệ xong. Nếu tách: chốt OpenAPI làm nguồn sự thật, viết lại `server/Dockerfile` và compose/`deploy/`/`scripts/`, tách CI bằng `git filter-repo`. |
 
 Hạng mục chưa làm (post-MVP hoặc chờ đo):
+- Cốt lõi cho người học, Đợt 13–15 (khép vòng ôn, nối gia sư với thẻ, ôn thi): đã ghi ở [lộ trình](roadmap.md), chưa thiết kế, chờ chủ dự án báo bắt đầu.
 - Migration Photo v1 sang Card `PHOTO` (Photo v1 chạy song song). Nếu làm: Course "Chưa phân loại", `photos` → `Capture` + Card `PHOTO`, `review_logs` → `card_reviews` giữ timestamp/confidence/grade/step, không xoá bảng/file cũ cho tới khi kiểm chứng và có rollback.
 - `Highlight`, `StudyNote`, `AiUsage`, `CoursePack` (chưa có trong schema; Course Pack phải thiết kế lại vì nhóm đã gỡ).
 - Sync theo cursor, fallback chain giữa provider, ma trận capabilities, Share Extension, Android/web, embedding (chỉ làm nếu `match-eval` trên ảnh thật vẫn dưới mục tiêu); dataset ảnh thật cho `match-eval` và tỉ lệ Card được chấp nhận;
@@ -238,6 +239,7 @@ Từ Đợt 3, app được thử trên iOS Simulator (Release), không cài iPh
 
 ## 5. Lỗi đã biết
 
+- Vòng ôn (25/11, tìm bằng đọc mã, chưa tái hiện; chi tiết và hướng sửa ở [lộ trình](roadmap.md) Đợt 13): tab Tiến độ và widget không tính Card; ôn xong 10 thẻ báo hết dù còn thẻ đến hạn; thẻ đã duyệt không xem/sửa/bỏ được trên app; quá 500 thẻ `ACCEPTED` thì thẻ cũ nhất rơi khỏi lịch ôn trên máy.
 - `src/ai/codex-cli/codex.test.ts` "does not run the turn timer while a tool waits for the learner" đôi khi đỏ khi máy đang tải nặng (23/11: đỏ 1 lần trong lượt chạy toàn bộ, pass 3/3 khi chạy riêng; code Codex không đổi trong Đợt 12). Test dựa vào thời gian thật.
 - Simulator 23/11: app bị đăng xuất sau khi bị `simctl terminate` lúc đang chạy; nghi refresh token đã xoay trên server mà app chưa lưu. Chưa tái hiện có chủ đích.
 
