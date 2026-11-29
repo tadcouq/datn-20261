@@ -1,6 +1,9 @@
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsInt, IsISO8601, IsOptional, IsUUID, Max, Min, ValidateNested } from 'class-validator';
 
+/** Four fixed intervals (steps 0–3), then doubling steps up to the 365-day cap (Đợt 15). */
+export const MAX_REVIEW_STEP = 10;
+
 export const REVIEW_GRADES = ['remembered', 'blurred', 'forgot'] as const;
 
 export class DueCardsQueryDto {
@@ -32,12 +35,12 @@ export class ReviewEventDto {
 
   @IsInt()
   @Min(0)
-  @Max(3)
+  @Max(MAX_REVIEW_STEP)
   stepBefore!: number;
 
   @IsInt()
   @Min(0)
-  @Max(3)
+  @Max(MAX_REVIEW_STEP)
   stepAfter!: number;
 
   // Computed on the device: review intervals are a per-device setting the server does not know.

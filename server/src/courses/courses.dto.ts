@@ -8,6 +8,7 @@ import {
   IsDateString,
   IsEnum,
   IsInt,
+  IsISO8601,
   IsOptional,
   IsString,
   IsUUID,
@@ -70,6 +71,13 @@ export class UpdateCourseDto {
   @IsOptional()
   @IsEnum(CourseOrganization)
   organization?: CourseOrganization;
+
+  /** Calendar day (YYYY-MM-DD); null clears it. */
+  @IsOptional()
+  @ValidateIf((_dto, value) => value !== null)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsISO8601({ strict: true })
+  examDate?: string | null;
 }
 
 export class WeekTitleDto {

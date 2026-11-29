@@ -16,10 +16,10 @@ const PAGE_SIZE = 500;
 const OPEN_STATUSES = ['QUEUED', 'RUNNING'] as const;
 
 const weekInclude = {
-  week: { select: { id: true, index: true, title: true, course: { select: { id: true, title: true, code: true } } } }
+  week: { select: { id: true, index: true, title: true, course: { select: { id: true, title: true, code: true, examDate: true } } } }
 } as const;
 
-type WeekSummary = { id: string; index: number; title: string; course: { id: string; title: string; code: string | null } };
+type WeekSummary = { id: string; index: number; title: string; course: { id: string; title: string; code: string | null; examDate?: Date | null } };
 type CardWithWeek = Card & { week: WeekSummary };
 /** What a generation was made from: a capture, or a slide on its own (Đợt 14). */
 type GenerationSource = { captureId: string | null; slideId: string | null; slideIndex: number | null; weekId: string; takenAt: Date; week: WeekSummary };
@@ -313,7 +313,8 @@ export class CardsService {
   }
 
   private toWeek(week: WeekSummary) {
-    return { id: week.id, index: week.index, title: week.title, course: week.course };
+    const { examDate, ...course } = week.course;
+    return { id: week.id, index: week.index, title: week.title, course: { ...course, examDate: examDate ? examDate.toISOString().slice(0, 10) : null } };
   }
 
   private async findOwned(ownerId: string, cardId: string): Promise<CardWithWeek> {
