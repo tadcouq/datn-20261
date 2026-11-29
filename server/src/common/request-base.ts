@@ -18,6 +18,7 @@ export function withRequestBase<T>(base: string, action: () => T): T {
  */
 export function requestBaseMiddleware(prefix: string) {
   return (request: Request, _response: Response, next: NextFunction) => {
-    withRequestBase(`${request.protocol}://${request.get('host') ?? 'localhost'}/${prefix}`, next);
+    // Express 5: `host` keeps the port and reads X-Forwarded-Host when the proxy is trusted.
+    withRequestBase(`${request.protocol}://${request.host ?? 'localhost'}/${prefix}`, next);
   };
 }
