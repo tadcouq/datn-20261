@@ -7,15 +7,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { useFocusEffect } from 'expo-router';
-import { listDuePhotos, recordReview, type PhotoRecord } from '@/db/photo.repository';
+import { getProgressSnapshot, listDuePhotos, recordReview, type PhotoRecord } from '@/db/photo.repository';
 import type { CachedCard } from '@/domain/card-review';
 import type { ReviewRating } from '@/domain/review';
+import { afterAnswer } from '@/domain/review-session';
 import { listDueCachedCards, recordCardReview, syncCardReviews } from '@/queue/card-review-sync';
 import { useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 import { refreshReviewReminder } from '@/reminders/review-reminder';
 
-type ReviewItem = { kind: 'card'; id: string; card: CachedCard } | { kind: 'photo'; id: string; photo: PhotoRecord };
+type ReviewItem = { kind: 'card'; id: string; card: CachedCard; practice?: boolean } | { kind: 'photo'; id: string; photo: PhotoRecord; practice?: boolean };
 
 const SESSION_SIZE = 10;
 
@@ -38,7 +39,16 @@ export default function ReviewScreen() {
   const [confidence, setConfidence] = useState<number | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [canReveal, setCanReveal] = useState(false);
+  // Due items left after a session of 10 (D-08); null while counting.
+  const [remaining, setRemaining] = useState<number | null>(null);
   const current = queue[0];
+  const practice = current?.practice === true;
+
+  useEffect(() => {
+    if (loading || current) return;
+    setRemaining(null);
+    void getProgressSnapshot().then((snapshot) => setRemaining(snapshot.dueCount), () => setRemaining(0));
+  }, [loading, current]);
 
   const queueEmpty = useRef(true);
   queueEmpty.current = queue.length === 0;
@@ -60,18 +70,20 @@ export default function ReviewScreen() {
   }, [current?.id]);
 
   async function answer(rating: ReviewRating): Promise<void> {
-    if (!current || confidence === null || saving.current) return;
+    if (!current || (confidence === null && !current.practice) || saving.current) return;
     saving.current = true;
     setBusy(true);
     try {
-      if (current.kind === 'card') {
-        await recordCardReview({ card: current.card, confidence, rating, deviceEventId: Crypto.randomUUID() });
+      if (current.practice) {
+        // Practice only: the first answer already set the schedule.
+      } else if (current.kind === 'card') {
+        await recordCardReview({ card: current.card, confidence: confidence!, rating, deviceEventId: Crypto.randomUUID() });
         void syncCardReviews().catch(() => undefined);
       } else {
-        await recordReview({ id: Crypto.randomUUID(), photo: current.photo, confidence, rating });
+        await recordReview({ id: Crypto.randomUUID(), photo: current.photo, confidence: confidence!, rating });
       }
       void refreshReviewReminder().catch(() => undefined);
-      setQueue((items) => items.filter((item) => item.id !== current.id));
+      setQueue((items) => items[0]?.id === current.id ? afterAnswer(items, rating) : items);
       setConfidence(null);
       setRevealed(false);
     } catch {
@@ -83,6 +95,21 @@ export default function ReviewScreen() {
   }
 
   if (loading || error) return <DataState loading={loading} message={t("Không đọc được lịch ôn cục bộ.")} onRetry={() => void reload()} />;
+
+  if (!current && remaining === null) return <DataState loading message="" onRetry={() => void reload()} />;
+
+  if (!current && remaining) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.doneIcon}>✓</Text>
+        <Text style={styles.title}>{t("Xong một lượt ôn")}</Text>
+        <Text style={styles.description}>{t("Còn {0} thẻ đến hạn. Nghỉ một chút hoặc ôn tiếp.", { 0: remaining })}</Text>
+        <Pressable accessibilityRole="button" style={[styles.revealButton, styles.continueButton]} onPress={() => void reload()}>
+          <Text style={styles.revealText}>{t("Ôn tiếp")}</Text>
+        </Pressable>
+      </View>
+    );
+  }
 
   if (!current) {
     return (
@@ -96,7 +123,7 @@ export default function ReviewScreen() {
 
   return (
     <View style={styles.screen}>
-      <Text style={styles.progress}>{t("Còn {0} thẻ", { 0: queue.length })}</Text>
+      <Text style={styles.progress}>{practice ? t("Luyện lại thẻ vừa quên · không tính vào lịch ôn") : t("Còn {0} thẻ", { 0: queue.length })}</Text>
       <View style={styles.card}>
         {current.kind === 'card' ? (
           <ScrollView contentContainerStyle={styles.prompt}>
@@ -118,7 +145,25 @@ export default function ReviewScreen() {
         )}
       </View>
 
-      {!revealed ? (
+      {!revealed && practice ? (
+        <View style={styles.controls}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !canReveal }}
+            style={[styles.revealButton, !canReveal && styles.disabled]}
+            disabled={!canReveal}
+            onPress={() => setRevealed(true)}
+          >
+            <Text style={styles.revealText}>{!canReveal ? t("Dành 3 giây để nhớ lại…") : t("Lật thẻ")}</Text>
+          </Pressable>
+        </View>
+      ) : revealed && practice ? (
+        <View style={styles.controls}>
+          <Pressable accessibilityRole="button" disabled={busy} style={[styles.revealButton, busy && styles.disabled]} onPress={() => answer('remembered')}>
+            <Text style={styles.revealText}>{t("Tiếp")}</Text>
+          </Pressable>
+        </View>
+      ) : !revealed ? (
         <View style={styles.controls}>
           <Text style={styles.label}>{t("Bạn chắc mình nhớ đến mức nào?")}</Text>
           <View style={styles.confidenceRow}>
@@ -193,6 +238,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   confidenceTextSelected: { color: colors.onPrimary, fontWeight: '800' },
   revealButton: { minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.primary },
   revealText: { color: colors.onPrimary, fontSize: 16, fontWeight: '800' },
+  continueButton: { alignSelf: 'stretch', marginTop: 8, paddingHorizontal: 24 },
   disabled: { opacity: 0.45 },
   ratingRow: { flexDirection: 'row', gap: 8 },
   ratingButton: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
