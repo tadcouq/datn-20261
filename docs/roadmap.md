@@ -2,7 +2,7 @@
 
 Ghi ngày **25/11/2026**, rà từ `demo` commit `6302f7d`. Liên quan: [hiện trạng](status.md), [kiến trúc](architecture.md).
 
-**Trạng thái (29/11/2026): Đợt 13 có code và test, chờ chủ dự án kiểm thử** (chi tiết và lựa chọn của chủ dự án ở [hiện trạng](status.md)). Đợt 14 và 15 vẫn là đề xuất, chưa thiết kế. Các vấn đề dưới đây tìm được bằng **đọc mã, chưa tái hiện trên app**, nên đối chiếu lại với code trước khi làm. "Hướng gợi ý" chưa phải quyết định.
+**Trạng thái (29/11/2026): cả ba đợt có code và test.** Đợt 13 đã gộp vào `demo`; Đợt 14 và 15 ở nhánh `worktree-dot14-tutor-cards`. Lựa chọn của chủ dự án, phần đã chạy thật và phần chưa kiểm chứng ở [hiện trạng](status.md). Các vấn đề dưới đây tìm được bằng **đọc mã, chưa tái hiện trên app**, nên đối chiếu lại với code trước khi làm. "Hướng gợi ý" chưa phải quyết định.
 
 **Nhận định.** Phần nạp liệu và gia sư đã dày; vòng nhớ lại (ôn → biết chỗ yếu → học lại) còn hở. Khép vòng này trước khi thêm tính năng AI.
 
@@ -29,7 +29,9 @@ Câu hỏi mở:
 - Lần hỏi lại trong phiên có ghi `CardReview` và tính vào tỉ lệ nhớ không?
 - Quy tắc heatmap P-07 (Q2 trong [kiến trúc](architecture.md)) áp cho Card thế nào? Photo v1 giữ lại bao lâu trong phép tính?
 
-## Đợt 14 — Nối gia sư với thẻ
+## Đợt 14 — Nối gia sư với thẻ (có code 29/11)
+
+Đã chọn: gia sư viết thẻ nháp lúc `finish`; thẻ từ slide chạy bằng provider phía server; có form tự viết thẻ.
 
 | # | Vấn đề | Bằng chứng | Hướng gợi ý | Xong khi |
 |---|---|---|---|---|
@@ -43,7 +45,9 @@ Câu hỏi mở:
 - Thẻ từ gia sư do chính gia sư viết lúc `finish` (tốn hạn mức CLI) hay do AI provider của người học sinh sau?
 - Tránh tràn Draft inbox: trần số thẻ mỗi slide/buổi, khử trùng với thẻ đã có.
 
-## Đợt 15 — Ôn thi
+## Đợt 15 — Ôn thi (có code 29/11)
+
+Đã chọn: giãn lịch đơn giản (nhân đôi sau bước cuối, tối đa 365 ngày); mỗi môn một ngày thi; ôn trước hạn chỉ để luyện, không ghi.
 
 | # | Vấn đề | Bằng chứng | Hướng gợi ý | Xong khi |
 |---|---|---|---|---|
