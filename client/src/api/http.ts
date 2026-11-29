@@ -2,6 +2,7 @@ import { clearSession, getSession, saveSession, type Session } from '../auth/ses
 import { refreshStoredSession } from '../auth/refresh-session';
 
 import { getApiBaseUrl } from '../settings/developer';
+import { rebaseMediaUrls } from './media-url';
 import { withServerOperation } from '../settings/server-runtime';
 
 interface Envelope<T> {
@@ -73,7 +74,7 @@ export async function apiRequest<T>(
 
     const response = await fetch(`${baseUrl}${path}`, { ...init, headers });
     if (response.status === 204) return undefined as T;
-    if (response.ok) return (await response.json() as Envelope<T>).data;
+    if (response.ok) return rebaseMediaUrls((await response.json() as Envelope<T>).data, baseUrl);
 
     const error = await parseError(response);
     if (retry && session && error.status === 401 && error.code === 'AUTH_ACCESS_EXPIRED') {

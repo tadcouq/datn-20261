@@ -16,6 +16,7 @@ export const envSchema = z.object({
   CORS_ORIGINS: z.string().default(''),
   ADMIN_EMAILS: z.string().default(''),
   S3_ENDPOINT: z.string().url(),
+  // Unused since image links go through the API (GET /media); still accepted so older env files validate.
   S3_PUBLIC_ENDPOINT: z.string().url().optional(),
   S3_REGION: z.string().min(1).default('us-east-1'),
   S3_BUCKET: z.string().min(3),

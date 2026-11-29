@@ -7,6 +7,20 @@ export function normalizeApiUrl(value: string): string {
   return url.toString().replace(/\/+$/, '');
 }
 
+const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
+
+/**
+ * The app may use plain HTTP only on the local network (ATS NSAllowsLocalNetworking): IP addresses, one-word
+ * names and .local. A full domain name over HTTP, such as a Tailscale name, is blocked by iOS before it is sent.
+ */
+export function httpBlockedHint(baseUrl: string): string | null {
+  let url: URL;
+  try { url = new URL(baseUrl); } catch { return null; }
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (url.protocol !== 'http:' || IPV4.test(host) || host.includes(':') || !host.includes('.') || host.endsWith('.local')) return null;
+  return 'iOS chặn HTTP tới tên miền đầy đủ. Dùng https:// (với Tailscale: chạy scripts/tailscale-https.sh trên máy server) hoặc dùng địa chỉ IP.';
+}
+
 export interface ConnectionCheck {
   name: string;
   url: string;
@@ -35,7 +49,9 @@ export async function checkConnection(baseUrl: string, fetcher: typeof fetch = f
       }
       return { name: check.name, url, ok: true, latencyMs: Date.now() - start, message: 'Đã kết nối', checkedAt: new Date().toISOString() };
     } catch (error) {
-      return { name: check.name, url, ok: false, latencyMs: Date.now() - start, message: controller.signal.aborted ? 'Hết thời gian chờ' : error instanceof Error ? error.message : 'Không kết nối được', checkedAt: new Date().toISOString() };
+      const message = controller.signal.aborted ? 'Hết thời gian chờ' : error instanceof Error ? error.message : 'Không kết nối được';
+      const hint = httpBlockedHint(base);
+      return { name: check.name, url, ok: false, latencyMs: Date.now() - start, message: hint ? `${message}. ${hint}` : message, checkedAt: new Date().toISOString() };
     } finally { clearTimeout(timer); }
   }));
 }

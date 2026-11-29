@@ -7,15 +7,16 @@ import {
   PutObjectCommand,
   S3Client
 } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import type { Readable } from 'node:stream';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { requestBase } from '../common/request-base';
 import type { Environment } from '../config/env';
+import { mediaQuery } from './media-url';
 
 @Injectable()
 export class StorageService {
   private readonly client: S3Client;
-  private readonly signingClient: S3Client;
   private readonly bucket: string;
 
   constructor(private readonly config: ConfigService<Environment, true>) {
@@ -30,10 +31,6 @@ export class StorageService {
     };
     this.client = new S3Client({
       endpoint: config.get('S3_ENDPOINT', { infer: true }),
-      ...sharedOptions
-    });
-    this.signingClient = new S3Client({
-      endpoint: config.get('S3_PUBLIC_ENDPOINT', { infer: true }) ?? config.get('S3_ENDPOINT', { infer: true }),
       ...sharedOptions
     });
   }
@@ -93,11 +90,19 @@ export class StorageService {
     return removed;
   }
 
-  signedGetUrl(key: string): Promise<string> {
-    return getSignedUrl(
-      this.signingClient,
-      new GetObjectCommand({ Bucket: this.bucket, Key: key }),
-      { expiresIn: this.config.get('SIGNED_URL_TTL_SECONDS', { infer: true }) }
-    );
+  /** The object as a stream, for GET /media. */
+  async stream(key: string): Promise<{ body: Readable; contentType: string | undefined }> {
+    const response = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+    if (!response.Body) throw new Error(`Object has no body: ${key}`);
+    return { body: response.Body as Readable, contentType: response.ContentType };
+  }
+
+  /**
+   * A short-lived link to the object through the API (GET /media), on the address the caller used. Outside a
+   * request the link is relative to the API prefix; the app resolves it against its own server address.
+   */
+  async signedGetUrl(key: string): Promise<string> {
+    const query = mediaQuery(key, this.config.get('SIGNED_URL_TTL_SECONDS', { infer: true }), this.config.get('JWT_ACCESS_SECRET', { infer: true }));
+    return `${requestBase() ?? `/${this.config.get('API_PREFIX', { infer: true })}`}/media?${query}`;
   }
 }
