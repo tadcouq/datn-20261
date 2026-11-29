@@ -1,4 +1,6 @@
 import { DataState } from '@/components/DataState';
+import { SlideViewer, type SlideView } from '@/components/SlideViewer';
+import { getSlideImageUrl } from '@/api/slides';
 import { useLocalResource } from '@/components/useLocalResource';
 import { Alert } from '@/platform/alert';
 import { t } from '@/i18n/core';
@@ -41,6 +43,7 @@ export default function ReviewScreen() {
   const [canReveal, setCanReveal] = useState(false);
   // Due items left after a session of 10 (D-08); null while counting.
   const [remaining, setRemaining] = useState<number | null>(null);
+  const [viewing, setViewing] = useState<SlideView | null>(null);
   const current = queue[0];
   const practice = current?.practice === true;
 
@@ -94,6 +97,16 @@ export default function ReviewScreen() {
     }
   }
 
+  async function openSource(card: CachedCard): Promise<void> {
+    if (!card.slideId) return;
+    try {
+      const { url } = await getSlideImageUrl(card.slideId);
+      setViewing({ uri: url, caption: `${card.courseTitle} · ${card.weekTitle}` });
+    } catch {
+      Alert.alert(t('Chưa mở được slide'), t('Cần kết nối với máy chủ để xem slide nguồn.'));
+    }
+  }
+
   if (loading || error) return <DataState loading={loading} message={t("Không đọc được lịch ôn cục bộ.")} onRetry={() => void reload()} />;
 
   if (!current && remaining === null) return <DataState loading message="" onRetry={() => void reload()} />;
@@ -133,6 +146,9 @@ export default function ReviewScreen() {
               <View style={styles.divider} />
               <Text style={styles.answer}>{current.card.back}</Text>
               {current.card.sourceQuote ? <Text style={styles.quote}>“{current.card.sourceQuote}”</Text> : null}
+              {current.card.slideId ? <Pressable accessibilityRole="button" hitSlop={8} style={styles.sourceLink} onPress={() => void openSource(current.card)}>
+                <Text style={styles.sourceText}>{t('Xem slide nguồn')}</Text>
+              </Pressable> : null}
             </>}
           </ScrollView>
         ) : revealed ? (
@@ -200,6 +216,7 @@ export default function ReviewScreen() {
           </View>
         </View>
       )}
+      <SlideViewer slide={viewing} onClose={() => setViewing(null)} />
     </View>
   );
 }
@@ -225,6 +242,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   divider: { alignSelf: 'stretch', height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   answer: { color: colors.text, fontSize: 18, lineHeight: 26, textAlign: 'center' },
   quote: { color: colors.muted, fontStyle: 'italic', lineHeight: 20, textAlign: 'center' },
+  sourceLink: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
+  sourceText: { color: colors.primary, fontWeight: '700' },
   image: { flex: 1, width: '100%' },
   controls: { gap: 12 },
   title: { color: colors.text, fontSize: 23, fontWeight: '800', textAlign: 'center' },

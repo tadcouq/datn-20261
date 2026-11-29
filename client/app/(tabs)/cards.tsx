@@ -7,6 +7,7 @@ import { ApiError } from '@/api/http';
 import { DataState } from '@/components/DataState';
 import { Button, Card, EmptyState, Icon, StatusBadge } from '@/components/ui';
 import { useLocalResource } from '@/components/useLocalResource';
+import { AcceptedCards } from '@/features/cards/AcceptedCards';
 import { aiErrorMessage, describeActiveProvider, isProviderSetupError } from '@/domain/ai-provider';
 import { CARD_BACK_MAX, CARD_FRONT_MAX, cardEdits, groupInboxByWeek, isGenerationActive, shouldPoll } from '@/domain/card-inbox';
 import { t } from '@/i18n/core';
@@ -20,8 +21,22 @@ interface Inbox { cards: StudyCard[]; generations: CardGeneration[]; provider: A
 
 const POLL_MS = 3000;
 
-/** Draft inbox across Weeks: AI drafts wait here for Accept, Edit + Accept or Reject. */
+/** Drafts to review, or the accepted cards already in the review schedule. */
 export default function CardsScreen() {
+  useLanguage();
+  const styles = useThemedStyles(createStyles);
+  const [view, setView] = useState<'DRAFT' | 'ACCEPTED'>('DRAFT');
+  return <View style={styles.screen}>
+    <View style={styles.segment}>
+      <Button label={t('Nháp')} variant={view === 'DRAFT' ? 'primary' : 'outline'} onPress={() => setView('DRAFT')} style={styles.flex} />
+      <Button label={t('Đã duyệt')} variant={view === 'ACCEPTED' ? 'primary' : 'outline'} onPress={() => setView('ACCEPTED')} style={styles.flex} />
+    </View>
+    {view === 'DRAFT' ? <DraftInbox /> : <AcceptedCards />}
+  </View>;
+}
+
+/** Draft inbox across Weeks: AI drafts wait here for Accept, Edit + Accept or Reject. */
+function DraftInbox() {
   useLanguage();
   const router = useRouter();
   const { colors } = useAppTheme();
@@ -217,6 +232,7 @@ export default function CardsScreen() {
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { width: '100%', maxWidth: 860, alignSelf: 'center', gap: 12, padding: 16 },
+  segment: { flexDirection: 'row', gap: 8, width: '100%', maxWidth: 860, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 12 },
   header: { gap: 8, paddingTop: 8 },
   headerTitle: { color: colors.text, fontSize: 20, fontWeight: '900' },
   card: { gap: 10 },

@@ -6,6 +6,7 @@ import {
   type SharedCard, type SharedCourseDetail, type SharedDeck, type SharedSlide
 } from '@/api/shared';
 import { DataState } from '@/components/DataState';
+import { SlideViewer, type SlideView } from '@/components/SlideViewer';
 import { Card } from '@/components/ui';
 import { slidesOfDeck } from '@/domain/deck-slides';
 import { chooseWeekId } from '@/features/course-selection';
@@ -25,6 +26,7 @@ export default function SharedCourseScreen() {
   const [weekId, setWeekId] = useState<string | null>(null);
   const [decks, setDecks] = useState<SharedDeck[]>([]);
   const [slides, setSlides] = useState<SharedSlide[]>([]);
+  const [viewing, setViewing] = useState<SlideView | null>(null);
   const [cards, setCards] = useState<SharedCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -109,10 +111,16 @@ export default function SharedCourseScreen() {
         {decks.map((deck) => <Card key={deck.id}>
           <Text style={styles.deckTitle}>{deck.fileName}</Text>
           <Text style={styles.caption}>{deck.slideCount} {t('slide')}</Text>
-          <View style={styles.slideGrid}>{slidesOfDeck(slides, deck.id).map((slide) => <View key={slide.id} style={styles.slideCell}>
+          <View style={styles.slideGrid}>{slidesOfDeck(slides, deck.id).map((slide) => <Pressable
+            key={slide.id}
+            accessibilityRole="button"
+            accessibilityLabel={t('Mở slide {n}', { n: slide.index })}
+            onPress={() => setViewing({ uri: slide.thumbnailUrl, caption: `${deck.fileName} · ${t('Slide {n}', { n: slide.index })}` })}
+            style={styles.slideCell}
+          >
             <Image source={{ uri: slide.thumbnailUrl }} style={styles.thumbnail} resizeMode="cover" />
             <Text style={styles.slideNumber}>{slide.index}</Text>
-          </View>)}</View>
+          </Pressable>)}</View>
         </Card>)}
       </> : null}
       {weekId ? <Text style={styles.sectionTitle}>{t('Thẻ đã duyệt')}</Text> : null}
@@ -122,6 +130,7 @@ export default function SharedCourseScreen() {
         <Text style={styles.cardBack}>{card.back}</Text>
       </Card>)}
     </ScrollView>
+    <SlideViewer slide={viewing} onClose={() => setViewing(null)} />
   </>;
 }
 

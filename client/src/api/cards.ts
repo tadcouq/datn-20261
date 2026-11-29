@@ -1,3 +1,4 @@
+import { collectPages } from '../domain/card-review';
 import type { AppleRuntime, DeviceCard, DeviceErrorCode } from '../domain/device-cards';
 import { apiRequest } from './http';
 
@@ -68,12 +69,21 @@ export interface DeviceDraftsResult {
   cards: StudyCard[];
 }
 
-export function listCards(query: { state?: CardState; weekId?: string } = {}): Promise<StudyCard[]> {
+/** Server page size of GET /cards. */
+export const CARD_PAGE_SIZE = 500;
+
+export function listCards(query: { state?: CardState; weekId?: string; cursor?: string } = {}): Promise<StudyCard[]> {
   const params = new URLSearchParams();
   if (query.state) params.set('state', query.state);
   if (query.weekId) params.set('weekId', query.weekId);
+  if (query.cursor) params.set('cursor', query.cursor);
   const search = params.toString();
   return apiRequest(`/cards${search ? `?${search}` : ''}`);
+}
+
+/** Every card in the state, page by page (newest first). */
+export function listAllCards(state: CardState): Promise<StudyCard[]> {
+  return collectPages((cursor) => listCards({ state, cursor }), CARD_PAGE_SIZE);
 }
 
 /** Latest generation job per capture that is still pending or failed. */
