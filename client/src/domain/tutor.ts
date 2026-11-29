@@ -15,7 +15,8 @@ export interface TutorNode { key: string; title: string; status: TutorNodeStatus
 export interface TutorPreferences { summary: string; minutes: number | null; depth: string; quizStyle: string; notes: string | null }
 /** The tutor's rating of a session, written with `finish`. */
 export interface TutorAssessment { understanding: number; strengths: string[]; weaknesses: string[]; reviewed?: { recalled: string[]; forgotten: string[] } }
-export interface TutorEnding { by: 'tutor' | 'learner'; recap: string | null; nextSteps: string[]; assessment: TutorAssessment | null }
+/** `cards`: draft cards the tutor wrote at finish, waiting in the Card tab. */
+export interface TutorEnding { by: 'tutor' | 'learner'; recap: string | null; nextSteps: string[]; assessment: TutorAssessment | null; cards: number }
 
 export type TimelineItem =
   | { type: 'goal'; seq: number; goal: string }
@@ -87,7 +88,7 @@ export function reduceTutor(events: TutorEvent[]): TutorState {
         state.ending = true;
         break;
       case 'ended':
-        state.ended = { by: p.by === 'tutor' ? 'tutor' : 'learner', recap: text(p.recap) || null, nextSteps: strings(p.nextSteps), assessment: parseAssessment(p.assessment) };
+        state.ended = { by: p.by === 'tutor' ? 'tutor' : 'learner', recap: text(p.recap) || null, nextSteps: strings(p.nextSteps), assessment: parseAssessment(p.assessment), cards: typeof p.cards === 'number' && p.cards > 0 ? p.cards : 0 };
         state.ending = false;
         break;
       case 'tool_call': {

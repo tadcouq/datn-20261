@@ -637,5 +637,8 @@
   "Bỏ thẻ khỏi lịch ôn?": "Drop this card from the schedule?",
   "Thẻ sẽ không xuất hiện khi ôn nữa. Lịch sử ôn của thẻ vẫn được giữ.": "The card will no longer come up in reviews. Its review history is kept.",
   "Bỏ thẻ": "Drop card",
-  "{0} thẻ đang ôn": "{0} cards in the schedule"
+  "{0} thẻ đang ôn": "{0} cards in the schedule",
+  "Gia sư đã viết {0} thẻ nháp cho các điểm cần ôn. Duyệt chúng trong tab Card.": "The tutor wrote {0} draft cards for the points to review. Review them in the Card tab.",
+  "Mở thẻ nháp": "Open drafts",
+  "Từ gia sư": "From the tutor"
 }

@@ -40,7 +40,10 @@ describe('reduceTutor', () => {
 
   it('records the end of a lesson and drops any open question', () => {
     const state = reduceTutor([...LESSON, ev(11, 'ended', { by: 'tutor', recap: 'Xong', nextSteps: ['Ôn lại'] })]);
-    assert.deepEqual(state.ended, { by: 'tutor', recap: 'Xong', nextSteps: ['Ôn lại'], assessment: null });
+    assert.deepEqual(state.ended, { by: 'tutor', recap: 'Xong', nextSteps: ['Ôn lại'], assessment: null, cards: 0 });
+    const withCards = reduceTutor([...LESSON, ev(11, 'ended', { by: 'tutor', recap: 'Xong', nextSteps: [], cards: 3 })]);
+    assert.equal(withCards.ended?.cards, 3);
+    assert.equal(reduceTutor([...LESSON, ev(11, 'ended', { by: 'tutor', cards: 'many' })]).ended?.cards, 0);
     assert.equal(state.pending, null);
   });
 
@@ -52,7 +55,7 @@ describe('reduceTutor', () => {
   it('reads the tutor assessment from the ended event and ignores malformed ones', () => {
     const assessment = { understanding: 4, strengths: ['Tính được MSE'], weaknesses: ['Quên chia n'], reviewed: { recalled: ['R²'], forgotten: [] } };
     const state = reduceTutor([...LESSON, ev(11, 'ended', { by: 'learner', recap: 'Dừng sớm', nextSteps: [], assessment })]);
-    assert.deepEqual(state.ended, { by: 'learner', recap: 'Dừng sớm', nextSteps: [], assessment });
+    assert.deepEqual(state.ended, { by: 'learner', recap: 'Dừng sớm', nextSteps: [], assessment, cards: 0 });
     assert.equal(reduceTutor([ev(1, 'ended', { by: 'tutor', assessment: { understanding: 9, strengths: [], weaknesses: [] } })]).ended?.assessment, null);
     assert.equal(reduceTutor([ev(1, 'ended', { by: 'learner' })]).ended?.assessment, null);
   });

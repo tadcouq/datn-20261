@@ -18,6 +18,7 @@ import { nextPhase } from './phases';
 import { validatePlan } from './plan-graph';
 import { loadSystemPrompt } from './prompts';
 import { publicView, TUTOR_TOOLS, type TutorTool } from './tool-schemas';
+import { writeTutorCards } from './tutor-cards';
 
 export interface TutorActor { id: string; email: string }
 export interface TutorAnswer { toolCallId: string; answer: string; confidence?: number; thinking?: string }
@@ -403,7 +404,14 @@ export class TutorService implements OnModuleDestroy {
       if (live.ending) clearTimeout(live.ending);
       live.ending = null;
       await this.prisma.tutorSession.update({ where: { id: sessionId }, data: { status: 'ENDED', endedAt: new Date(), assessment: value.assessment } });
-      await this.append(sessionId, 'ended', { by, recap: value.recap, nextSteps: value.nextSteps, assessment: value.assessment });
+      // The session ends even if the cards cannot be stored; they are a bonus, not the lesson.
+      const cards = await writeTutorCards(this.prisma, {
+        sessionId, ownerId: session.ownerId, weekId: session.weekId, runtime: session.runtime, cards: value.cards ?? []
+      }).catch((error: unknown) => {
+        this.logger.warn(`Tutor cards for ${sessionId} not stored: ${error instanceof Error ? error.message : String(error)}`);
+        return 0;
+      });
+      await this.append(sessionId, 'ended', { by, recap: value.recap, nextSteps: value.nextSteps, assessment: value.assessment, cards });
     }
     if (!answered) return { text: JSON.stringify({ ok: true }) };
     if (live.pending.has(toolCallId)) {
