@@ -1,6 +1,6 @@
 # StudySnap — hiện trạng và lịch sử
 
-Cập nhật gần nhất: **29/11/2026** (Đợt 13 đã gộp vào `demo`; Đợt 14 nối gia sư với thẻ và Đợt 15 ôn thi ở nhánh `worktree-dot14-tutor-cards`, chờ chủ dự án gộp). Từ 17/11/2026 `demo` là nhánh làm việc chính: mọi việc commit lên `demo`, hạn chế tạo nhánh mới (quy tắc: [agent-rules](agent-rules.md) mục 1). `demo` xếp chồng trên `dot10-tutor-runtimes`, `dot9-tutor-roadmap`, rồi `v2-ai-test`.
+Cập nhật gần nhất: **29/11/2026** (Đợt 13 đã gộp vào `demo`; Đợt 14 nối gia sư với thẻ, Đợt 15 ôn thi và Đợt 16 ảnh qua API + Tailscale/HTTPS ở nhánh `worktree-dot14-tutor-cards`, chờ chủ dự án gộp). Từ 17/11/2026 `demo` là nhánh làm việc chính: mọi việc commit lên `demo`, hạn chế tạo nhánh mới (quy tắc: [agent-rules](agent-rules.md) mục 1). `demo` xếp chồng trên `dot10-tutor-runtimes`, `dot9-tutor-roadmap`, rồi `v2-ai-test`.
 
 Sơ đồ Archify (23/11/2026, kiểu `editorial` cho demo, dựng từ commit `73070c9`) nằm trong `archify/` ở checkout chính: `studysnap-runtime-architecture.html` (kiến trúc runtime), `studysnap-database-erd.html` (17 bảng, 175 cột, 20 khoá ngoại, sinh từ `schema.prisma`), `studysnap-db-dataflow.html` (luồng đọc/ghi DB), `studysnap-user-journey.html` (hành trình người học). Candidate JSON ở `archify/src-20261123/`, bản 17/11 ở `archify/old-20261117/`. Thư mục `archify/` không đưa vào git (`.gitignore`). Sau khi đổi Prisma schema, dựng lại ERD bằng cách sinh lại candidate từ `schema.prisma` rồi chạy `finalize`.
 
@@ -19,11 +19,11 @@ StudySnap **chưa nghiệm thu là MVP iPhone-first hoàn chỉnh** theo vòng: 
 - Chia sẻ môn học chỉ đọc trong server; trang `/admin` (Tổng quan, Gia sư AI, Phiên gia sư, Dữ liệu kèm sơ đồ quan hệ DB) và `/status`.
 - Nhóm, mã mời, chia sẻ ảnh và báo cáo vi phạm đã gỡ (Đợt 8.2). Baseline v1 (Photo v1, progress, nhắc ôn) vẫn chạy song song; ảnh cũ xem ở Cài đặt → Thư viện ảnh cũ.
 
-**Test tự động (29/11/2026, Đợt 15):** server 391, client 155; `pnpm test` và `pnpm typecheck` ở gốc repo đều pass.
+**Test tự động (29/11/2026, Đợt 16):** server 396, client 158; `pnpm test` và `pnpm typecheck` ở gốc repo đều pass.
 
 **Đã kiểm chứng khi chạy thật (13/11/2026):** Docker rebuild (Claude CLI 2.1.311, codex-cli 0.163.0 trong image); migration tới `20261113100000_tutor_runtime` trên Postgres local; API admin DB và `admin/runtimes*` qua HTTP; simulator iPhone 17 (iOS 27.2, Xcode 27.2): tab Môn học, màn tạo môn, nhãn "Quay lại", lộ trình toàn màn hình, khối lộ trình trên màn môn học, nhãn runtime trên thẻ gia sư, lộ trình ghim trong chat; `StudySnap-unsigned.ipa` đã đóng gói lại. Trước đó: smoke API Đợt 3–8 trên Docker local, buổi gia sư thật với Claude (Đợt 7).
 
-**Graphify (29/11/2026): cần dựng lại (code-only).** Đợt 13–15 thêm component/feature/screen mới (`SlideViewer`, `features/cards/AcceptedCards`, `domain/review-session`, `tutor/tutor-cards`, `app/cards/new`, `domain/exam`), đổi contract và Prisma schema; chạy `graphify update .` trong checkout của `demo` sau khi gộp Đợt 14–15. Graph hiện có là `.claude/graphify-out-dot12/` ở checkout chính, dựng ngày 23/11 bằng `graphify update .` từ `worktree-dot12-capture-match` (= `demo` + Đợt 12): 398 file, 2.805 node, 6.046 cạnh, 118 cộng đồng. Phần tài liệu (`docs/`, `README.md`) chưa vào graph; muốn có thì chạy `/graphify . --update` (tốn token LLM, chủ dự án quyết định). `.claude/graphify-out-dot10/` và `graphify-out/` ở gốc là graph cũ, không dùng. Quy tắc dùng: [agent-rules](agent-rules.md) mục 6.
+**Graphify (29/11/2026): cần dựng lại (code-only).** Đợt 13–15 thêm component/feature/screen mới (`SlideViewer`, `features/cards/AcceptedCards`, `domain/review-session`, `tutor/tutor-cards`, `app/cards/new`, `domain/exam`, `storage/media.controller`, `common/request-base`), đổi contract và Prisma schema; chạy `graphify update .` trong checkout của `demo` sau khi gộp Đợt 14–16. Graph hiện có là `.claude/graphify-out-dot12/` ở checkout chính, dựng ngày 23/11 bằng `graphify update .` từ `worktree-dot12-capture-match` (= `demo` + Đợt 12): 398 file, 2.805 node, 6.046 cạnh, 118 cộng đồng. Phần tài liệu (`docs/`, `README.md`) chưa vào graph; muốn có thì chạy `/graphify . --update` (tốn token LLM, chủ dự án quyết định). `.claude/graphify-out-dot10/` và `graphify-out/` ở gốc là graph cũ, không dùng. Quy tắc dùng: [agent-rules](agent-rules.md) mục 6.
 
 **Đã kiểm chứng khi chạy thật (17/11/2026, OCR server):** image `api` build lại; container thử trên Docker local gọi `POST /v1/captures/ocr` với ảnh PNG chữ tiếng Việt: 200 sau 4,75 s, chữ đúng nguyên văn, `source: CLAUDE_CLI`; thành viên chưa được mở gia sư nhận 403 `TUTOR_NOT_OFFERED`; PDF nhận 400 `OCR_IMAGE_INVALID`; `ocrSource: CLAUDE_CLI` qua được validation khi tạo Capture. Sau đó stack `studysnap-local` (`api`, `deck-worker`) build lại từ nhánh OCR, `health/ready` đạt, OCR trên image mới 200 sau 3,3 s. Simulator iPhone 17 (Release): thẻ "Nhận dạng chữ trong ảnh" hiện ở cuối màn AI provider, mặc định Apple Vision; migration v11 chạy trên DB có sẵn của simulator (bảng `capture_jobs` rỗng). IPA unsigned mới: `../studysnap-ipa/StudySnap-unsigned-ocr-20261117.ipa` (API `http://10.75.236.231:3000/v1`); `StudySnap-unsigned.ipa` ngày 13/11 giữ nguyên.
 
@@ -61,7 +61,10 @@ StudySnap **chưa nghiệm thu là MVP iPhone-first hoàn chỉnh** theo vòng: 
 - Simulator iPhone 17 (Release): app mở, migration SQLite v14 chạy trên DB có sẵn (`card_cache` có `course_id`, `course_exam_date`, bước 0–10).
 - IPA unsigned: `../studysnap-ipa/StudySnap-unsigned-dot15-20261129.ipa` (Đợt 13–15, API `http://192.168.1.16:3000/v1`).
 
+**Đã kiểm chứng khi chạy thật (29/11/2026, Đợt 16):** `api` build lại. Đăng nhập rồi đọc slide qua ba địa chỉ `http://localhost:3000/v1`, `http://192.168.1.16:3000/v1` (LAN) và `http://100.115.64.47:3000/v1` (IP Tailscale): mỗi lần `thumbnailUrl` và ảnh đầy đủ mang đúng địa chỉ đã gọi, tải về 200 `image/jpeg`. Gửi kèm `X-Forwarded-Proto: https` và `X-Forwarded-Host: macbook.tail056eab.ts.net` (như `tailscale serve`): liên kết thành `https://macbook.tail056eab.ts.net/v1/media?…` (lần đầu còn `localhost:3000` vì đọc `Host`, đã sửa sang `request.host` của Express 5). Liên kết bị sửa → 403 `MEDIA_LINK_INVALID`. Simulator: bản Release mới mở được. IPA: `../studysnap-ipa/StudySnap-unsigned-dot16-20261129.ipa` (Đợt 13–16, API `http://192.168.1.16:3000/v1`).
+
 **Chưa kiểm chứng**
+- Đợt 16: `scripts/tailscale-https.sh` chưa chạy (chủ dự án chọn tự bật); HTTPS thật qua `tailscale serve` chưa thử; iPhone thật qua Tailscale chưa thử; ATS có cho HTTP tới IP Tailscale `100.x` không chưa rõ; thông báo "iOS chặn HTTP…" ở màn kiểm tra kết nối chưa xem trên app.
 - Đợt 14: buổi gia sư thật kết thúc kèm `cards` (chỉ có test với CLI giả; chưa đo gia sư có viết thẻ tốt và trích đúng nguồn không); các màn mới chưa chạm thử: "Tự viết thẻ", nút trong viewer slide, nhãn "Từ gia sư", "Học lại với gia sư".
 - Đợt 15: màn ôn lọc theo môn, dòng ngày thi, "Ôn trước hạn để luyện thi", ô ngày thi ở "Sửa môn học" chưa chạm thử; lịch giãn chỉ có unit test.
 - Đợt 13: các màn mới chưa được chạm thử (máy không có công cụ tự chạm Simulator): ôn quá 10 thẻ → "Xong một lượt ôn" → "Ôn tiếp"; thẻ "Quên" quay lại "Luyện lại"; "Xem slide nguồn"; tab Card "Nháp | Đã duyệt" (sửa, bỏ); tab Tiến độ có số liệu thẻ; chạm thumbnail mở slide; widget trên màn hình chính; iPhone thật.
@@ -210,6 +213,12 @@ Hạng mục chưa làm (post-MVP hoặc chờ đo):
 4. Lọc chỉ theo môn (chưa theo tuần/chương); lọc theo môn thì không có ảnh Photo v1.
 5. **Thứ tự triển khai:** server phải lên bản Đợt 15 trước app. Server cũ từ chối bước > 3 (422), outbox trên máy sẽ bỏ lô đó.
 
+**Đợt 16 (29/11, ảnh qua API, Tailscale/HTTPS)** — chủ dự án đã chọn: ảnh đi qua API; chỉ viết script và tài liệu cho `tailscale serve`, không bật trên máy; giữ màn đổi máy chủ, thêm hướng dẫn lỗi. Còn chờ duyệt:
+
+1. Liên kết ảnh ký HMAC bằng khoá suy từ `JWT_ACCESS_SECRET` (đổi secret thì liên kết cũ hết hiệu lực, chỉ sống 300 giây); không cần đăng nhập để tải ảnh khi có liên kết; `/media` không tính rate limit.
+2. Ngoài môi trường production, API tin `X-Forwarded-*` từ loopback và mạng riêng (để `tailscale serve`/Docker hoạt động). Ai trong mạng riêng giả header thì chỉ đổi được liên kết trả về cho chính họ.
+3. `MEDIA_DOMAIN` và block MinIO trong Caddy của production chưa gỡ (không còn dùng cho ảnh); gói `@aws-sdk/s3-request-presigner` còn trong dependency dù không dùng.
+
 **Quy tắc cho agent (17/11, [agent-rules](agent-rules.md) mục 6 và 8)**
 
 1. Agent làm trong worktree chỉ ghi chú "có cần build lại graphify không" và để lại lệnh; không tự build lại ở checkout chính. Bản build tài liệu (tốn token LLM) luôn do chủ dự án quyết định.
@@ -289,6 +298,11 @@ Từ Đợt 3, app được thử trên iOS Simulator (Release), không cài iPh
 **Đợt 15 (29/11, cùng nhánh).** Ôn thi:
 - `Course.examDate` (migration `20261129090000_course_exam_date`), đặt/xoá qua `PATCH /courses/:id`, trả kèm môn và `week.course` của thẻ; lượt ôn nhận bước tới 10.
 - App: lịch giãn (`cardInterval`, tự tin 4–5), SQLite v14 (bỏ giới hạn bước 0–3, thêm `course_id`, `course_exam_date` vào `card_cache`), màn ôn lọc theo môn, dòng ngày thi và số thẻ chưa vững (`domain/exam.ts`), "Ôn trước hạn để luyện thi" (không ghi), ô ngày thi ở "Sửa môn học".
+
+**Đợt 16 (29/11, cùng nhánh).** Ảnh không phụ thuộc địa chỉ server:
+- Nguyên nhân lỗi khi thử bằng IP: stack local ký ảnh bằng `S3_PUBLIC_ENDPOINT=http://localhost:19000`, nên iPhone gọi API bằng IP vẫn nhận ảnh trỏ về localhost; IP LAN của Mac đổi theo mạng nên URL đóng trong IPA hay hỏng; HTTP tới tên `.ts.net` bị ATS chặn.
+- `GET /v1/media?k&e&s` (`storage/media.controller.ts`, `media-url.ts`) stream ảnh từ MinIO; `StorageService.signedGetUrl` trả liên kết này trên địa chỉ người gọi (`common/request-base.ts`, AsyncLocalStorage). App gắn lại gốc liên kết theo địa chỉ máy chủ (`api/media-url.ts` trong `apiRequest`), và màn kiểm tra kết nối báo khi HTTP tới tên miền đầy đủ bị iOS chặn (`httpBlockedHint`).
+- `scripts/tailscale-https.sh` bật/tắt `tailscale serve` cho API; bỏ `S3_PUBLIC_ENDPOINT` khỏi compose local.
 
 ## 5. Lỗi đã biết
 

@@ -12,14 +12,24 @@ bước build dừng với lỗi nếu thiếu tool.
 | Lệnh | `scripts/setup-server.sh production` |
 | Compose | `deploy/docker-compose.production.yml` (postgres, redis, minio, server, deck-worker, caddy) |
 | URL API cho app | `https://<API_DOMAIN>/v1` |
-| Ảnh/thumbnail (presigned) | `https://<MEDIA_DOMAIN>` |
+| Ảnh/thumbnail | Qua API: `https://<API_DOMAIN>/v1/media?…` (từ 29/11/2026; `MEDIA_DOMAIN` không còn được dùng cho ảnh) |
 | TLS | Caddy tự lấy chứng chỉ Let's Encrypt |
 | Secret | Script sinh bằng `openssl rand`, ghi `deploy/.env.production` (mode 600, git-ignored) |
 | Tài khoản | Không seed; người dùng tự đăng ký trong app |
 | Trang trạng thái | `https://<API_DOMAIN>/status?token=<STATUS_PAGE_TOKEN>` |
 | Trang quản trị | `https://<API_DOMAIN>/admin` (email trong `ADMIN_EMAILS`) |
 
-iPhone thật phải dùng domain, vì presigned URL của thumbnail được ký bằng `S3_PUBLIC_ENDPOINT`.
+Ảnh slide và thumbnail đi qua API (`GET /v1/media`, liên kết ký HMAC ngắn hạn) trên đúng địa chỉ app đang gọi, nên
+iPhone chỉ cần tới được API. `deploy/docker-compose.production.yml` vẫn đòi `MEDIA_DOMAIN` và Caddy vẫn có block cho
+MinIO; giữ nguyên được, hoặc bỏ ở lần sửa deploy sau.
+
+### Máy self-host trong tailnet (Tailscale)
+
+Không có domain công khai thì dùng HTTPS của Tailscale: trên máy chạy API, `scripts/tailscale-https.sh` chạy
+`tailscale serve --bg http://localhost:3000` và in `https://<máy>.<tailnet>.ts.net/v1` (chứng chỉ do Tailscale cấp,
+chỉ máy trong tailnet truy cập được; không phải Funnel). Cần bật MagicDNS và HTTPS Certificates trong trang quản trị
+Tailscale. Tắt bằng `scripts/tailscale-https.sh off`. API tin `X-Forwarded-*` từ proxy cục bộ (loopback, mạng
+riêng), nên liên kết ảnh mang đúng tên `.ts.net`; app cũng tự gắn lại gốc liên kết theo địa chỉ máy chủ của nó.
 
 ## 2. Cài đặt trên Linux
 
