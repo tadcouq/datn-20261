@@ -25,6 +25,8 @@ export interface CourseSummary {
   organization?: CourseOrganization;
   /** Readable by every other member of the server (FULL and PHOTO_NOTES only). */
   sharedWithServer: boolean;
+  /** YYYY-MM-DD; servers before Đợt 15 do not send it. */
+  examDate?: string | null;
   currentWeekId: string | null;
   /** Null for a course organised by chapters. */
   currentWeekIndex: number | null;
@@ -61,7 +63,7 @@ export function getCourse(courseId: string): Promise<CourseDetail> {
 }
 
 /** Renames a course; a blank code clears it. */
-export function updateCourseInfo(courseId: string, input: { title: string; code: string }): Promise<CourseDetail> {
+export function updateCourseInfo(courseId: string, input: { title: string; code: string; examDate?: string | null }): Promise<CourseDetail> {
   return apiRequest(`/courses/${encodeURIComponent(courseId)}`, { method: 'PATCH', body: JSON.stringify(input) });
 }
 

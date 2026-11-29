@@ -65,11 +65,22 @@ const toEvent = (row: OutboxRow): CardReviewEvent => ({
   nextReviewAt: row.next_review_at
 });
 
-export async function listDueCachedCards(now = new Date().toISOString(), limit = 50): Promise<CachedCard[]> {
+/** Due cards, earliest first; `courseId` narrows them to one course (Đợt 15). */
+export async function listDueCachedCards(now = new Date().toISOString(), limit = 50, courseId?: string): Promise<CachedCard[]> {
   const database = await getDatabase();
   const rows = await database.getAllAsync<CardRow>(
-    'SELECT * FROM card_cache WHERE next_review_at <= ? ORDER BY next_review_at ASC, id ASC LIMIT ?',
-    now, limit
+    `SELECT * FROM card_cache WHERE next_review_at <= ?${courseId ? ' AND course_id = ?' : ''} ORDER BY next_review_at ASC, id ASC LIMIT ?`,
+    ...(courseId ? [now, courseId, limit] : [now, limit])
+  );
+  return rows.map(mapCard);
+}
+
+/** Every cached card, or those of one course: for the course list, the exam summary and reviewing ahead. */
+export async function listCachedCards(courseId?: string): Promise<CachedCard[]> {
+  const database = await getDatabase();
+  const rows = await database.getAllAsync<CardRow>(
+    `SELECT * FROM card_cache${courseId ? ' WHERE course_id = ?' : ''} ORDER BY next_review_at ASC, id ASC`,
+    ...(courseId ? [courseId] : [])
   );
   return rows.map(mapCard);
 }

@@ -8,6 +8,7 @@ import { cacheCourseDetail, removeCachedCourse } from '@/db/course.repository';
 import { t } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
 import { Alert } from '@/platform/alert';
+import { syncCardReviews } from '@/queue/card-review-sync';
 import { useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 
@@ -26,6 +27,7 @@ export default function EditCourseScreen() {
   const [busy, setBusy] = useState(false);
   const [title, setTitle] = useState('');
   const [code, setCode] = useState('');
+  const [examDate, setExamDate] = useState('');
 
   const load = useCallback(() => {
     setFailed(false);
@@ -33,6 +35,7 @@ export default function EditCourseScreen() {
       setCourse(loaded);
       setTitle(loaded.title);
       setCode(loaded.code ?? '');
+      setExamDate(loaded.examDate ?? '');
     }).catch(() => setFailed(true));
   }, [courseId]);
   useEffect(() => { load(); }, [load]);
@@ -40,8 +43,10 @@ export default function EditCourseScreen() {
   async function save(): Promise<void> {
     setBusy(true);
     try {
-      const updated = await updateCourseInfo(courseId, { title: title.trim(), code: code.trim() });
+      const updated = await updateCourseInfo(courseId, { title: title.trim(), code: code.trim(), examDate: examDate.trim() || null });
       await cacheCourseDetail(updated);
+      // Cached cards carry the exam date for the review screen.
+      void syncCardReviews().catch(() => undefined);
       router.back();
     } catch (cause) {
       Alert.alert(t('Chưa lưu được'), messageOf(cause));
@@ -68,7 +73,8 @@ export default function EditCourseScreen() {
   const header = <Stack.Screen options={{ headerShown: true, title: t('Sửa môn học') }} />;
   if (failed) return <>{header}<DataState loading={false} message={t('Không tải được môn học.')} onRetry={load} /></>;
   if (!course) return <>{header}<DataState loading message="" onRetry={load} /></>;
-  const unchanged = title.trim() === course.title && code.trim() === (course.code ?? '');
+  const examValid = !examDate.trim() || /^\d{4}-\d{2}-\d{2}$/.test(examDate.trim());
+  const unchanged = title.trim() === course.title && code.trim() === (course.code ?? '') && examDate.trim() === (course.examDate ?? '');
 
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     {header}
@@ -95,7 +101,19 @@ export default function EditCourseScreen() {
           placeholderTextColor={colors.muted}
           style={styles.input}
         />
-        <Button label={t('Lưu thay đổi')} icon="checkmark" loading={busy} disabled={busy || !title.trim() || unchanged} onPress={() => void save()} />
+        <Text style={styles.label}>{t('Ngày thi (không bắt buộc)')}</Text>
+        <TextInput
+          accessibilityLabel={t('Ngày thi (không bắt buộc)')}
+          value={examDate}
+          onChangeText={setExamDate}
+          placeholder="YYYY-MM-DD"
+          maxLength={10}
+          editable={!busy}
+          placeholderTextColor={colors.muted}
+          style={styles.input}
+        />
+        {!examValid ? <Text style={styles.error}>{t('Nhập ngày theo dạng YYYY-MM-DD, hoặc để trống.')}</Text> : null}
+        <Button label={t('Lưu thay đổi')} icon="checkmark" loading={busy} disabled={busy || !title.trim() || unchanged || !examValid} onPress={() => void save()} />
       </Card>
       <Button label={t('Xoá môn học')} icon="trash" variant="danger" disabled={busy} onPress={remove} />
     </ScrollView>
@@ -106,5 +124,6 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   flex: { flex: 1, backgroundColor: colors.background },
   container: { gap: 12, padding: 16, paddingBottom: 40 },
   label: { color: colors.text, fontWeight: '800' },
+  error: { color: colors.danger },
   input: { minHeight: 48, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: colors.border, color: colors.text, backgroundColor: colors.surface }
 });
