@@ -214,6 +214,25 @@ export const COURSE_CHAPTERS_V12_SQL: readonly string[] = [
   `
 ];
 
+/**
+ * Migration v13 (Đợt 13): card_review_log keeps every card review on the device after the outbox
+ * is pushed, so the Progress tab can count card reviews; reviews still in the outbox seed it.
+ * card_cache.slide_id lets a card being reviewed open its source slide.
+ */
+export const CARD_REVIEW_LOG_V13_SQL = `
+  CREATE TABLE IF NOT EXISTS card_review_log (
+    device_event_id TEXT PRIMARY KEY NOT NULL,
+    card_id TEXT NOT NULL,
+    reviewed_at TEXT NOT NULL,
+    confidence INTEGER NOT NULL CHECK(confidence BETWEEN 1 AND 5),
+    grade TEXT NOT NULL CHECK(grade IN ('remembered', 'blurred', 'forgot'))
+  );
+  CREATE INDEX IF NOT EXISTS card_review_log_reviewed_idx ON card_review_log(reviewed_at);
+  INSERT OR IGNORE INTO card_review_log (device_event_id, card_id, reviewed_at, confidence, grade)
+    SELECT device_event_id, card_id, reviewed_at, confidence, grade FROM card_review_outbox;
+  ALTER TABLE card_cache ADD COLUMN slide_id TEXT;
+`;
+
 export interface UserScopedDatabase {
   getAllAsync<T>(source: string, ...params: unknown[]): Promise<T[]>;
   runAsync(source: string, ...params: unknown[]): Promise<unknown>;
@@ -234,6 +253,7 @@ export async function clearUserScopedRows(database: UserScopedDatabase): Promise
     );
     uris = rows.map((row) => row.local_uri);
     for (const table of [
+      'card_review_log',
       'card_review_outbox',
       'card_cache',
       'capture_jobs',

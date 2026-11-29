@@ -33,3 +33,59 @@ export function toLocalDate(date: Date): string {
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
+
+export interface ProgressDay {
+  localDate: string;
+  captureCount: number;
+  processed: boolean;
+}
+
+export interface ProgressSnapshot {
+  days: ProgressDay[];
+  dueCount: number;
+  weeklyReviewCount: number;
+  weeklyRecallPercent: number | null;
+  weeklyCalibrationPercent: number | null;
+  softStreakDays: number;
+}
+
+export interface ProgressReview {
+  confidence: number;
+  rating: ReviewRating;
+  reviewedAt: string;
+}
+
+/** Photo v1 and Card reviews counted together; a day with a card review is a done day on the calendar. */
+export function summarizeProgress(input: {
+  photoDays: ProgressDay[];
+  photoReviews: ProgressReview[];
+  cardReviews: ProgressReview[];
+  dueCount: number;
+}, now: Date): ProgressSnapshot {
+  const weekStart = new Date(now);
+  weekStart.setHours(0, 0, 0, 0);
+  weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+
+  const reviews = [...input.photoReviews, ...input.cardReviews];
+  const weekly = reviews.filter((review) => new Date(review.reviewedAt) >= weekStart);
+  const remembered = weekly.filter((review) => review.rating === 'remembered').length;
+
+  const days = new Map(input.photoDays.map((day) => [day.localDate, { ...day }]));
+  for (const review of input.cardReviews) {
+    const localDate = toLocalDate(new Date(review.reviewedAt));
+    const day = days.get(localDate) ?? { localDate, captureCount: 0, processed: false };
+    day.processed = true;
+    days.set(localDate, day);
+  }
+  const activityDates = new Set(input.photoDays.map((day) => day.localDate));
+  for (const review of reviews) activityDates.add(toLocalDate(new Date(review.reviewedAt)));
+
+  return {
+    days: [...days.values()],
+    dueCount: input.dueCount,
+    weeklyReviewCount: weekly.length,
+    weeklyRecallPercent: weekly.length ? Math.round((remembered / weekly.length) * 100) : null,
+    weeklyCalibrationPercent: calculateCalibrationPercent(weekly),
+    softStreakDays: calculateSoftStreak(activityDates, now)
+  };
+}

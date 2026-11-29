@@ -100,7 +100,7 @@ function buildCalendar(snapshot?: ProgressSnapshot) {
     const future = date > today;
     const captureCount = value?.captureCount ?? 0;
     const processed = Boolean(value?.processed);
-    const state = future ? t("chưa tới") : !captureCount ? t("không chụp") : processed ? t("đã xử lý lại") : t("chưa xử lý lại");
+    const state = future ? t("chưa tới") : !captureCount ? (processed ? t("đã ôn thẻ") : t("không chụp")) : processed ? t("đã xử lý lại") : t("chưa xử lý lại");
     return {
       localDate,
       day: date.getDate(),

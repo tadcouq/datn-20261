@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { CAPTURE_CONFIRM_V8_SQL, CAPTURE_JOBS_V7_SQL, CAPTURE_OCR_SOURCE_V11_SQL, CARD_REVIEW_V9_SQL, COURSE_CHAPTERS_V12_SQL, clearUserScopedRows, DECK_CACHE_V6_SQL, SERVER_SCOPED_V10_SQL, shouldClearForSessionOwner, type UserScopedDatabase } from './user-scoped-data';
+import { CAPTURE_CONFIRM_V8_SQL, CAPTURE_JOBS_V7_SQL, CAPTURE_OCR_SOURCE_V11_SQL, CARD_REVIEW_V9_SQL, CARD_REVIEW_LOG_V13_SQL, COURSE_CHAPTERS_V12_SQL, clearUserScopedRows, DECK_CACHE_V6_SQL, SERVER_SCOPED_V10_SQL, shouldClearForSessionOwner, type UserScopedDatabase } from './user-scoped-data';
 
 function openDatabase(): { sql: DatabaseSync; database: UserScopedDatabase } {
   const sql = new DatabaseSync(':memory:');
@@ -16,6 +16,7 @@ function openDatabase(): { sql: DatabaseSync; database: UserScopedDatabase } {
   sql.exec(CAPTURE_JOBS_V7_SQL);
   sql.exec(CARD_REVIEW_V9_SQL);
   for (const statement of SERVER_SCOPED_V10_SQL) sql.exec(statement);
+  sql.exec(CARD_REVIEW_LOG_V13_SQL);
   const database: UserScopedDatabase = {
     async getAllAsync<T>(source: string, ...params: unknown[]) {
       return sql.prepare(source).all(...(params as [])) as T[];
@@ -109,6 +110,8 @@ it('clears every account-scoped table, keeps device photos and returns deck and 
       VALUES ('card-1', 'week-1', 'ML', 'Tuần 1', 'Q', 'A', 'now', 'now');
     INSERT INTO card_review_outbox (device_event_id, card_id, reviewed_at, confidence, grade, step_before, step_after, next_review_at, next_attempt_at)
       VALUES ('ev-1', 'card-1', 'now', 3, 'remembered', 0, 1, 'later', 'now');
+    INSERT INTO card_review_log (device_event_id, card_id, reviewed_at, confidence, grade)
+      VALUES ('ev-0', 'card-1', 'now', 3, 'remembered');
   `);
   sql.exec(DECK_CACHE_V6_SQL);
   sql.exec(deckRow('READY'));
@@ -118,7 +121,7 @@ it('clears every account-scoped table, keeps device photos and returns deck and 
     'file:///docs/slide-captures/c.jpg'
   ]);
 
-  for (const table of ['card_review_outbox', 'card_cache', 'capture_jobs', 'course_cache', 'course_week_cache', 'deck_cache', 'deck_upload_jobs']) {
+  for (const table of ['card_review_log', 'card_review_outbox', 'card_cache', 'capture_jobs', 'course_cache', 'course_week_cache', 'deck_cache', 'deck_upload_jobs']) {
     assert.equal((sql.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n, 0, table);
   }
   assert.equal((sql.prepare('SELECT COUNT(*) AS n FROM photos').get() as { n: number }).n, 1);
@@ -193,4 +196,22 @@ it('v7 capture outbox rejects unknown OCR sources and match statuses', () => {
   insert('NONE', null);
   assert.throws(() => insert('SERVER', null), /CHECK constraint failed/);
   assert.throws(() => insert('NONE', 'AUTO'), /CHECK constraint failed/);
+});
+
+it('v13 keeps a review log seeded from the outbox and gives cached cards a slide', () => {
+  const sql = new DatabaseSync(':memory:');
+  sql.exec(CARD_REVIEW_V9_SQL);
+  sql.exec(`
+    INSERT INTO card_cache (id, week_id, course_title, week_title, front, back, next_review_at, cached_at)
+      VALUES ('card-1', 'week-1', 'ML', 'Tuần 1', 'Q', 'A', 'now', 'now');
+    INSERT INTO card_review_outbox (device_event_id, card_id, reviewed_at, confidence, grade, step_before, step_after, next_review_at, next_attempt_at)
+      VALUES ('ev-1', 'card-1', '2026-11-28T08:00:00.000Z', 4, 'forgot', 1, 0, 'later', 'now');
+  `);
+  sql.exec(CARD_REVIEW_LOG_V13_SQL);
+
+  assert.deepEqual({ ...(sql.prepare('SELECT * FROM card_review_log').get() as object) }, {
+    device_event_id: 'ev-1', card_id: 'card-1', reviewed_at: '2026-11-28T08:00:00.000Z', confidence: 4, grade: 'forgot'
+  });
+  assert.equal((sql.prepare('SELECT slide_id FROM card_cache').get() as { slide_id: string | null }).slide_id, null);
+  assert.throws(() => sql.exec(`INSERT INTO card_review_log VALUES ('ev-2', 'card-1', 'now', 3, 'maybe')`), /CHECK constraint failed/);
 });

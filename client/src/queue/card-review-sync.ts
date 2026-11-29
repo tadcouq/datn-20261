@@ -2,6 +2,7 @@ import { listCards } from '../api/cards';
 import { getSession } from '../auth/session';
 import { syncReviews } from '../api/reviews';
 import { getDatabase } from '../db/database';
+import { refreshReviewWidget } from '../widgets/publish';
 import { buildCardCache, reviewCard, type CachedCard, type CardReviewEvent } from '../domain/card-review';
 import type { ReviewRating } from '../domain/review';
 import { withServerOperation } from '../settings/server-runtime';
@@ -98,7 +99,13 @@ export async function recordCardReview(input: {
       'UPDATE card_cache SET review_step = ?, next_review_at = ? WHERE id = ?',
       schedule.reviewStep, schedule.nextReviewAt, event.cardId
     );
+    // Kept after the outbox is pushed: the Progress tab reads it.
+    await database.runAsync(
+      'INSERT INTO card_review_log (device_event_id, card_id, reviewed_at, confidence, grade) VALUES (?, ?, ?, ?, ?)',
+      event.deviceEventId, event.cardId, event.reviewedAt, event.confidence, event.grade
+    );
   });
+  void refreshReviewWidget().catch(() => undefined);
 }
 
 /** Dev only: makes every cached card due now, so the review flow can be tested without waiting a day. */
@@ -167,6 +174,8 @@ async function pushAndRefresh(): Promise<CardReviewSyncResult> {
   }
 
   const refreshed = authFailed ? false : await refreshCardCache().then(() => true, () => false);
+  // The cache sets the widget's due counts (new, edited or dropped cards).
+  if (refreshed) void refreshReviewWidget().catch(() => undefined);
   const pending = await database.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM card_review_outbox');
   return { pushed, dropped, pending: pending?.n ?? 0, refreshed };
 }

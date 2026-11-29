@@ -619,5 +619,6 @@
   "Slide của tài liệu sẽ bị xoá; ảnh chụp đã gắn vào các slide này quay về chưa gắn slide, thẻ ôn vẫn giữ.": "Its slides will be deleted; photos linked to them go back to unlinked, cards are kept.",
   "Bỏ tệp \"{a}\"?": "Discard \"{a}\"?",
   "Tệp chưa lên server; bỏ thì xoá khỏi hàng đợi trên máy.": "The file has not reached the server; discarding removes it from the queue on this device.",
-  "Xoá tài liệu": "Delete file"
+  "Xoá tài liệu": "Delete file",
+  "đã ôn thẻ": "cards reviewed"
 }
