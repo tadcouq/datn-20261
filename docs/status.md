@@ -1,6 +1,6 @@
 # StudySnap — hiện trạng và lịch sử
 
-Cập nhật gần nhất: **29/11/2026** (Đợt 13 khép vòng ôn, nhánh `worktree-docs-roadmap-dot13-15`, chờ chủ dự án gộp vào `demo`; Đợt 12 đã gộp). Từ 17/11/2026 `demo` là nhánh làm việc chính: mọi việc commit lên `demo`, hạn chế tạo nhánh mới (quy tắc: [agent-rules](agent-rules.md) mục 1). `demo` xếp chồng trên `dot10-tutor-runtimes`, `dot9-tutor-roadmap`, rồi `v2-ai-test`.
+Cập nhật gần nhất: **29/11/2026** (Đợt 13 đã gộp vào `demo`; Đợt 14 nối gia sư với thẻ và Đợt 15 ôn thi ở nhánh `worktree-dot14-tutor-cards`, chờ chủ dự án gộp). Từ 17/11/2026 `demo` là nhánh làm việc chính: mọi việc commit lên `demo`, hạn chế tạo nhánh mới (quy tắc: [agent-rules](agent-rules.md) mục 1). `demo` xếp chồng trên `dot10-tutor-runtimes`, `dot9-tutor-roadmap`, rồi `v2-ai-test`.
 
 Sơ đồ Archify (23/11/2026, kiểu `editorial` cho demo, dựng từ commit `73070c9`) nằm trong `archify/` ở checkout chính: `studysnap-runtime-architecture.html` (kiến trúc runtime), `studysnap-database-erd.html` (17 bảng, 175 cột, 20 khoá ngoại, sinh từ `schema.prisma`), `studysnap-db-dataflow.html` (luồng đọc/ghi DB), `studysnap-user-journey.html` (hành trình người học). Candidate JSON ở `archify/src-20261123/`, bản 17/11 ở `archify/old-20261117/`. Thư mục `archify/` không đưa vào git (`.gitignore`). Sau khi đổi Prisma schema, dựng lại ERD bằng cách sinh lại candidate từ `schema.prisma` rồi chạy `finalize`.
 
@@ -19,11 +19,11 @@ StudySnap **chưa nghiệm thu là MVP iPhone-first hoàn chỉnh** theo vòng: 
 - Chia sẻ môn học chỉ đọc trong server; trang `/admin` (Tổng quan, Gia sư AI, Phiên gia sư, Dữ liệu kèm sơ đồ quan hệ DB) và `/status`.
 - Nhóm, mã mời, chia sẻ ảnh và báo cáo vi phạm đã gỡ (Đợt 8.2). Baseline v1 (Photo v1, progress, nhắc ôn) vẫn chạy song song; ảnh cũ xem ở Cài đặt → Thư viện ảnh cũ.
 
-**Test tự động (29/11/2026, Đợt 13):** server 377, client 148; `pnpm test` và `pnpm typecheck` ở gốc repo đều pass.
+**Test tự động (29/11/2026, Đợt 15):** server 391, client 155; `pnpm test` và `pnpm typecheck` ở gốc repo đều pass.
 
 **Đã kiểm chứng khi chạy thật (13/11/2026):** Docker rebuild (Claude CLI 2.1.311, codex-cli 0.163.0 trong image); migration tới `20261113100000_tutor_runtime` trên Postgres local; API admin DB và `admin/runtimes*` qua HTTP; simulator iPhone 17 (iOS 27.2, Xcode 27.2): tab Môn học, màn tạo môn, nhãn "Quay lại", lộ trình toàn màn hình, khối lộ trình trên màn môn học, nhãn runtime trên thẻ gia sư, lộ trình ghim trong chat; `StudySnap-unsigned.ipa` đã đóng gói lại. Trước đó: smoke API Đợt 3–8 trên Docker local, buổi gia sư thật với Claude (Đợt 7).
 
-**Graphify (29/11/2026): cần dựng lại (code-only).** Đợt 13 thêm component/feature mới (`SlideViewer`, `features/cards/AcceptedCards`, `domain/review-session`) và đổi contract; chạy `graphify update .` trong checkout của `demo` sau khi gộp Đợt 13. Graph hiện có là `.claude/graphify-out-dot12/` ở checkout chính, dựng ngày 23/11 bằng `graphify update .` từ `worktree-dot12-capture-match` (= `demo` + Đợt 12): 398 file, 2.805 node, 6.046 cạnh, 118 cộng đồng. Phần tài liệu (`docs/`, `README.md`) chưa vào graph; muốn có thì chạy `/graphify . --update` (tốn token LLM, chủ dự án quyết định). `.claude/graphify-out-dot10/` và `graphify-out/` ở gốc là graph cũ, không dùng. Quy tắc dùng: [agent-rules](agent-rules.md) mục 6.
+**Graphify (29/11/2026): cần dựng lại (code-only).** Đợt 13–15 thêm component/feature/screen mới (`SlideViewer`, `features/cards/AcceptedCards`, `domain/review-session`, `tutor/tutor-cards`, `app/cards/new`, `domain/exam`), đổi contract và Prisma schema; chạy `graphify update .` trong checkout của `demo` sau khi gộp Đợt 14–15. Graph hiện có là `.claude/graphify-out-dot12/` ở checkout chính, dựng ngày 23/11 bằng `graphify update .` từ `worktree-dot12-capture-match` (= `demo` + Đợt 12): 398 file, 2.805 node, 6.046 cạnh, 118 cộng đồng. Phần tài liệu (`docs/`, `README.md`) chưa vào graph; muốn có thì chạy `/graphify . --update` (tốn token LLM, chủ dự án quyết định). `.claude/graphify-out-dot10/` và `graphify-out/` ở gốc là graph cũ, không dùng. Quy tắc dùng: [agent-rules](agent-rules.md) mục 6.
 
 **Đã kiểm chứng khi chạy thật (17/11/2026, OCR server):** image `api` build lại; container thử trên Docker local gọi `POST /v1/captures/ocr` với ảnh PNG chữ tiếng Việt: 200 sau 4,75 s, chữ đúng nguyên văn, `source: CLAUDE_CLI`; thành viên chưa được mở gia sư nhận 403 `TUTOR_NOT_OFFERED`; PDF nhận 400 `OCR_IMAGE_INVALID`; `ocrSource: CLAUDE_CLI` qua được validation khi tạo Capture. Sau đó stack `studysnap-local` (`api`, `deck-worker`) build lại từ nhánh OCR, `health/ready` đạt, OCR trên image mới 200 sau 3,3 s. Simulator iPhone 17 (Release): thẻ "Nhận dạng chữ trong ảnh" hiện ở cuối màn AI provider, mặc định Apple Vision; migration v11 chạy trên DB có sẵn của simulator (bảng `capture_jobs` rỗng). IPA unsigned mới: `../studysnap-ipa/StudySnap-unsigned-ocr-20261117.ipa` (API `http://10.75.236.231:3000/v1`); `StudySnap-unsigned.ipa` ngày 13/11 giữ nguyên.
 
@@ -55,7 +55,15 @@ StudySnap **chưa nghiệm thu là MVP iPhone-first hoàn chỉnh** theo vòng: 
 - Simulator iPhone 17 (Release từ nhánh Đợt 13): app mở tới màn đăng nhập; migration SQLite v13 chạy trên DB có sẵn (17 môn trong cache): `schema_migrations` tới 13, có `card_review_log`, `card_cache.slide_id`.
 - IPA unsigned: `../studysnap-ipa/StudySnap-unsigned-dot13-20261129.ipa` (API `http://192.168.1.16:3000/v1`).
 
+**Đã kiểm chứng khi chạy thật (29/11/2026, Đợt 14–15):** sao lưu `~/studysnap-backups/studysnap-20261129-before-dot14-15.dump`; `api` + `deck-worker` build lại từ nhánh `worktree-dot14-tutor-cards` (gia sư bật), migration `20261129090000_course_exam_date` chạy, cột `courses.exam_date` có. Qua HTTP:
+- Đợt 15: `PATCH /courses/:id` `examDate: "2026-12-20"` → 200, sai định dạng → 422; `GET /cards` trả `week.course.examDate`; `POST /reviews/sync` bước 3→4 → `accepted: 1`, bước 11 → 422.
+- Đợt 14: `POST /weeks/:weekId/cards` → 201 `ACCEPTED`, `generator: MANUAL`; slide của môn khác → 404 `SLIDE_NOT_FOUND`; chữ trống → 422. Owner dùng Apple Intelligence → `POST /slides/:id/cards/generate` 409 `CARD_SLIDE_ON_DEVICE_UNSUPPORTED`. Tài khoản thử `dot14-verify@example.com` (provider hệ thống `FAKE`): 202 `QUEUED`, gọi lại khi đang chạy → 409 `CARD_GENERATION_IN_PROGRESS`, worker ghi thẻ nháp có `slideId`, `captureId` rỗng; sinh lại thì lô mới thay lô cũ (vẫn 1 thẻ).
+- Simulator iPhone 17 (Release): app mở, migration SQLite v14 chạy trên DB có sẵn (`card_cache` có `course_id`, `course_exam_date`, bước 0–10).
+- IPA unsigned: `../studysnap-ipa/StudySnap-unsigned-dot15-20261129.ipa` (Đợt 13–15, API `http://192.168.1.16:3000/v1`).
+
 **Chưa kiểm chứng**
+- Đợt 14: buổi gia sư thật kết thúc kèm `cards` (chỉ có test với CLI giả; chưa đo gia sư có viết thẻ tốt và trích đúng nguồn không); các màn mới chưa chạm thử: "Tự viết thẻ", nút trong viewer slide, nhãn "Từ gia sư", "Học lại với gia sư".
+- Đợt 15: màn ôn lọc theo môn, dòng ngày thi, "Ôn trước hạn để luyện thi", ô ngày thi ở "Sửa môn học" chưa chạm thử; lịch giãn chỉ có unit test.
 - Đợt 13: các màn mới chưa được chạm thử (máy không có công cụ tự chạm Simulator): ôn quá 10 thẻ → "Xong một lượt ôn" → "Ôn tiếp"; thẻ "Quên" quay lại "Luyện lại"; "Xem slide nguồn"; tab Card "Nháp | Đã duyệt" (sửa, bỏ); tab Tiến độ có số liệu thẻ; chạm thumbnail mở slide; widget trên màn hình chính; iPhone thật.
 - Đợt 12: màn "Sửa môn học" chưa xem trên simulator (DB đã dọn, không còn môn để mở); sideload IPA lên iPhone thật do chủ dự án làm; tài liệu scan thật của môn học (mới thử file tự tạo); dự phòng Claude với thành viên không phải admin; màn môn học (nút "Đổi loại") và nhãn "Ở {chương}"/"Bài tập" trên màn xác nhận chưa xem trên simulator; `match-eval` mới chạy trên 5 ca mẫu tự soạn, chưa có ảnh thật.
 - Đợt 11: chạm thật trên các nút (Lên/Xuống/Xoá/Thêm chương, chuyển môn, tab Danh sách/Sơ đồ) chưa thao tác trên simulator, mới xem màn và gọi API tương ứng; buổi gia sư đầy đủ tới `finish` thường (không dừng sớm) với Claude thật; đánh giá khi người học dừng lúc tiến trình đã thoát (đóng không đánh giá theo thiết kế); kéo/zoom sơ đồ quan hệ bằng chuột; IPA mới chưa cài lên iPhone.
@@ -122,7 +130,7 @@ Một yêu cầu chỉ ghi "đạt" khi có: nguồn đặc tả, OpenAPI/schema
 | Tách repo | Giữ monorepo tới khi bảo vệ xong. Nếu tách: chốt OpenAPI làm nguồn sự thật, viết lại `server/Dockerfile` và compose/`deploy/`/`scripts/`, tách CI bằng `git filter-repo`. |
 
 Hạng mục chưa làm (post-MVP hoặc chờ đo):
-- Cốt lõi cho người học (lộ trình ở [roadmap](roadmap.md)): Đợt 13 có code (29/11), chờ kiểm thử; Đợt 14 (nối gia sư với thẻ) và 15 (ôn thi) chưa thiết kế.
+- Cốt lõi cho người học (lộ trình ở [roadmap](roadmap.md)): Đợt 13, 14 và 15 có code (29/11), chờ kiểm thử trên thiết bị.
 - Migration Photo v1 sang Card `PHOTO` (Photo v1 chạy song song). Nếu làm: Course "Chưa phân loại", `photos` → `Capture` + Card `PHOTO`, `review_logs` → `card_reviews` giữ timestamp/confidence/grade/step, không xoá bảng/file cũ cho tới khi kiểm chứng và có rollback.
 - `Highlight`, `StudyNote`, `AiUsage`, `CoursePack` (chưa có trong schema; Course Pack phải thiết kế lại vì nhóm đã gỡ).
 - Sync theo cursor, fallback chain giữa provider, ma trận capabilities, Share Extension, Android/web, embedding (chỉ làm nếu `match-eval` trên ảnh thật vẫn dưới mục tiêu); dataset ảnh thật cho `match-eval` và tỉ lệ Card được chấp nhận;
@@ -186,6 +194,21 @@ Hạng mục chưa làm (post-MVP hoặc chờ đo):
 3. Môn được chia sẻ phóng to thumbnail thay cho ảnh đầy đủ (endpoint ảnh đầy đủ chỉ cho chủ môn); môn của mình mở ảnh đầy đủ, lỗi thì dùng thumbnail.
 4. Sửa/bỏ thẻ đã duyệt làm ở tab Card → "Đã duyệt", chưa có ngay trong màn ôn.
 5. Widget nói "thẻ đến hạn" cho cả thẻ và ảnh v1.
+
+**Đợt 14 (29/11, nối gia sư với thẻ)** — chủ dự án đã chọn: gia sư viết thẻ lúc `finish` (dùng hạn mức CLI của server); thẻ từ slide chỉ chạy bằng provider phía server. Còn chờ duyệt:
+
+1. Tối đa 5 thẻ mỗi buổi; thẻ gia sư là `DRAFT`, không gắn `captureId` (để sinh lại thẻ của ảnh chụp không xoá chúng), chỉ gắn `slideId` khi trích slide.
+2. Thẻ gia sư không có trích dẫn vẫn là `OK`; có trích dẫn mà không khớp nguồn thì `SUSPECT` như thẻ AI thường.
+3. Thẻ tự viết vào thẳng `ACCEPTED` (P-03 chỉ áp cho thẻ AI), `sourceQuote` rỗng, lần ôn đầu là ngày mai.
+4. "Học lại với gia sư" chỉ hiện ở lượt luyện lại thẻ vừa quên (và lượt ôn trước hạn), mục tiêu là "Học lại: <mặt trước>".
+
+**Đợt 15 (29/11, ôn thi)** — chủ dự án đã chọn: giãn lịch đơn giản; mỗi môn một ngày thi; ôn trước hạn chỉ để luyện. Còn chờ duyệt:
+
+1. Bước 0–3 giữ bốn khoảng ngày; sau đó mỗi bước nhân đôi khoảng cuối, tối đa 365 ngày (bước 10). Photo v1 giữ lịch cũ.
+2. "Tự tin" là mức 4–5: quên khi tự tin thì hẹn lại sau 12 giờ thay vì 1 ngày; mơ hồ khi tự tin thì lùi một bước.
+3. "Thẻ chưa vững" là thẻ chưa tới bước 2 (khoảng 7 ngày mặc định).
+4. Lọc chỉ theo môn (chưa theo tuần/chương); lọc theo môn thì không có ảnh Photo v1.
+5. **Thứ tự triển khai:** server phải lên bản Đợt 15 trước app. Server cũ từ chối bước > 3 (422), outbox trên máy sẽ bỏ lô đó.
 
 **Quy tắc cho agent (17/11, [agent-rules](agent-rules.md) mục 6 và 8)**
 
@@ -257,6 +280,15 @@ Từ Đợt 3, app được thử trên iOS Simulator (Release), không cài iPh
 - Client SQLite v13: `card_review_log` (ghi cùng mỗi lượt ôn thẻ, giữ sau khi đẩy outbox, lấy sẵn từ outbox lúc nâng cấp, xoá khi đăng xuất) và `card_cache.slide_id`. Tiến độ gộp ảnh v1 và thẻ qua `summarizeProgress`; widget đếm cả thẻ.
 - Màn ôn: hết lượt 10 thẻ thì báo "Còn N thẻ đến hạn" và "Ôn tiếp"; thẻ quên lần đầu quay lại cuối phiên để luyện (`domain/review-session.ts`), không ghi lượt ôn.
 - Tab Card có "Nháp | Đã duyệt"; thẻ đã duyệt sửa được (giữ lịch) hoặc bỏ. Cache ôn tải đủ mọi trang (`collectPages`), trang lỗi thì giữ cache cũ. `SlideViewer` dùng ở màn ôn ("Xem slide nguồn"), màn môn học và môn được chia sẻ.
+
+**Đợt 14 (29/11, nhánh `worktree-dot14-tutor-cards`).** Nối gia sư với thẻ:
+- `finish` nhận `cards` (tối đa 5: `front`, `back`, `source` `slide:N`/`capture:N`, `quote`); `tutor/tutor-cards.ts` ghi thẻ `DRAFT` của tuần, kiểm trích dẫn với nguồn, bỏ mặt trước trùng; lỗi ghi thẻ không chặn việc kết thúc buổi. Sự kiện `ended` có `cards`; app báo số thẻ và mở tab Card; inbox gắn nhãn "Từ gia sư".
+- `POST /slides/:slideId/cards/generate` (job `CARD_GENERATION` với `refId` là slide; Apple Intelligence → 409) và `POST /weeks/:weekId/cards` (thẻ tự viết, `ACCEPTED`). `CardGeneration` có `captureId` hoặc `slideId`. App: màn `cards/new`, nút trong viewer slide, "Học lại với gia sư" ở lượt luyện lại.
+- Sửa test: hai test ghim payload `ended` thêm `cards: 0`; fake của test `generations` không còn trả ảnh chụp cho id slide.
+
+**Đợt 15 (29/11, cùng nhánh).** Ôn thi:
+- `Course.examDate` (migration `20261129090000_course_exam_date`), đặt/xoá qua `PATCH /courses/:id`, trả kèm môn và `week.course` của thẻ; lượt ôn nhận bước tới 10.
+- App: lịch giãn (`cardInterval`, tự tin 4–5), SQLite v14 (bỏ giới hạn bước 0–3, thêm `course_id`, `course_exam_date` vào `card_cache`), màn ôn lọc theo môn, dòng ngày thi và số thẻ chưa vững (`domain/exam.ts`), "Ôn trước hạn để luyện thi" (không ghi), ô ngày thi ở "Sửa môn học".
 
 ## 5. Lỗi đã biết
 

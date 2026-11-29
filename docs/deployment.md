@@ -66,7 +66,11 @@ Migration gần đây: `20261112090000_tutor_access`, `20261112100000_remove_gro
 `20261112110000_course_mode`, `20261112120000_course_sharing`, `20261113090000_tutor_prefs_roadmap`,
 `20261113100000_tutor_runtime` (cột `server_settings.tutor_runtime`, mặc định `CLAUDE_CLI`),
 `20261119090000_tutor_assessment`, `20261119100000_course_chapters`, `20261123090000_deck_kind_slide_text_source`
-(enum `DeckKind`, cột `decks.kind`, `slides.text_source`; chỉ thêm cột có mặc định). Sao lưu DB trước khi chạy (mục 4).
+(enum `DeckKind`, cột `decks.kind`, `slides.text_source`; chỉ thêm cột có mặc định), `20261129090000_course_exam_date`
+(cột `courses.exam_date`, có thể rỗng). Sao lưu DB trước khi chạy (mục 4).
+
+Từ Đợt 15, nâng cấp server **trước** khi phát app mới: app Đợt 15 gửi bước ôn lớn hơn 3, server cũ trả 422 và
+app bỏ lô ôn đó khỏi hàng đợi trên máy.
 
 Từ Đợt 12 image có Tesseract (`tesseract-ocr`, `-eng`, `-vie`) để OCR trang PDF scan lúc ingest; build fail nếu thiếu.
 Chạy server ngoài Docker mà không cài Tesseract thì trang scan giữ text rỗng (log `deck.ocrFailed`), mọi thứ khác
