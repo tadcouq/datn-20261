@@ -2,7 +2,7 @@
 
 Ghi ngày **25/11/2026**, rà từ `demo` commit `6302f7d`. Liên quan: [hiện trạng](status.md), [kiến trúc](architecture.md).
 
-**Trạng thái: đề xuất.** Chủ dự án đã đồng ý thiết kế lần lượt cả ba đợt và sẽ báo khi bắt đầu. Chưa đợt nào có thiết kế chi tiết hay code. Các vấn đề dưới đây tìm được bằng **đọc mã, chưa tái hiện trên app**, nên đối chiếu lại với code trước khi làm. "Hướng gợi ý" chưa phải quyết định.
+**Trạng thái (29/11/2026): Đợt 13 có code và test, chờ chủ dự án kiểm thử** (chi tiết và lựa chọn của chủ dự án ở [hiện trạng](status.md)). Đợt 14 và 15 vẫn là đề xuất, chưa thiết kế. Các vấn đề dưới đây tìm được bằng **đọc mã, chưa tái hiện trên app**, nên đối chiếu lại với code trước khi làm. "Hướng gợi ý" chưa phải quyết định.
 
 **Nhận định.** Phần nạp liệu và gia sư đã dày; vòng nhớ lại (ôn → biết chỗ yếu → học lại) còn hở. Khép vòng này trước khi thêm tính năng AI.
 
@@ -10,7 +10,9 @@ Ghi ngày **25/11/2026**, rà từ `demo` commit `6302f7d`. Liên quan: [hiện 
 
 **Thứ tự 13 → 14 → 15.** Đợt 14 làm tăng số thẻ, nên các lỗi của Đợt 13 phải sửa trước. Đợt 15 đổi lịch ôn, nên cần có dữ liệu ôn thật.
 
-## Đợt 13 — Khép vòng ôn
+## Đợt 13 — Khép vòng ôn (có code 29/11)
+
+Đã chọn: bỏ thẻ đã duyệt là `REJECTED`; tiến độ lưu trên máy (`card_review_log`); hỏi lại thẻ "Quên" chỉ để luyện, không ghi.
 
 | # | Vấn đề | Bằng chứng | Hướng gợi ý | Xong khi |
 |---|---|---|---|---|
