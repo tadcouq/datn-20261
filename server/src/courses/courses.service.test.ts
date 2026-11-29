@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { todayDateOnly } from './course-week';
-import { CreateCourseDto } from './courses.dto';
+import { CreateCourseDto, UpdateCourseDto } from './courses.dto';
 import { CoursesService } from './courses.service';
 
 function harness() {
@@ -64,5 +64,37 @@ describe('CoursesService.create', () => {
       harness().service.create('owner', { title: 'x', mode: 'PHOTO_NOTES', startDate: '2026-02-31' }),
       (error: any) => error.getResponse().code === 'COURSE_START_DATE_INVALID'
     );
+  });
+});
+
+describe('Course exam date', () => {
+  const errors = async (plain: object) =>
+    (await validate(plainToInstance(UpdateCourseDto, plain))).map((error) => error.property).sort();
+
+  it('takes a calendar date or null to clear it', async () => {
+    assert.deepEqual(await errors({ examDate: '2026-12-20' }), []);
+    assert.deepEqual(await errors({ examDate: null }), []);
+    assert.deepEqual(await errors({ examDate: '20/12/2026' }), ['examDate']);
+    assert.deepEqual(await errors({ examDate: '2026-12-20T10:00:00Z' }), ['examDate']);
+  });
+
+  it('stores it as a date and returns it with the course', async () => {
+    const updates: any[] = [];
+    const now = new Date();
+    const row = { id: 'course-1', title: 'ML', code: null, startDate: now, totalWeeks: 1, mode: 'FULL', organization: 'WEEK',
+      sharedWithServer: false, examDate: null as Date | null, createdAt: now, updatedAt: now, weeks: [] };
+    const prisma: any = { course: {
+      findFirst: async () => row,
+      update: async ({ data }: any) => { updates.push(data); return { ...row, ...data }; }
+    } };
+    const service = new CoursesService(prisma, { get: () => 52 } as any);
+    const set = await service.update('owner', 'course-1', { examDate: '2026-12-20' });
+    assert.equal(updates[0].examDate.toISOString(), '2026-12-20T00:00:00.000Z');
+    assert.equal(set.examDate, '2026-12-20');
+    const cleared = await service.update('owner', 'course-1', { examDate: null });
+    assert.equal(updates[1].examDate, null);
+    assert.equal(cleared.examDate, null);
+    await service.update('owner', 'course-1', { title: 'ML 2' });
+    assert.equal('examDate' in updates[2], false);
   });
 });

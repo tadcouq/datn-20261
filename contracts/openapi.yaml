@@ -446,7 +446,7 @@ paths:
         Chỉ chủ môn; gửi ít nhất một trường. title được cắt khoảng trắng, không được rỗng; code rỗng thì xoá mã. sharedWithServer: môn TUTOR_FREE không có gì để chia sẻ nên trả
         409 COURSE_MODE_UNSUPPORTED; cài đặt được giữ nguyên khi host tắt chia sẻ toàn server. organization: chỉ môn
         FULL; tuần giữ tên và ngày khi thành chương; về WEEK chỉ được khi mọi nhóm đều có ngày, nếu không 409
-        COURSE_ORGANIZATION_INVALID.
+        COURSE_ORGANIZATION_INVALID. examDate: ngày YYYY-MM-DD, null để xoá.
       security:
         - bearerAuth: []
       parameters:
@@ -465,6 +465,7 @@ paths:
                 sharedWithServer: { type: boolean }
                 organization:
                   $ref: "#/components/schemas/CourseOrganization"
+                examDate: { type: [string, "null"], format: date, description: Ngày thi; null xoá ngày thi. }
       responses:
         "200":
           description: Môn học sau khi cập nhật
@@ -3551,7 +3552,7 @@ components:
         title: { type: string, minLength: 1, maxLength: 120 }
     Course:
       type: object
-      required: [id, title, code, startDate, totalWeeks, mode, organization, sharedWithServer, currentWeekId, currentWeekIndex, weeks, createdAt, updatedAt]
+      required: [id, title, code, startDate, totalWeeks, mode, organization, sharedWithServer, examDate, currentWeekId, currentWeekIndex, weeks, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -3574,6 +3575,10 @@ components:
         sharedWithServer:
           type: boolean
           description: Các thành viên khác của server xem được (chỉ đọc) khi host cho phép chia sẻ. Luôn false với TUTOR_FREE.
+        examDate:
+          type: [string, "null"]
+          format: date
+          description: Ngày thi của môn do người học đặt (Đợt 15), YYYY-MM-DD; null khi chưa đặt.
         currentWeekId:
           type: [string, "null"]
           format: uuid
@@ -3999,7 +4004,7 @@ components:
           type: string
         course:
           type: object
-          required: [id, title, code]
+          required: [id, title, code, examDate]
           properties:
             id:
               type: string
@@ -4008,6 +4013,10 @@ components:
               type: string
             code:
               type: [string, "null"]
+            examDate:
+              type: [string, "null"]
+              format: date
+              description: Ngày thi của môn (YYYY-MM-DD) để màn ôn đếm thẻ chưa vững trước ngày thi.
     CardGeneration:
       type: object
       required: [jobId, captureId, slideId, slideIndex, weekId, takenAt, status, attempts, errorCode, errorMessage, runsOnDevice, createdAt, week]
@@ -4191,12 +4200,14 @@ components:
         stepBefore:
           type: integer
           minimum: 0
-          maximum: 3
+          maximum: 10
         stepAfter:
           type: integer
           minimum: 0
-          maximum: 3
-          description: forgot luôn về 0.
+          maximum: 10
+          description: >-
+            forgot luôn về 0. Bước 0–3 dùng bốn khoảng ngày của người học; từ Đợt 15 nhớ ở bước cuối thì
+            bước tăng tiếp và khoảng ngày nhân đôi, tối đa 365 ngày (bước 10).
         nextReviewAt:
           type: string
           format: date-time

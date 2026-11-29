@@ -112,7 +112,8 @@ export class CoursesService {
         ...(input.title !== undefined ? { title: input.title.trim() } : {}),
         ...(input.code !== undefined ? { code: input.code.trim() || null } : {}),
         ...(input.sharedWithServer !== undefined ? { sharedWithServer: input.sharedWithServer } : {}),
-        ...(input.organization !== undefined ? { organization: input.organization } : {})
+        ...(input.organization !== undefined ? { organization: input.organization } : {}),
+        ...(input.examDate !== undefined ? { examDate: input.examDate === null ? null : new Date(`${input.examDate}T00:00:00Z`) } : {})
       },
       include: { weeks: WEEKS }
     });
@@ -219,6 +220,7 @@ export class CoursesService {
     mode: CourseMode;
     organization: CourseOrganization;
     sharedWithServer: boolean;
+    examDate?: Date | null;
     createdAt: Date;
     updatedAt: Date;
     weeks: Array<{
@@ -240,6 +242,7 @@ export class CoursesService {
       mode: course.mode,
       organization: course.organization,
       sharedWithServer: course.sharedWithServer,
+      examDate: course.examDate ? course.examDate.toISOString().slice(0, 10) : null,
       currentWeekId: course.weeks.find((week) => week.index === currentWeekIndex)?.id ?? null,
       currentWeekIndex,
       weeks: course.weeks,

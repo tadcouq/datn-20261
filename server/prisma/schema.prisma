@@ -111,6 +111,8 @@ model Course {
   organization CourseOrganization @default(WEEK)
   /// Readable (read-only) by every other member of the server while the host allows sharing.
   sharedWithServer Boolean @default(false) @map("shared_with_server")
+  /// The learner's exam day for the course (Đợt 15); the review screen counts what is still shaky before it.
+  examDate   DateTime?  @map("exam_date") @db.Date
   archivedAt DateTime?  @map("archived_at") @db.Timestamptz(3)
   createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
