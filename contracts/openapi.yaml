@@ -1529,7 +1529,8 @@ paths:
       summary: Liệt kê Card theo trạng thái, có thể lọc theo tuần
       description: >-
         Bỏ qua Card thuộc Course đã lưu trữ. Mỗi Card kèm thông tin Week và Course để client
-        nhóm Draft inbox theo tuần.
+        nhóm Draft inbox theo tuần. Mỗi trang tối đa 500 Card, mới tạo trước (createdAt rồi id giảm
+        dần); trang đủ 500 thì gọi lại với cursor là id của Card cuối trang.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
@@ -1543,6 +1544,13 @@ paths:
         - name: weekId
           in: query
           required: false
+          schema:
+            type: string
+            format: uuid
+        - name: cursor
+          in: query
+          required: false
+          description: Id của Card cuối trang trước; trang sau bắt đầu ngay sau Card đó.
           schema:
             type: string
             format: uuid
@@ -1601,12 +1609,13 @@ paths:
     patch:
       tags: [Cards]
       operationId: updateCard
-      summary: Chấp nhận (có thể kèm sửa) hoặc loại Card
+      summary: Chấp nhận (có thể kèm sửa) hoặc loại/bỏ Card
       description: >-
         ACCEPT chuyển DRAFT sang ACCEPTED, đặt reviewStep 0 và nextReviewAt = now + 1 ngày;
         front/back gửi kèm được áp dụng ("Sửa + Accept"). ACCEPT trên Card ACCEPTED chỉ sửa
-        nội dung, không đổi lịch ôn. REJECT chỉ áp dụng cho DRAFT. Lặp lại cùng hành động là
-        idempotent. REJECT Card ACCEPTED hoặc ACCEPT Card REJECTED trả 409 CARD_INVALID_TRANSITION.
+        nội dung, không đổi lịch ôn. REJECT áp dụng cho DRAFT (loại nháp) và ACCEPTED (bỏ khỏi lịch
+        ôn, lịch sử ôn được giữ). Lặp lại cùng hành động là idempotent. ACCEPT Card REJECTED trả 409
+        CARD_INVALID_TRANSITION.
       x-implementation-status: implemented
       security:
         - bearerAuth: []
