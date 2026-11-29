@@ -79,12 +79,10 @@ Giữ các giá trị sau nếu NestJS chạy trực tiếp trên cùng máy v�
 DATABASE_URL=postgresql://studysnap:studysnap_dev@localhost:5432/studysnap?schema=public
 REDIS_URL=redis://localhost:6379/0
 S3_ENDPOINT=http://localhost:19000
-S3_PUBLIC_ENDPOINT=http://localhost:19000
 ```
 
-`S3_ENDPOINT` là địa chỉ Server dùng để ghi file. `S3_PUBLIC_ENDPOINT` được nhúng
-vào signed URL trả về Client; vì vậy nó cũng phải truy cập được từ máy chạy
-Client.
+`S3_ENDPOINT` là địa chỉ Server dùng để đọc/ghi file. Client không gọi MinIO: ảnh slide đi qua API
+(`GET /v1/media`), nên `S3_PUBLIC_ENDPOINT` không còn cần (vẫn được chấp nhận để file `.env` cũ hợp lệ).
 
 ### 3.3 Generate Prisma, migrate và seed
 
@@ -303,9 +301,17 @@ Nếu Server chạy ở máy A và iPhone thật/Client chạy ở máy B:
 
 1. Hai máy phải cùng mạng và không bật client isolation.
 2. Lấy LAN IP máy A (ví dụ `192.168.1.20`), rồi đặt `EXPO_PUBLIC_API_BASE_URL=http://192.168.1.20:3000/v1` trong
-   `client/.env` và `S3_PUBLIC_ENDPOINT=http://192.168.1.20:19000` trong `server/.env` (signed URL MinIO phải
-   truy cập được từ Client).
-3. Cho phép inbound TCP `3000` và `19000` trên firewall máy A; restart Server và Metro.
+   `client/.env`. Ảnh đi qua API nên không cần mở MinIO cho Client.
+3. Cho phép inbound TCP `3000` trên firewall máy A; restart Server và Metro.
+
+IP LAN đổi theo mạng Wi-Fi, nên URL đóng trong IPA hay hỏng. Hai cách ổn định hơn khi cả hai máy có Tailscale:
+
+| Cách | URL API trong app | Ghi chú |
+|---|---|---|
+| IP Tailscale | `http://100.x.y.z:3000/v1` (`tailscale ip -4`) | Không đổi theo Wi-Fi. HTTP thường: chưa thử trên iPhone thật xem ATS có cho IP dải 100.64/10 không. |
+| HTTPS Tailscale | `https://<máy>.<tailnet>.ts.net/v1` | Chạy `scripts/tailscale-https.sh` trên máy A (xem [deployment](deployment.md)). Cách nên dùng. |
+
+`http://<máy>.<tailnet>.ts.net` (HTTP với tên đầy đủ) bị iOS chặn; màn kiểm tra kết nối báo rõ và gợi ý https.
 
 Không đổi `S3_ENDPOINT` nếu Server chạy trực tiếp trên máy A. Native app không chịu browser CORS;
 `CORS_ORIGINS` chỉ cần cho Expo Web/admin web.
@@ -329,7 +335,8 @@ docker compose config --quiet
 | Lỗi | Nguyên nhân thường gặp | Cách xử lý |
 | --- | --- | --- |
 | `ECONNREFUSED localhost:3000` | Server chưa chạy hoặc `/ready` chưa đạt | Chạy `pnpm dev:server`, kiểm tra health và Docker |
-| Login được nhưng thumbnail slide không tải | `S3_PUBLIC_ENDPOINT` không truy cập được từ Client | Dùng localhost cho Simulator cùng Mac hoặc LAN IP cho máy khác |
+| Login được nhưng thumbnail slide không tải | Server cũ (trước 29/11/2026) ký ảnh bằng `S3_PUBLIC_ENDPOINT` (mặc định localhost) | Build lại image `api`: ảnh giờ đi qua API |
+| Kiểm tra kết nối báo "iOS chặn HTTP tới tên miền đầy đủ" | URL dạng `http://<tên>.ts.net` hoặc domain qua HTTP | Dùng `https://` (`scripts/tailscale-https.sh`) hoặc IP |
 | Metro mở nhưng báo không có development build | Chưa chạy native build | Chạy `pnpm dev:client:ios` |
 | iOS build không tìm thấy simulator | Chưa cài runtime hoặc chưa boot device | Xcode Settings → Platforms; chạy `open -a Simulator` |
 | `xcodebuild` dùng sai Xcode | `xcode-select` đang trỏ Command Line Tools | Chạy `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` |
