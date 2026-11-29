@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { checkConnection, normalizeApiUrl } from './connection';
+import { checkConnection, httpBlockedHint, normalizeApiUrl } from './connection';
 
 it('accepts Docker IPs, ports, IPv6 and reverse proxy prefixes', () => {
   assert.equal(normalizeApiUrl(' http://192.168.1.10:3000/v1/ '), 'http://192.168.1.10:3000/v1');
@@ -36,4 +36,13 @@ it('times out unreachable endpoints', async () => {
     init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
   }), 5);
   assert.ok(results.every((result) => !result.ok && result.message === 'Hết thời gian chờ'));
+});
+it('explains that iOS blocks plain HTTP to a full domain name, such as a Tailscale name', async () => {
+  assert.match(httpBlockedHint('http://macbook.tail056eab.ts.net:3000/v1') ?? '', /https/);
+  for (const url of ['https://macbook.tail056eab.ts.net/v1', 'http://100.115.64.47:3000/v1', 'http://192.168.1.16:3000/v1',
+    'http://macbook:3000/v1', 'http://studysnap.local:3000/v1', 'http://[::1]:3000/v1']) {
+    assert.equal(httpBlockedHint(url), null, url);
+  }
+  const results = await checkConnection('http://macbook.tail056eab.ts.net:3000/v1', async () => { throw new TypeError('Network request failed'); });
+  assert.ok(results.every((result) => !result.ok && /https/.test(result.message)));
 });

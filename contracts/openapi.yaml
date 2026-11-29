@@ -1043,7 +1043,7 @@ paths:
     get:
       tags: [Slides]
       operationId: getSlideImageUrl
-      summary: Lấy signed URL ngắn hạn cho ảnh slide đầy đủ
+      summary: Lấy liên kết ngắn hạn (GET /media) cho ảnh slide đầy đủ
       security:
         - bearerAuth: []
       parameters:
@@ -1072,6 +1072,43 @@ paths:
                 $ref: "#/components/schemas/ErrorEnvelope"
         "429":
           $ref: "#/components/responses/RateLimited"
+
+  /media:
+    get:
+      tags: [Slides]
+      operationId: getMedia
+      summary: Ảnh đã lưu (trang slide, thumbnail) qua liên kết ký ngắn hạn
+      description: >-
+        Mọi URL ảnh API trả về (thumbnailUrl, SignedUrl.url) trỏ tới đây, trên đúng địa chỉ người gọi đã dùng
+        (IP, tên Tailscale hay domain HTTPS; tôn trọng X-Forwarded-Proto/Host của proxy tin cậy). Ngoài request
+        thì URL là đường dẫn tương đối /v1/media?…; app gắn lại phần gốc theo địa chỉ máy chủ của nó. Không cần
+        Authorization; k là key base64url, e là hạn (giây Unix), s là HMAC. Không tính rate limit. Từ Đợt 16,
+        thay cho presigned URL của MinIO nên không cần S3_PUBLIC_ENDPOINT/MEDIA_DOMAIN.
+      x-implementation-status: implemented
+      parameters:
+        - { name: k, in: query, required: true, schema: { type: string } }
+        - { name: e, in: query, required: true, schema: { type: string } }
+        - { name: s, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Nội dung ảnh, Content-Type theo file, Cache-Control private trong thời hạn liên kết
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        "403":
+          description: MEDIA_LINK_INVALID — liên kết sai chữ ký hoặc hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: MEDIA_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
 
   /jobs/{jobId}:
     get:
@@ -3783,7 +3820,7 @@ components:
         thumbnailUrl:
           type: string
           format: uri
-          description: Signed URL ngắn hạn; client không được lưu bền vững.
+          description: Liên kết ngắn hạn tới GET /media; client không được lưu bền vững.
         outsideWeek:
           type: boolean
           description: >-

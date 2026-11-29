@@ -8,15 +8,16 @@ import { AppModule } from './app.module';
 import { corsDelegate } from './common/cors';
 import { ApiExceptionFilter } from './common/http-exception.filter';
 import { DomainException } from './common/domain.exception';
+import { requestBaseMiddleware } from './common/request-base';
 import { SuccessInterceptor } from './common/success.interceptor';
 import type { Environment } from './config/env';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService<Environment, true>);
-  if (config.get('NODE_ENV', { infer: true }) === 'production') {
-    app.getHttpAdapter().getInstance().set('trust proxy', 1);
-  }
+  // Production sits behind Caddy; elsewhere a local proxy (tailscale serve, Docker port mapping) may front the API.
+  app.getHttpAdapter().getInstance().set('trust proxy',
+    config.get('NODE_ENV', { infer: true }) === 'production' ? 1 : 'loopback, linklocal, uniquelocal');
   const origins = config.get('CORS_ORIGINS', { infer: true })
     .split(',')
     .map((value) => value.trim())
@@ -28,6 +29,7 @@ async function bootstrap(): Promise<void> {
     response.setHeader('X-Request-Id', request.id);
     next();
   });
+  app.use(requestBaseMiddleware(config.get('API_PREFIX', { infer: true })));
   app.enableCors(corsDelegate(origins));
   app.setGlobalPrefix(config.get('API_PREFIX', { infer: true }), {
     exclude: [
