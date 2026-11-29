@@ -130,6 +130,10 @@ export default function TutorSessionScreen() {
             {state.ended.nextSteps.map((step, i) => <Text key={i} style={styles.body}>• {step}</Text>)}
           </> : null}
           {state.ended.assessment ? <AssessmentView assessment={state.ended.assessment} styles={styles} /> : null}
+          {state.ended.cards ? <>
+            <Text style={styles.body}>{t('Gia sư đã viết {0} thẻ nháp cho các điểm cần ôn. Duyệt chúng trong tab Card.', { 0: state.ended.cards })}</Text>
+            <Button label={t('Mở thẻ nháp')} icon="rectangle.stack" variant="outline" onPress={() => router.push('/(tabs)/cards')} />
+          </> : null}
         </Card> : null}
         {session.status === 'FAILED' ? <Card>
           <Text style={styles.cardTitle}>{t('Buổi học bị dừng do lỗi')}</Text>

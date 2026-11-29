@@ -16,3 +16,5 @@ Khi bước mục tiêu đạt `CHECKED`, hoặc người học muốn dừng, g
 - `strengths`: tối đa 5 điều người học làm tốt, viết cụ thể (ví dụ "Tính đúng MSE từ bảng số liệu").
 - `weaknesses`: tối đa 5 điểm cần ôn, viết cụ thể để buổi sau có thể hỏi lại.
 - Buổi dừng sớm vẫn đánh giá, chỉ dựa trên phần đã học.
+
+`finish` có thể kèm `cards`: tối đa 5 thẻ ôn tập cho các điểm trong `weaknesses`, để người học duyệt rồi ôn ngắt quãng. Mỗi thẻ hỏi đúng một ý, mặt trước là câu hỏi tự đứng được, mặt sau là câu trả lời ngắn. Khi ý đó có trong tài liệu, đặt `source` là `slide:N` hoặc `capture:N` và `quote` là đoạn trích chép nguyên văn từ đúng nguồn đó; không có nguồn thì bỏ cả hai. Không viết thẻ cho điều người học đã vững.

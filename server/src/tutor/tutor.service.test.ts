@@ -19,6 +19,7 @@ function fakePrisma(options: { emptyWeek?: boolean; slowPhaseUpdate?: boolean; m
   const nodes: any[] = [];
   const audits: any[] = [];
   const captureQueries: any[] = [];
+  const createdCards: any[] = [];
   let id = 0;
   const match = (row: any, where: any = {}) => Object.entries(where).every(([k, v]: [string, any]) =>
     v && typeof v === 'object' && 'in' in v ? v.in.includes(row[k]) : row[k] === v);
@@ -34,7 +35,11 @@ function fakePrisma(options: { emptyWeek?: boolean; slowPhaseUpdate?: boolean; m
       ] }]
     },
     capture: { findMany: async ({ where }: any) => { captureQueries.push(where); return options.captures ?? []; } },
-    card: { findMany: async () => (options.cards ?? []).map((c) => ({ front: c.front, reviews: c.grades.slice(0, 1).map((grade) => ({ grade })) })) },
+    card: {
+      findMany: async () => (options.cards ?? []).map((c) => ({ front: c.front, reviews: c.grades.slice(0, 1).map((grade) => ({ grade })) })),
+      createMany: async ({ data }: any) => { createdCards.push(...data); return { count: data.length }; }
+    },
+    slide: { findMany: async ({ where }: any) => [{ id: 's2', text: 'Hàm mất mát MSE đo sai số bình phương trung bình.' }].filter((s) => where.id.in.includes(s.id)) },
     cardReview: { findMany: async () => (options.cards ?? []).flatMap((c) => c.grades.map((grade) => ({ grade }))) },
     userAiProvider: { findUnique: async () => null },
     serverSetting: { findUnique: async () => setting },
@@ -58,6 +63,7 @@ function fakePrisma(options: { emptyWeek?: boolean; slowPhaseUpdate?: boolean; m
         rows = rows.sort((a, b) => (orderBy?.seq === 'desc' ? b.seq - a.seq : a.seq - b.seq));
         return take ? rows.slice(0, take) : rows;
       },
+      findFirst: async ({ where }: any) => events.find((e) => e.sessionId === where.sessionId && e.kind === where.kind) ?? null,
       aggregate: async ({ where }: any) => ({ _max: { seq: Math.max(0, ...events.filter((e) => e.sessionId === where.sessionId).map((e) => e.seq)) || null } })
     },
     tutorPlanNode: {
@@ -69,7 +75,7 @@ function fakePrisma(options: { emptyWeek?: boolean; slowPhaseUpdate?: boolean; m
       findMany: async ({ where }: any) => nodes.filter((n) => match(n, where))
     }
   };
-  return { prisma, sessions, events, nodes, audits, captureQueries, setting };
+  return { prisma, sessions, events, nodes, audits, captureQueries, setting, createdCards };
 }
 
 function harness(scripts: FakeStep[][], options: Parameters<typeof fakePrisma>[0] & { offered?: boolean; optedIn?: boolean; ready?: boolean; endGraceMs?: number } = {}) {
@@ -153,7 +159,7 @@ describe('TutorService', () => {
     assert.deepEqual(db.nodes.map((n) => [n.key, n.status]), [['mse', 'CHECKED']]);
     assert.deepEqual(db.sessions[0].preferences, PREFS);
     assert.deepEqual(db.sessions[0].assessment, ASSESS);
-    assert.deepEqual(db.events.find((e) => e.kind === 'ended').payload, { by: 'tutor', recap: 'Xong MSE.', nextSteps: [], assessment: ASSESS });
+    assert.deepEqual(db.events.find((e) => e.kind === 'ended').payload, { by: 'tutor', recap: 'Xong MSE.', nextSteps: [], assessment: ASSESS, cards: 0 });
     assert.deepEqual(db.nodes.map((n) => [n.summary, n.quizTarget, n.quizAsked]), [['Sai số bình phương trung bình.', 2, 1]]);
     assert.ok(kinds(db).includes('phase_change'));
     const view = await service.get(OWNER, session.id);
@@ -490,6 +496,21 @@ describe('TutorService', () => {
     assert.equal(early.db.sessions[0].status, 'ENDED');
     service.abortLive(session.id);
     early.service.abortLive(early.session.id);
+  });
+
+  it('stores the cards written at finish as drafts and reports how many', async () => {
+    const { service, db, session, call } = await liveTools('TEACH');
+    db.events.push({ sessionId: session.id, seq: 0, kind: 'goal', payload: { refs: { 'slide:2': { slideId: 's2' } } } });
+    const cards = [
+      { front: 'MSE đo gì?', back: 'Sai số bình phương trung bình.', source: 'slide:2', quote: 'MSE đo sai số bình phương trung bình' },
+      { front: 'Vì sao chia cho n?', back: 'Để lấy trung bình.' }
+    ];
+    assert.notEqual((await call('finish', { recap: 'r', nextSteps: [], early: true, assessment: ASSESS, cards })).isError, true);
+    assert.deepEqual(db.createdCards.map((c) => [c.front, c.slideId, c.state, c.weekId]), [
+      ['MSE đo gì?', 's2', 'DRAFT', WEEK], ['Vì sao chia cho n?', null, 'DRAFT', WEEK]
+    ]);
+    assert.equal(db.events.find((e) => e.kind === 'ended').payload.cards, 2);
+    service.abortLive(session.id);
   });
 
   it('refuses finish without an assessment', async () => {

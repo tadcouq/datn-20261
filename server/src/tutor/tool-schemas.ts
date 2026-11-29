@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MAX_PLAN_NODES } from './plan-graph';
+import { MAX_TUTOR_CARDS } from './tutor-cards';
 
 export type TutorToolName = 'probe' | 'probe_done' | 'ask_pref' | 'prefs_done' | 'plan_init' | 'explain' | 'quiz' | 'mark_node' | 'finish';
 
@@ -54,7 +55,13 @@ const schemas: Record<TutorToolName, z.ZodType> = {
       strengths: z.array(text(300)).max(5),
       weaknesses: z.array(text(300)).max(5),
       reviewed: z.strictObject({ recalled: z.array(text(300)).max(5), forgotten: z.array(text(300)).max(5) }).optional()
-    })
+    }),
+    cards: z.array(z.strictObject({
+      front: text(300),
+      back: text(1000),
+      source: z.string().regex(/^(slide|capture):\d{1,4}$/).optional(),
+      quote: text(500).optional()
+    })).max(MAX_TUTOR_CARDS).optional()
   })
 };
 
@@ -67,7 +74,7 @@ const descriptions: Record<TutorToolName, [boolean, string]> = {
   explain: [false, 'Giảng một bước của kế hoạch bằng markdown ngắn, có trích nguồn slide:N hoặc capture:N.'],
   quiz: [true, 'Hỏi người học về một bước: predict (đoán trước khi giảng) hoặc check (kiểm tra sau khi giảng). answerKey chỉ dành cho bạn, người học không thấy.'],
   mark_node: [false, 'Cập nhật mức hiểu của người học với một bước.'],
-  finish: [false, 'Kết thúc buổi học với phần tổng kết, gợi ý bước tiếp theo và assessment: mức hiểu 1-5, điểm mạnh, điểm yếu, và reviewed (điểm cũ nhớ/quên) nếu đã ôn bài cũ. Chỉ kết thúc khi mọi bước chưa KNOWN đã có câu hỏi check; early: true chỉ khi người học muốn dừng.']
+  finish: [false, 'Kết thúc buổi học với phần tổng kết, gợi ý bước tiếp theo và assessment: mức hiểu 1-5, điểm mạnh, điểm yếu, và reviewed (điểm cũ nhớ/quên) nếu đã ôn bài cũ; cards: tối đa 5 thẻ ôn cho điểm yếu, mỗi thẻ kèm source và quote nguyên văn khi lấy từ tài liệu. Chỉ kết thúc khi mọi bước chưa KNOWN đã có câu hỏi check; early: true chỉ khi người học muốn dừng.']
 };
 
 const toJsonSchema = (schema: z.ZodType): Record<string, unknown> => {

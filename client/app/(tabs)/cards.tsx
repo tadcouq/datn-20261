@@ -182,6 +182,7 @@ function DraftInbox() {
     const busy = busyId === card.id;
     return <Card style={styles.card}>
       {card.flag === 'SUSPECT' && <StatusBadge tone="warning" label={t('Cần kiểm tra: trích dẫn không khớp nguồn')} />}
+      {card.generator?.startsWith('TUTOR:') && <StatusBadge tone="neutral" label={t('Từ gia sư')} />}
       {editing
         ? <>
           <Text style={styles.label}>{t('Mặt trước')}</Text>

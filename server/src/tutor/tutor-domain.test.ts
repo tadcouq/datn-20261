@@ -143,6 +143,19 @@ describe('tool schemas', () => {
   });
 });
 
+describe('finish cards', () => {
+  const finish = toolByName('finish')!;
+  const args = (cards: unknown) => ({ recap: 'r', nextSteps: [], assessment: { understanding: 3, strengths: [], weaknesses: ['x'] }, cards });
+
+  it('takes up to five cards citing slide:N or capture:N', () => {
+    assert.equal(finish.parse(args([{ front: 'Q', back: 'A', source: 'slide:2', quote: 'q' }, { front: 'Q2', back: 'A2' }])).ok, true);
+    assert.equal(finish.parse({ ...args(undefined), cards: undefined }).ok, true);
+    assert.equal(finish.parse(args(Array.from({ length: 6 }, (_, i) => ({ front: `Q${i}`, back: 'A' })))).ok, false);
+    assert.equal(finish.parse(args([{ front: 'Q', back: 'A', source: 'web:1' }])).ok, false);
+    assert.equal(finish.parse(args([{ front: '', back: 'A' }])).ok, false);
+  });
+});
+
 describe('system prompt', () => {
   it('ends with the week material framed as data', () => {
     const prompt = loadSystemPrompt('PACK-CONTENT');

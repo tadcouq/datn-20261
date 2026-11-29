@@ -3867,7 +3867,7 @@ components:
           description: Phiên bản prompt đã sinh Card, ví dụ cards-v1.
         generator:
           type: [string, "null"]
-          description: "PROVIDER:model đã sinh Card, ví dụ ANTHROPIC:claude-opus-5-5."
+          description: "PROVIDER:model đã sinh Card (ví dụ ANTHROPIC:claude-opus-5-5), TUTOR:<runtime> khi gia sư viết lúc kết thúc buổi học, MANUAL khi người học tự viết."
         reviewStep:
           type: integer
           minimum: 0
@@ -4661,7 +4661,7 @@ components:
         kind: goal (payload.refs ánh xạ slide:N/capture:N sang slideId/deckId/index/captureId),
         assistant_text, tool_call ({toolCallId, name, args, waits}; waits=true là câu hỏi chờ trả lời),
         tool_result, learner_answer, phase_change, error, ending (người học bấm kết thúc, đang chờ gia sư tổng kết),
-        ended ({by: tutor | learner, recap?, nextSteps?, assessment?}; assessment theo TutorAssessment).
+        ended ({by: tutor | learner, recap?, nextSteps?, assessment?, cards?}; assessment theo TutorAssessment; cards là số thẻ nháp gia sư đã viết lúc finish, lưu vào Draft inbox của tuần).
       properties:
         seq: { type: integer, minimum: 1 }
         kind: { type: string }
