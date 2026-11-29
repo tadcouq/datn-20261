@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildCardCache, collectPages, reviewCard, type CachedCard } from './card-review';
+import { buildCardCache, cardInterval, collectPages, reviewCard, type CachedCard } from './card-review';
 
 const now = new Date('2026-11-01T08:00:00.000Z');
 
 function cached(overrides: Partial<CachedCard> = {}): CachedCard {
   return {
-    id: 'card-1', weekId: 'week', slideId: null, courseTitle: 'ML', weekTitle: 'Tuần 3', front: 'Q', back: 'A', sourceQuote: 'q',
+    id: 'card-1', weekId: 'week', slideId: null, courseId: 'course', courseExamDate: null, courseTitle: 'ML', weekTitle: 'Tuần 3', front: 'Q', back: 'A', sourceQuote: 'q',
     reviewStep: 1, nextReviewAt: '2026-11-01T00:00:00.000Z', ...overrides
   };
 }
@@ -30,13 +30,14 @@ describe('reviewCard', () => {
 describe('buildCardCache', () => {
   const server = (overrides: Record<string, unknown> = {}) => ({
     id: 'card-1', weekId: 'week', slideId: 'slide-1', front: 'Q2', back: 'A2', sourceQuote: 'q', reviewStep: 0,
-    nextReviewAt: '2026-11-02T08:00:00.000Z', week: { title: 'Tuần 3', course: { title: 'ML' } }, ...overrides
+    nextReviewAt: '2026-11-02T08:00:00.000Z', week: { title: 'Tuần 3', course: { id: 'course', title: 'ML', examDate: '2026-12-20' } }, ...overrides
   });
 
   it('takes text and schedule from the server', () => {
     const rows = buildCardCache([server() as any], [cached()], new Set());
     assert.equal(rows[0]!.front, 'Q2');
     assert.equal(rows[0]!.slideId, 'slide-1');
+    assert.deepEqual([rows[0]!.courseId, rows[0]!.courseExamDate], ['course', '2026-12-20']);
     assert.equal(rows[0]!.reviewStep, 0);
     assert.equal(rows[0]!.nextReviewAt, '2026-11-02T08:00:00.000Z');
   });
@@ -70,5 +71,26 @@ describe('collectPages', () => {
     assert.deepEqual(await collectPages(async () => { calls++; return []; }, 3), []);
     assert.equal(calls, 1);
     await assert.rejects(collectPages(async (cursor) => { if (cursor) throw new Error('offline'); return ids(3); }, 3), /offline/);
+  });
+});
+
+describe('stretching the schedule (Đợt 15)', () => {
+  const at = (days: number, hours = 0) => new Date(now.getTime() + (days * 24 + hours) * 3_600_000).toISOString();
+
+  it('keeps the four fixed intervals, then doubles up to 365 days', () => {
+    assert.deepEqual([0, 1, 2, 3, 4, 5, 8, 10].map((step) => cardInterval(step, [1, 3, 7, 14])), [1, 3, 7, 14, 28, 56, 365, 365]);
+    assert.equal(cardInterval(4, [2, 5, 10, 20]), 40);
+  });
+
+  it('goes past the last step when remembered, up to step 10', () => {
+    assert.deepEqual(reviewCard(cached({ reviewStep: 3 }), 'remembered', 4, 'ev', now).schedule, { reviewStep: 4, nextReviewAt: at(28) });
+    assert.deepEqual(reviewCard(cached({ reviewStep: 10 }), 'remembered', 4, 'ev', now).schedule, { reviewStep: 10, nextReviewAt: at(365) });
+  });
+
+  it('brings a confident miss back sooner and steps a confident blur down', () => {
+    assert.deepEqual(reviewCard(cached({ reviewStep: 5 }), 'forgot', 5, 'ev', now).schedule, { reviewStep: 0, nextReviewAt: at(0, 12) });
+    assert.deepEqual(reviewCard(cached({ reviewStep: 5 }), 'forgot', 2, 'ev', now).schedule, { reviewStep: 0, nextReviewAt: at(1) });
+    assert.deepEqual(reviewCard(cached({ reviewStep: 5 }), 'blurred', 4, 'ev', now).schedule, { reviewStep: 4, nextReviewAt: at(1) });
+    assert.deepEqual(reviewCard(cached({ reviewStep: 5 }), 'blurred', 2, 'ev', now).schedule, { reviewStep: 5, nextReviewAt: at(1) });
   });
 });

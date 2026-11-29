@@ -16,6 +16,8 @@ interface CardRow {
   id: string;
   week_id: string;
   slide_id: string | null;
+  course_id: string;
+  course_exam_date: string | null;
   course_title: string;
   week_title: string;
   front: string;
@@ -41,6 +43,8 @@ const mapCard = (row: CardRow): CachedCard => ({
   id: row.id,
   weekId: row.week_id,
   slideId: row.slide_id,
+  courseId: row.course_id,
+  courseExamDate: row.course_exam_date,
   courseTitle: row.course_title,
   weekTitle: row.week_title,
   front: row.front,
@@ -196,9 +200,9 @@ async function refreshCardCache(): Promise<void> {
     await database.runAsync('DELETE FROM card_cache');
     for (const card of rows) {
       await database.runAsync(
-        `INSERT INTO card_cache (id, week_id, slide_id, course_title, week_title, front, back, source_quote, review_step, next_review_at, cached_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        card.id, card.weekId, card.slideId, card.courseTitle, card.weekTitle, card.front, card.back, card.sourceQuote,
+        `INSERT INTO card_cache (id, week_id, slide_id, course_id, course_exam_date, course_title, week_title, front, back, source_quote, review_step, next_review_at, cached_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        card.id, card.weekId, card.slideId, card.courseId, card.courseExamDate, card.courseTitle, card.weekTitle, card.front, card.back, card.sourceQuote,
         card.reviewStep, card.nextReviewAt, cachedAt
       );
     }
