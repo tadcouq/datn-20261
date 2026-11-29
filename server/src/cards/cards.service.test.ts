@@ -48,13 +48,13 @@ describe('CardsService.update', () => {
     assert.equal(rejected.updates.length, 0);
   });
 
-  it('rejects drafts but not accepted cards, and never revives rejected ones', async () => {
+  it('rejects drafts and accepted cards, and never revives rejected ones', async () => {
     const draft = cardsHarness(card());
     assert.equal((await draft.service.update('owner', 'card-1', { action: 'REJECT' })).state, 'REJECTED');
-    await assert.rejects(
-      cardsHarness(card({ state: 'ACCEPTED' })).service.update('owner', 'card-1', { action: 'REJECT' }),
-      (error: any) => error.getResponse().code === 'CARD_INVALID_TRANSITION'
-    );
+    // The learner drops an accepted card from the schedule; its review history stays.
+    const accepted = cardsHarness(card({ state: 'ACCEPTED', reviewStep: 2 }));
+    assert.equal((await accepted.service.update('owner', 'card-1', { action: 'REJECT' })).state, 'REJECTED');
+    assert.deepEqual(accepted.updates[0], { state: 'REJECTED' });
     await assert.rejects(
       cardsHarness(card({ state: 'REJECTED' })).service.update('owner', 'card-1', { action: 'ACCEPT' }),
       (error: any) => error.getResponse().code === 'CARD_INVALID_TRANSITION'
@@ -63,6 +63,23 @@ describe('CardsService.update', () => {
       cardsHarness(null).service.update('intruder', 'card-1', { action: 'ACCEPT' }),
       (error: any) => error.getResponse().code === 'CARD_NOT_FOUND'
     );
+  });
+});
+
+describe('CardsService.list', () => {
+  it('pages by cursor in a stable newest-first order', async () => {
+    const queries: any[] = [];
+    const prisma: any = { card: { findMany: async (args: any) => { queries.push(args); return [card({ state: 'ACCEPTED' })]; } } };
+    const service = new CardsService(prisma, {} as any);
+    await service.list('owner', { state: 'ACCEPTED' });
+    const cursor = '00000000-0000-4000-8000-000000000001';
+    await service.list('owner', { state: 'ACCEPTED', cursor });
+    assert.deepEqual(queries[0].orderBy, [{ createdAt: 'desc' }, { id: 'desc' }]);
+    assert.equal(queries[0].take, 500);
+    assert.equal(queries[0].cursor, undefined);
+    assert.deepEqual(queries[1].cursor, { id: cursor });
+    assert.equal(queries[1].skip, 1);
+    assert.equal(queries[1].where.ownerId, 'owner');
   });
 });
 

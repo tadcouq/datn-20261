@@ -15,6 +15,11 @@ export class ListCardsQueryDto {
   @IsOptional()
   @IsUUID()
   weekId?: string;
+
+  /** Id of the last card of the previous page. */
+  @IsOptional()
+  @IsUUID()
+  cursor?: string;
 }
 
 export class UpdateCardDto {

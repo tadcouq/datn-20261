@@ -10,6 +10,8 @@ import { existingFronts, writeDrafts } from './draft-writer';
 
 const DAY_MS = 86_400_000;
 const GENERATION_WINDOW_MS = 7 * DAY_MS;
+/** A full page means there may be more: the client asks again with the last id as cursor. */
+const PAGE_SIZE = 500;
 
 const OPEN_STATUSES = ['QUEUED', 'RUNNING'] as const;
 
@@ -37,8 +39,9 @@ export class CardsService {
         week: { course: { archivedAt: null } }
       },
       include: weekInclude,
-      orderBy: { createdAt: 'desc' },
-      take: 500
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: PAGE_SIZE,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {})
     });
     return cards.map((card) => this.toResponse(card));
   }
@@ -79,7 +82,7 @@ export class CardsService {
     const card = await this.findOwned(ownerId, cardId);
     if (input.action === 'REJECT') {
       if (card.state === 'REJECTED') return this.toResponse(card);
-      if (card.state !== 'DRAFT') this.conflict('Thẻ đã duyệt không thể bị từ chối.');
+      // Draft: not wanted. Accepted: dropped from the schedule; its reviews are kept.
       const updated = await this.prisma.card.update({ where: { id: card.id }, data: { state: 'REJECTED' }, include: weekInclude });
       return this.toResponse(updated);
     }
