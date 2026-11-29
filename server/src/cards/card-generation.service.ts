@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import type { ProcessingJob } from '@prisma/client';
 import { AiConfigService } from '../ai/ai-config.service';
 import { hasSourceText } from '../ai/card-prompt';
+import { DomainException } from '../common/domain.exception';
 import { ProcessingQueueService } from '../jobs/processing-queue.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -29,9 +30,10 @@ export class CardGenerationService {
     return hasSourceText({ slideText: slide?.text ?? '', ocrText: capture.ocrText });
   }
 
-  async activeJob(captureId: string): Promise<ProcessingJob | null> {
+  /** Open generation of a capture or slide (the job's refId). */
+  async activeJob(refId: string): Promise<ProcessingJob | null> {
     return this.prisma.processingJob.findFirst({
-      where: { kind: 'CARD_GENERATION', refId: captureId, status: { in: ['QUEUED', 'RUNNING'] } },
+      where: { kind: 'CARD_GENERATION', refId, status: { in: ['QUEUED', 'RUNNING'] } },
       orderBy: { createdAt: 'desc' }
     });
   }
@@ -82,6 +84,29 @@ export class CardGenerationService {
           errorMessage: 'Không đưa được tác vụ tạo thẻ vào hàng đợi.',
           finishedAt: new Date()
         }
+      });
+    }
+  }
+
+  /**
+   * Queues a generation from a slide alone. Its earlier generated drafts are replaced when the
+   * worker writes the new batch. Apple Intelligence only runs per capture on the iPhone.
+   */
+  async generateForSlide(slide: { id: string; ownerId: string; weekId: string }): Promise<ProcessingJob> {
+    if (await this.ai.runsOnDevice(slide.ownerId)) {
+      throw new DomainException(HttpStatus.CONFLICT, 'CARD_SLIDE_ON_DEVICE_UNSUPPORTED',
+        'Apple Intelligence chưa tạo được thẻ từ slide; hãy chọn AI provider khác hoặc tự viết thẻ.');
+    }
+    const job = await this.prisma.processingJob.create({
+      data: { ownerId: slide.ownerId, kind: 'CARD_GENERATION', refId: slide.id, idempotencyKey: randomUUID(), runsOnDevice: false }
+    });
+    try {
+      await this.queue.enqueueCardGeneration({ processingJobId: job.id, slideId: slide.id });
+      return job;
+    } catch {
+      return this.prisma.processingJob.update({
+        where: { id: job.id },
+        data: { status: 'FAILED', errorCode: 'CARD_ENQUEUE_FAILED', errorMessage: 'Không đưa được tác vụ tạo thẻ vào hàng đợi.', finishedAt: new Date() }
       });
     }
   }

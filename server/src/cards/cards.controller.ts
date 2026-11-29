@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AccessTokenGuard } from '../auth/access-token.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
-import { ListCardsQueryDto, SubmitDeviceDraftsDto, UpdateCardDto } from './cards.dto';
+import { CreateCardDto, ListCardsQueryDto, SubmitDeviceDraftsDto, UpdateCardDto } from './cards.dto';
 import { CardsService } from './cards.service';
 import { DueCardsQueryDto, SyncReviewsDto } from './reviews.dto';
 import { ReviewsService } from './reviews.service';
@@ -42,6 +42,25 @@ export class CardsController {
     @Body() input: UpdateCardDto
   ) {
     return this.cards.update(user.id, cardId, input);
+  }
+
+  @Post('weeks/:weekId/cards')
+  @HttpCode(HttpStatus.CREATED)
+  createManual(
+    @CurrentUser() user: Express.Request['user'],
+    @Param('weekId', new ParseUUIDPipe()) weekId: string,
+    @Body() input: CreateCardDto
+  ) {
+    return this.cards.createManual(user.id, weekId, input);
+  }
+
+  @Post('slides/:slideId/cards/generate')
+  @HttpCode(HttpStatus.ACCEPTED)
+  generateFromSlide(
+    @CurrentUser() user: Express.Request['user'],
+    @Param('slideId', new ParseUUIDPipe()) slideId: string
+  ) {
+    return this.cards.generateFromSlide(user.id, slideId);
   }
 
   @Post('captures/:captureId/cards/generate')

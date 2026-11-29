@@ -7,9 +7,11 @@ export interface DeckIngestJobData {
   deckId: string;
 }
 
+/** Exactly one source: a confirmed capture, or a slide on its own (Đợt 14). */
 export interface CardGenerationJobData {
   processingJobId: string;
-  captureId: string;
+  captureId?: string;
+  slideId?: string;
 }
 
 export type ProcessingJobData = DeckIngestJobData | CardGenerationJobData;

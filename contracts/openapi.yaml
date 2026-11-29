@@ -1440,6 +1440,107 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
 
+  /slides/{slideId}/cards/generate:
+    post:
+      tags: [Cards]
+      operationId: generateSlideCards
+      summary: Sinh 1–3 Card nháp từ một slide, không cần ảnh chụp
+      description: >-
+        Slide phải thuộc deck READY của môn chưa lưu trữ của người dùng và có chữ. Tạo
+        ProcessingJob CARD_GENERATION (refId là slideId) chạy bằng provider của người dùng hoặc
+        provider hệ thống; chỉ slide text được gửi. Card DRAFT trước đó sinh từ chính slide này
+        (captureId rỗng, promptVersion cards-v1) bị thay bằng lô mới; thẻ nháp của gia sư giữ nguyên.
+        Apple Intelligence (APPLE_ON_DEVICE, APPLE_PCC) chưa hỗ trợ: trả 409
+        CARD_SLIDE_ON_DEVICE_UNSUPPORTED. Không xếp hàng được thì job trả về FAILED với
+        CARD_ENQUEUE_FAILED.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SlideId"
+      responses:
+        "202":
+          description: Job sinh Card đã được xếp hàng
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/CardGeneration"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: SLIDE_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: CARD_GENERATION_IN_PROGRESS hoặc CARD_SLIDE_ON_DEVICE_UNSUPPORTED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          description: CARD_SOURCE_EMPTY — slide không có chữ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /weeks/{weekId}/cards:
+    post:
+      tags: [Cards]
+      operationId: createCard
+      summary: Người học tự viết một Card
+      description: >-
+        Card tạo ở trạng thái ACCEPTED (P-03 chỉ áp cho thẻ AI), reviewStep 0, nextReviewAt = now +
+        1 ngày, generator MANUAL, sourceQuote rỗng. slideId (tuỳ chọn) phải thuộc cùng môn.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WeekId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCardRequest"
+      responses:
+        "201":
+          description: Card vừa tạo
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/Card"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: WEEK_NOT_FOUND hoặc SLIDE_NOT_FOUND (slide không thuộc môn)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
   /captures/{captureId}/card-source:
     get:
       tags: [Cards]
@@ -3909,20 +4010,28 @@ components:
               type: [string, "null"]
     CardGeneration:
       type: object
-      required: [jobId, captureId, weekId, takenAt, status, attempts, errorCode, errorMessage, runsOnDevice, createdAt, week]
+      required: [jobId, captureId, slideId, slideIndex, weekId, takenAt, status, attempts, errorCode, errorMessage, runsOnDevice, createdAt, week]
+      description: Job sinh Card từ một Capture (captureId) hoặc từ một slide (slideId, Đợt 14); đúng một trong hai khác null.
       properties:
         jobId:
           type: string
           format: uuid
         captureId:
-          type: string
+          type: [string, "null"]
           format: uuid
-        weekId:
-          type: string
+        slideId:
+          type: [string, "null"]
           format: uuid
+        slideIndex:
+          type: [integer, "null"]
+          description: Số thứ tự slide trong deck khi job sinh từ slide.
         takenAt:
           type: string
           format: date-time
+          description: Lúc chụp Capture; với job sinh từ slide là lúc tạo job.
+        weekId:
+          type: string
+          format: uuid
         status:
           type: string
           enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED]
@@ -4031,6 +4140,14 @@ components:
           description: Card DRAFT hiện có của Capture sau khi ghi.
           items:
             $ref: "#/components/schemas/Card"
+    CreateCardRequest:
+      type: object
+      additionalProperties: false
+      required: [front, back]
+      properties:
+        front: { type: string, minLength: 1, maxLength: 300 }
+        back: { type: string, minLength: 1, maxLength: 1000 }
+        slideId: { type: string, format: uuid }
     UpdateCardRequest:
       type: object
       additionalProperties: false

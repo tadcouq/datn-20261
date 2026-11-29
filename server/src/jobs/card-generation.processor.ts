@@ -41,15 +41,9 @@ export class CardGenerationProcessor {
     });
 
     try {
-      const capture = await this.prisma.capture.findUnique({
-        where: { id: data.captureId },
-        include: { slide: { select: { text: true } } }
-      });
-      if (!capture) throw new GenerationError('CAPTURE_NOT_FOUND', 'Không tìm thấy ảnh chụp.');
-      if (capture.matchStatus !== 'CONFIRMED' && capture.matchStatus !== 'NONE') {
-        throw new GenerationError('CARD_CAPTURE_NOT_CONFIRMED', 'Ảnh chụp chưa được xác nhận slide.');
-      }
-      const source = { slideText: capture.slide?.text ?? '', ocrText: capture.ocrText };
+      const { capture, source } = data.slideId
+        ? await this.slideSource(data.slideId, processingJob.ownerId)
+        : await this.captureSource(data.captureId ?? '');
       if (!hasSourceText(source)) throw new GenerationError('CARD_SOURCE_EMPTY', 'Không có nội dung để tạo thẻ.');
 
       const resolved = await this.resolve(capture.ownerId);
@@ -87,6 +81,30 @@ export class CardGenerationProcessor {
       await this.markFailed(processingJob.id, code, message);
       throw deterministic ? new UnrecoverableError(`${code}: ${message}`) : new Error(`${code}: ${message}`);
     }
+  }
+
+  private async captureSource(captureId: string) {
+    const capture = await this.prisma.capture.findUnique({
+      where: { id: captureId },
+      include: { slide: { select: { text: true } } }
+    });
+    if (!capture) throw new GenerationError('CAPTURE_NOT_FOUND', 'Không tìm thấy ảnh chụp.');
+    if (capture.matchStatus !== 'CONFIRMED' && capture.matchStatus !== 'NONE') {
+      throw new GenerationError('CARD_CAPTURE_NOT_CONFIRMED', 'Ảnh chụp chưa được xác nhận slide.');
+    }
+    return { capture, source: { slideText: capture.slide?.text ?? '', ocrText: capture.ocrText } };
+  }
+
+  private async slideSource(slideId: string, ownerId: string) {
+    const slide = await this.prisma.slide.findUnique({
+      where: { id: slideId },
+      select: { id: true, text: true, deck: { select: { weekId: true } } }
+    });
+    if (!slide) throw new GenerationError('SLIDE_NOT_FOUND', 'Không tìm thấy slide.');
+    return {
+      capture: { id: null, ownerId, weekId: slide.deck.weekId, slideId: slide.id },
+      source: { slideText: slide.text, ocrText: '' }
+    };
   }
 
   async markFailed(processingJobId: string, code: string, message: string): Promise<void> {
