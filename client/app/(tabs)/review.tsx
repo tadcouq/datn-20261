@@ -14,18 +14,28 @@ import { getProgressSnapshot, listDuePhotos, recordReview, type PhotoRecord } fr
 import type { CachedCard } from '@/domain/card-review';
 import type { ReviewRating } from '@/domain/review';
 import { afterAnswer } from '@/domain/review-session';
-import { listDueCachedCards, recordCardReview, syncCardReviews } from '@/queue/card-review-sync';
+import { listCachedCards, listDueCachedCards, recordCardReview, syncCardReviews } from '@/queue/card-review-sync';
+import { courseOptions, examSummary, type CourseOption } from '@/domain/exam';
 import { useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 import { refreshReviewReminder } from '@/reminders/review-reminder';
 
-type ReviewItem = { kind: 'card'; id: string; card: CachedCard; practice?: boolean } | { kind: 'photo'; id: string; photo: PhotoRecord; practice?: boolean };
+/** `practice`: not recorded, schedule unchanged (a forgotten card again, or reviewing ahead with `ahead`). */
+type ReviewItem =
+  | { kind: 'card'; id: string; card: CachedCard; practice?: boolean; ahead?: boolean }
+  | { kind: 'photo'; id: string; photo: PhotoRecord; practice?: boolean; ahead?: boolean };
 
 const SESSION_SIZE = 10;
 
-/** Accepted Cards first, then Photo v1, at most 10 per session. Both are read from the device so a session works offline. */
-async function readQueue(): Promise<ReviewItem[]> {
-  const [cards, photos] = await Promise.all([listDueCachedCards(undefined, SESSION_SIZE), listDuePhotos(undefined, SESSION_SIZE)]);
+/**
+ * Accepted Cards first, then Photo v1, at most 10 per session. Both are read from the device so a session works
+ * offline. With a course chosen, only that course's due cards (Photo v1 has no course).
+ */
+async function readQueue(courseId: string | null): Promise<ReviewItem[]> {
+  const [cards, photos] = await Promise.all([
+    listDueCachedCards(undefined, SESSION_SIZE, courseId ?? undefined),
+    courseId ? Promise.resolve([]) : listDuePhotos(undefined, SESSION_SIZE)
+  ]);
   return [
     ...cards.map((card): ReviewItem => ({ kind: 'card', id: `card:${card.id}`, card })),
     ...photos.map((photo): ReviewItem => ({ kind: 'photo', id: `photo:${photo.id}`, photo }))
@@ -36,7 +46,11 @@ export default function ReviewScreen() {
   useLanguage();
   const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
-  const { data: queue, setData: setQueue, loading, error, reload } = useLocalResource<ReviewItem[]>(readQueue, []);
+  const [courseId, setCourseId] = useState<string | null>(null);
+  const read = useCallback(() => readQueue(courseId), [courseId]);
+  const { data: queue, setData: setQueue, loading, error, reload } = useLocalResource<ReviewItem[]>(read, []);
+  const [courses, setCourses] = useState<CourseOption[]>([]);
+  const [courseCards, setCourseCards] = useState<CachedCard[]>([]);
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
   const [confidence, setConfidence] = useState<number | null>(null);
@@ -66,8 +80,27 @@ export default function ReviewScreen() {
   useEffect(() => {
     if (loading || current) return;
     setRemaining(null);
-    void getProgressSnapshot().then((snapshot) => setRemaining(snapshot.dueCount), () => setRemaining(0));
-  }, [loading, current]);
+    const count = courseId
+      ? listDueCachedCards(undefined, 10_000, courseId).then((cards) => cards.length)
+      : getProgressSnapshot().then((snapshot) => snapshot.dueCount);
+    void count.then(setRemaining, () => setRemaining(0));
+  }, [loading, current, courseId]);
+
+  // Course chips and the exam line come from the cache, so they work offline; refreshed with the queue.
+  useEffect(() => {
+    if (loading) return;
+    void listCachedCards().then((cards) => {
+      setCourses(courseOptions(cards));
+      setCourseCards(courseId ? cards.filter((card) => card.courseId === courseId) : []);
+    }).catch(() => undefined);
+  }, [loading, courseId]);
+
+  /** Exam practice: the course's next cards before they are due, as practice (not recorded). */
+  async function reviewAhead(): Promise<void> {
+    if (!courseId) return;
+    const upcoming = (await listCachedCards(courseId)).slice(0, SESSION_SIZE);
+    setQueue(upcoming.map((card): ReviewItem => ({ kind: 'card', id: `ahead:${card.id}`, card, practice: true, ahead: true })));
+  }
 
   const queueEmpty = useRef(true);
   queueEmpty.current = queue.length === 0;
@@ -127,32 +160,58 @@ export default function ReviewScreen() {
 
   if (!current && remaining === null) return <DataState loading message="" onRetry={() => void reload()} />;
 
+  const selected = courses.find((course) => course.id === courseId) ?? null;
+  const exam = selected?.examDate ? examSummary(courseCards, selected.examDate) : null;
+  const header = courses.length ? <View style={styles.filters}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+      {[{ id: null, title: t('Tất cả') }, ...courses].map((course) => <Pressable
+        key={course.id ?? 'all'}
+        accessibilityRole="button"
+        accessibilityState={{ selected: course.id === courseId }}
+        onPress={() => setCourseId(course.id)}
+        style={[styles.chip, course.id === courseId && styles.chipSelected]}
+      >
+        <Text style={course.id === courseId ? styles.chipTextSelected : styles.chipText}>{course.title}</Text>
+      </Pressable>)}
+    </ScrollView>
+    {exam ? <Text style={styles.examLine}>{exam.daysLeft >= 0
+      ? t('Thi {0} · còn {1} ngày · {2}/{3} thẻ chưa vững', { 0: selected!.examDate!.split('-').reverse().join('/'), 1: exam.daysLeft, 2: exam.shaky, 3: exam.total })
+      : t('Ngày thi {0} đã qua', { 0: selected!.examDate!.split('-').reverse().join('/') })}</Text> : null}
+  </View> : null;
+  const aheadButton = courseId && courseCards.length ? <Pressable accessibilityRole="button" style={styles.relearnButton} onPress={() => void reviewAhead()}>
+    <Text style={styles.relearnText}>{t('Ôn trước hạn để luyện thi')}</Text>
+  </Pressable> : null;
+
   if (!current && remaining) {
     return (
-      <View style={styles.center}>
+      <View style={styles.fill}>{header}<View style={styles.center}>
         <Text style={styles.doneIcon}>✓</Text>
         <Text style={styles.title}>{t("Xong một lượt ôn")}</Text>
         <Text style={styles.description}>{t("Còn {0} thẻ đến hạn. Nghỉ một chút hoặc ôn tiếp.", { 0: remaining })}</Text>
         <Pressable accessibilityRole="button" style={[styles.revealButton, styles.continueButton]} onPress={() => void reload()}>
           <Text style={styles.revealText}>{t("Ôn tiếp")}</Text>
         </Pressable>
-      </View>
+      </View></View>
     );
   }
 
   if (!current) {
     return (
-      <View style={styles.center}>
+      <View style={styles.fill}>{header}<View style={styles.center}>
         <Text style={styles.doneIcon}>✓</Text>
-        <Text style={styles.title}>{t("Đã xử lý hết hôm nay")}</Text>
+        <Text style={styles.title}>{courseId ? t("Môn này không còn thẻ đến hạn") : t("Đã xử lý hết hôm nay")}</Text>
         <Text style={styles.description}>{t("Thẻ đã duyệt và ảnh mới sẽ xuất hiện sau khoảng ôn đầu tiên.")}</Text>
-      </View>
+        {aheadButton}
+      </View></View>
     );
   }
 
   return (
     <View style={styles.screen}>
-      <Text style={styles.progress}>{practice ? t("Luyện lại thẻ vừa quên · không tính vào lịch ôn") : t("Còn {0} thẻ", { 0: queue.length })}</Text>
+      {header}
+      <Text style={styles.progress}>{current.ahead
+        ? t("Ôn trước hạn · không tính vào lịch ôn")
+        : practice ? t("Luyện lại thẻ vừa quên · không tính vào lịch ôn") : t("Còn {0} thẻ", { 0: queue.length })}</Text>
       <View style={styles.card}>
         {current.kind === 'card' ? (
           <ScrollView contentContainerStyle={styles.prompt}>
@@ -278,6 +337,14 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   revealText: { color: colors.onPrimary, fontSize: 16, fontWeight: '800' },
   relearnButton: { minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 1, borderColor: colors.primary },
   relearnText: { color: colors.primary, fontSize: 16, fontWeight: '800' },
+  fill: { flex: 1, backgroundColor: colors.background },
+  filters: { gap: 6, paddingTop: 8, paddingHorizontal: 16 },
+  chipRow: { gap: 8 },
+  chip: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  chipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipText: { color: colors.text, fontWeight: '700' },
+  chipTextSelected: { color: colors.onPrimary, fontWeight: '800' },
+  examLine: { color: colors.muted, fontWeight: '700' },
   continueButton: { alignSelf: 'stretch', marginTop: 8, paddingHorizontal: 24 },
   disabled: { opacity: 0.45 },
   ratingRow: { flexDirection: 'row', gap: 8 },

@@ -652,5 +652,12 @@
   "Tạo thẻ nháp bằng AI": "Draft cards with AI",
   "Tự viết thẻ cho slide này": "Write a card for this slide",
   "Học lại: {0}": "Relearn: {0}",
-  "Học lại với gia sư": "Relearn with the tutor"
+  "Học lại với gia sư": "Relearn with the tutor",
+  "Thi {0} · còn {1} ngày · {2}/{3} thẻ chưa vững": "Exam {0} · {1} days left · {2}/{3} cards not yet steady",
+  "Ngày thi {0} đã qua": "The exam on {0} has passed",
+  "Ôn trước hạn để luyện thi": "Review ahead for the exam",
+  "Môn này không còn thẻ đến hạn": "Nothing due in this course",
+  "Ôn trước hạn · không tính vào lịch ôn": "Reviewing ahead · not counted in the schedule",
+  "Ngày thi (không bắt buộc)": "Exam date (optional)",
+  "Nhập ngày theo dạng YYYY-MM-DD, hoặc để trống.": "Enter the date as YYYY-MM-DD, or leave it empty."
 }
