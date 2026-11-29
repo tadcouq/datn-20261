@@ -18,12 +18,13 @@ function harness(options: {
   llm?: LlmPort;
   resolved?: unknown;
   claim?: number;
-  existing?: Array<{ front: string; captureId: string | null; state: string }>;
+  existing?: Array<{ front: string; captureId: string | null; state: string; slideId?: string | null; promptVersion?: string | null }>;
+  slide?: Record<string, unknown> | null;
 } = {}) {
   const jobUpdates: any[] = [];
   const created: any[] = [];
   const deleted: any[] = [];
-  const job = options.job === undefined ? { id: 'job-1', status: 'QUEUED' } : options.job;
+  const job = options.job === undefined ? { id: 'job-1', status: 'QUEUED', ownerId: 'owner' } : options.job;
   const capture = options.capture === undefined
     ? {
         id: 'capture-1', ownerId: 'owner', weekId: 'week', slideId: 'slide', matchStatus: 'CONFIRMED',
@@ -40,6 +41,9 @@ function harness(options: {
       }
     },
     capture: { findUnique: async () => capture },
+    slide: { findUnique: async () => options.slide === undefined
+      ? { id: 'slide-9', text: 'Hồi quy tuyến tính dự đoán biến liên tục. Hàm mất mát MSE', deck: { weekId: 'week-2', status: 'READY' } }
+      : options.slide },
     card: {
       findMany: async () => options.existing ?? [{ front: 'câu đã có', captureId: 'other', state: 'ACCEPTED' }],
       deleteMany: async (args: any) => { deleted.push(args); return { count: 1 }; },
@@ -129,5 +133,29 @@ describe('CardGenerationProcessor', () => {
     const empty = harness({ capture: { id: 'capture-1', matchStatus: 'NONE', ocrText: '  ', slide: null } });
     await assert.rejects(empty.processor.process(data));
     assert.equal(empty.jobUpdates.at(-1).errorCode, 'CARD_SOURCE_EMPTY');
+  });
+});
+
+describe('CardGenerationProcessor from a slide', () => {
+  it('writes drafts tied to the slide only, replacing that slide\'s earlier generated drafts', async () => {
+    const { processor, created, deleted } = harness({ existing: [
+      { front: 'Hồi quy dự đoán gì?', captureId: null, slideId: 'slide-9', promptVersion: 'cards-v1', state: 'DRAFT' },
+      { front: 'Câu đã có', captureId: null, slideId: 'slide-9', promptVersion: 'tutor-v1', state: 'DRAFT' }
+    ] });
+    await processor.process({ processingJobId: 'job-1', slideId: 'slide-9' });
+    assert.deepEqual(deleted[0].where, { slideId: 'slide-9', captureId: null, promptVersion: 'cards-v1', state: 'DRAFT' });
+    // Its own earlier draft does not block a new one; the tutor's draft for the same slide does.
+    assert.deepEqual(created.map((card) => [card.front, card.captureId, card.slideId, card.weekId, card.ownerId]), [
+      ['Hồi quy dự đoán gì?', null, 'slide-9', 'week-2', 'owner'],
+      ['MSE đo gì?', null, 'slide-9', 'week-2', 'owner']
+    ]);
+  });
+
+  it('fails permanently when the slide is gone or has no text', async () => {
+    for (const slide of [null, { id: 'slide-9', text: '  ', deck: { weekId: 'week-2', status: 'READY' } }]) {
+      const { processor, jobUpdates } = harness({ slide });
+      await assert.rejects(processor.process({ processingJobId: 'job-1', slideId: 'slide-9' }));
+      assert.ok(jobUpdates.some((update) => update.status === 'FAILED'));
+    }
   });
 });

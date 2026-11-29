@@ -40,6 +40,23 @@ export class UpdateCardDto {
   back?: string;
 }
 
+/** A card the learner writes; accepted at once. */
+export class CreateCardDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(300)
+  front!: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(1000)
+  back!: string;
+
+  @IsOptional()
+  @IsUUID()
+  slideId?: string;
+}
+
 /** Failure codes the iPhone may report for an on-device generation. */
 export const DEVICE_ERROR_CODES = [
   'APPLE_AI_UNAVAILABLE',

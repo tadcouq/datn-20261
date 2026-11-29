@@ -107,17 +107,26 @@ describe('CardsService.generations', () => {
           { id: 'j3', refId: 'c1', status: 'SUCCEEDED', createdAt: at(1) },
           { id: 'j2', refId: 'c1', status: 'FAILED', createdAt: at(5) },
           { id: 'j4', refId: 'c2', status: 'FAILED', errorCode: 'AI_PROVIDER_AUTH_FAILED', createdAt: at(2) },
-          { id: 'j5', refId: 'c3', status: 'RUNNING', createdAt: at(1) }
+          { id: 'j5', refId: 'c3', status: 'RUNNING', createdAt: at(1) },
+          { id: 'j6', refId: 's1', status: 'QUEUED', createdAt: at(1) }
         ]
+      },
+      slide: {
+        findMany: async ({ where }: any) => where.id.in.filter((id: string) => id === 's1')
+          .map((id: string) => ({ id, index: 4, deck: { weekId: 'week', week } }))
       },
       capture: {
         findMany: async ({ where }: any) => where.id.in
-          .filter((id: string) => id !== 'c3')
+          .filter((id: string) => id.startsWith('c') && id !== 'c3')
           .map((id: string) => ({ id, weekId: 'week', takenAt: at(10), week }))
       }
     };
     const result = await new CardsService(prisma, {} as any).generations('owner');
-    assert.deepEqual(result.map((job) => [job.jobId, job.status, job.week.title]), [['j4', 'FAILED', 'Tuần 3']]);
+    assert.deepEqual(result.map((job) => [job.jobId, job.status, job.week.title, job.captureId, job.slideId]), [
+      ['j4', 'FAILED', 'Tuần 3', 'c2', null],
+      ['j6', 'QUEUED', 'Tuần 3', null, 's1']
+    ]);
+    assert.equal(result[1]!.slideIndex, 4);
   });
 });
 
@@ -306,5 +315,67 @@ describe('CardsService on-device drafts', () => {
     const raced = deviceHarness(openJob, false);
     await stale(raced.service.submitDeviceDrafts('owner', 'c1', { jobId: 'job-1', cards: [{ front: 'Q', back: 'A', sourceQuote: '' }] }));
     assert.deepEqual(raced.events, ['job:SUCCEEDED:']);
+  });
+});
+
+describe('CardsService.generateFromSlide', () => {
+  function slideHarness(slide: Record<string, unknown> | null, options: { active?: unknown; onDevice?: boolean } = {}) {
+    const prisma: any = { slide: { findFirst: async () => slide } };
+    const generation: any = {
+      activeJob: async () => options.active ?? null,
+      generateForSlide: async (target: any) => {
+        if (options.onDevice) throw Object.assign(new Error('device'), { getResponse: () => ({ code: 'CARD_SLIDE_ON_DEVICE_UNSUPPORTED' }) });
+        return { id: 'job', status: 'QUEUED', attempts: 0, errorCode: null, errorMessage: null, createdAt: new Date(), runsOnDevice: false, target };
+      }
+    };
+    return new CardsService(prisma, generation);
+  }
+  const slide = { id: 's1', index: 2, text: 'Hồi quy tuyến tính', deck: { weekId: 'week', week } };
+  const code = (promise: Promise<unknown>, expected: string) =>
+    assert.rejects(promise, (error: any) => error.getResponse().code === expected);
+
+  it('queues a generation from the slide text', async () => {
+    const result = await slideHarness(slide).generateFromSlide('owner', 's1');
+    assert.deepEqual([result.status, result.slideId, result.captureId, result.weekId], ['QUEUED', 's1', null, 'week']);
+  });
+
+  it('refuses a missing, empty or busy slide and Apple Intelligence', async () => {
+    await code(slideHarness(null).generateFromSlide('owner', 's1'), 'SLIDE_NOT_FOUND');
+    await code(slideHarness({ ...slide, text: ' ' }).generateFromSlide('owner', 's1'), 'CARD_SOURCE_EMPTY');
+    await code(slideHarness(slide, { active: { id: 'j' } }).generateFromSlide('owner', 's1'), 'CARD_GENERATION_IN_PROGRESS');
+    await code(slideHarness(slide, { onDevice: true }).generateFromSlide('owner', 's1'), 'CARD_SLIDE_ON_DEVICE_UNSUPPORTED');
+  });
+});
+
+describe('CardsService.createManual', () => {
+  function manualHarness(options: { week?: unknown; slide?: unknown } = {}) {
+    const created: any[] = [];
+    const prisma: any = {
+      week: { findFirst: async () => options.week === undefined ? { id: 'week', courseId: 'course' } : options.week },
+      slide: { findFirst: async ({ where }: any) => { created.push({ slideWhere: where }); return options.slide === undefined ? { id: 's1' } : options.slide; } },
+      card: { create: async ({ data }: any) => { created.push(data); return card({ ...data, id: 'new' }); } }
+    };
+    return { service: new CardsService(prisma, {} as any), created };
+  }
+
+  it('stores the learner\'s own card as accepted and due tomorrow', async () => {
+    const { service, created } = manualHarness();
+    const before = Date.now();
+    const result = await service.createManual('owner', 'week', { front: ' Q ', back: ' A ', slideId: 's1' });
+    const data = created.at(-1);
+    assert.equal(result.state, 'ACCEPTED');
+    assert.deepEqual([data.front, data.back, data.slideId, data.generator, data.flag, data.sourceQuote, data.reviewStep],
+      ['Q', 'A', 's1', 'MANUAL', 'OK', '', 0]);
+    assert.ok(data.nextReviewAt.getTime() - before >= 86_400_000);
+    // The slide must belong to the same course.
+    assert.equal(created[0].slideWhere.deck.week.courseId, 'course');
+  });
+
+  it('refuses a foreign week, a slide of another course and blank text', async () => {
+    const code = (promise: Promise<unknown>, expected: string) =>
+      assert.rejects(promise, (error: any) => error.getResponse().code === expected);
+    await code(manualHarness({ week: null }).service.createManual('owner', 'week', { front: 'Q', back: 'A' }), 'WEEK_NOT_FOUND');
+    await code(manualHarness({ slide: null }).service.createManual('owner', 'week', { front: 'Q', back: 'A', slideId: 's9' }), 'SLIDE_NOT_FOUND');
+    await code(manualHarness().service.createManual('owner', 'week', { front: '  ', back: 'A' }), 'VALIDATION_FAILED');
   });
 });

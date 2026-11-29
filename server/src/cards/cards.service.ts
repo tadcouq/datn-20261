@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { Card, ProcessingJob } from '@prisma/client';
-import { finalizeCards, MAX_CARDS } from '../ai/card-prompt';
+import { finalizeCards, hasSourceText, MAX_CARDS } from '../ai/card-prompt';
 import { CLIENT_RUN_PROVIDERS, clientRunProviderFor, isClientRunProvider, type ClientRunProvider } from '../ai/llm.types';
 import { DomainException } from '../common/domain.exception';
 import { PrismaService } from '../prisma/prisma.service';
@@ -21,7 +21,10 @@ const weekInclude = {
 
 type WeekSummary = { id: string; index: number; title: string; course: { id: string; title: string; code: string | null } };
 type CardWithWeek = Card & { week: WeekSummary };
-type GenerationCapture = { id: string; weekId: string; takenAt: Date; week: WeekSummary };
+/** What a generation was made from: a capture, or a slide on its own (Đợt 14). */
+type GenerationSource = { captureId: string | null; slideId: string | null; slideIndex: number | null; weekId: string; takenAt: Date; week: WeekSummary };
+const fromCapture = (capture: { id: string; weekId: string; takenAt: Date; week: WeekSummary }): GenerationSource =>
+  ({ captureId: capture.id, slideId: null, slideIndex: null, weekId: capture.weekId, takenAt: capture.takenAt, week: capture.week });
 
 @Injectable()
 export class CardsService {
@@ -56,7 +59,7 @@ export class CardsService {
     return cards.map((card) => this.toResponse(card));
   }
 
-  /** Latest generation per capture that is still pending or failed (succeeded ones are not news). */
+  /** Latest generation per capture or slide that is still pending or failed (succeeded ones are not news). */
   async generations(ownerId: string) {
     const jobs = await this.prisma.processingJob.findMany({
       where: { ownerId, kind: 'CARD_GENERATION', createdAt: { gte: new Date(Date.now() - GENERATION_WINDOW_MS) } },
@@ -71,11 +74,64 @@ export class CardsService {
       where: { id: { in: open.map((job) => job.refId) }, ownerId, week: { course: { archivedAt: null } } },
       select: { id: true, weekId: true, takenAt: true, ...weekInclude }
     });
-    const byId = new Map(captures.map((capture) => [capture.id, capture]));
+    const byId = new Map(captures.map((capture) => [capture.id, fromCapture(capture)]));
+    const rest = open.filter((job) => !byId.has(job.refId)).map((job) => job.refId);
+    const slides = rest.length
+      ? await this.prisma.slide.findMany({
+        where: { id: { in: rest }, deck: { week: { course: { ownerId, archivedAt: null } } } },
+        select: { id: true, index: true, deck: { select: { weekId: true, ...weekInclude } } }
+      })
+      : [];
+    const slideById = new Map(slides.map((slide) => [slide.id, slide]));
     return open.flatMap((job) => {
-      const capture = byId.get(job.refId);
-      return capture ? [this.toGeneration(job, capture)] : [];
+      const slide = slideById.get(job.refId);
+      const source = byId.get(job.refId) ?? (slide
+        ? { captureId: null, slideId: slide.id, slideIndex: slide.index, weekId: slide.deck.weekId, takenAt: job.createdAt, week: slide.deck.week }
+        : undefined);
+      return source ? [this.toGeneration(job, source)] : [];
     });
+  }
+
+  /** Draft cards from one slide with the server-side provider (Apple Intelligence runs per capture only). */
+  async generateFromSlide(ownerId: string, slideId: string) {
+    const slide = await this.prisma.slide.findFirst({
+      where: { id: slideId, deck: { status: 'READY', week: { course: { ownerId, archivedAt: null } } } },
+      select: { id: true, index: true, text: true, deck: { select: { weekId: true, ...weekInclude } } }
+    });
+    if (!slide) throw new DomainException(HttpStatus.NOT_FOUND, 'SLIDE_NOT_FOUND', 'Không tìm thấy slide.');
+    if (!hasSourceText({ slideText: slide.text, ocrText: '' })) {
+      throw new DomainException(HttpStatus.UNPROCESSABLE_ENTITY, 'CARD_SOURCE_EMPTY', 'Slide không có chữ để tạo thẻ.');
+    }
+    if (await this.generation.activeJob(slide.id)) {
+      throw new DomainException(HttpStatus.CONFLICT, 'CARD_GENERATION_IN_PROGRESS', 'Đang tạo thẻ cho slide này.');
+    }
+    const job = await this.generation.generateForSlide({ id: slide.id, ownerId, weekId: slide.deck.weekId });
+    return this.toGeneration(job, {
+      captureId: null, slideId: slide.id, slideIndex: slide.index, weekId: slide.deck.weekId, takenAt: job.createdAt, week: slide.deck.week
+    });
+  }
+
+  /** A card the learner writes: accepted at once (P-03 covers AI drafts) and due tomorrow. */
+  async createManual(ownerId: string, weekId: string, input: { front: string; back: string; slideId?: string }) {
+    const week = await this.prisma.week.findFirst({ where: { id: weekId, course: { ownerId, archivedAt: null } }, select: { id: true, courseId: true } });
+    if (!week) throw new DomainException(HttpStatus.NOT_FOUND, 'WEEK_NOT_FOUND', 'Không tìm thấy tuần học.');
+    const front = input.front.trim();
+    const back = input.back.trim();
+    if (!front || !back) {
+      throw new DomainException(HttpStatus.UNPROCESSABLE_ENTITY, 'VALIDATION_FAILED', 'Nội dung thẻ không được để trống.');
+    }
+    if (input.slideId) {
+      const slide = await this.prisma.slide.findFirst({ where: { id: input.slideId, deck: { week: { courseId: week.courseId } } }, select: { id: true } });
+      if (!slide) throw new DomainException(HttpStatus.NOT_FOUND, 'SLIDE_NOT_FOUND', 'Không tìm thấy slide trong môn này.');
+    }
+    const created = await this.prisma.card.create({
+      data: {
+        ownerId, weekId: week.id, slideId: input.slideId ?? null, front, back, sourceQuote: '',
+        state: 'ACCEPTED', flag: 'OK', generator: 'MANUAL', reviewStep: 0, nextReviewAt: new Date(Date.now() + DAY_MS)
+      },
+      include: weekInclude
+    });
+    return this.toResponse(created);
   }
 
   async update(ownerId: string, cardId: string, input: UpdateCardDto) {
@@ -125,7 +181,7 @@ export class CardsService {
       throw new DomainException(HttpStatus.UNPROCESSABLE_ENTITY, 'CARD_SOURCE_EMPTY', 'Ảnh chụp không có nội dung để tạo thẻ.');
     }
     const job = await this.generation.regenerate(capture);
-    return this.toGeneration(job!, capture);
+    return this.toGeneration(job!, fromCapture(capture));
   }
 
   /** What the iPhone needs to run an Apple Intelligence generation for this capture, and where to run it. */
@@ -237,20 +293,22 @@ export class CardsService {
 
   private toGeneration(
     job: Pick<ProcessingJob, 'id' | 'status' | 'attempts' | 'errorCode' | 'errorMessage' | 'createdAt' | 'runsOnDevice'>,
-    capture: GenerationCapture
+    source: GenerationSource
   ) {
     return {
       jobId: job.id,
-      captureId: capture.id,
-      weekId: capture.weekId,
-      takenAt: capture.takenAt,
+      captureId: source.captureId,
+      slideId: source.slideId,
+      slideIndex: source.slideIndex,
+      weekId: source.weekId,
+      takenAt: source.takenAt,
       status: job.status,
       attempts: job.attempts,
       errorCode: job.errorCode,
       errorMessage: job.errorMessage,
       runsOnDevice: job.runsOnDevice,
       createdAt: job.createdAt,
-      week: this.toWeek(capture.week)
+      week: this.toWeek(source.week)
     };
   }
 
