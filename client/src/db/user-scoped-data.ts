@@ -233,6 +233,34 @@ export const CARD_REVIEW_LOG_V13_SQL = `
   ALTER TABLE card_cache ADD COLUMN slide_id TEXT;
 `;
 
+/**
+ * Migration v14 (Đợt 15): card_cache is rebuilt without the 0–3 step limit (steps go on to 10) and keeps
+ * the course id and exam date, so the review screen can filter by course offline. Old rows get an empty
+ * course id until the next refresh replaces the cache.
+ */
+export const CARD_CACHE_V14_SQL = `
+  CREATE TABLE card_cache_v14 (
+    id TEXT PRIMARY KEY NOT NULL,
+    week_id TEXT NOT NULL,
+    slide_id TEXT,
+    course_id TEXT NOT NULL DEFAULT '',
+    course_exam_date TEXT,
+    course_title TEXT NOT NULL,
+    week_title TEXT NOT NULL,
+    front TEXT NOT NULL,
+    back TEXT NOT NULL,
+    source_quote TEXT NOT NULL DEFAULT '',
+    review_step INTEGER NOT NULL DEFAULT 0 CHECK(review_step BETWEEN 0 AND 10),
+    next_review_at TEXT NOT NULL,
+    cached_at TEXT NOT NULL
+  );
+  INSERT INTO card_cache_v14 (id, week_id, slide_id, course_title, week_title, front, back, source_quote, review_step, next_review_at, cached_at)
+    SELECT id, week_id, slide_id, course_title, week_title, front, back, source_quote, review_step, next_review_at, cached_at FROM card_cache;
+  DROP TABLE card_cache;
+  ALTER TABLE card_cache_v14 RENAME TO card_cache;
+  CREATE INDEX IF NOT EXISTS card_cache_due_idx ON card_cache(next_review_at);
+`;
+
 export interface UserScopedDatabase {
   getAllAsync<T>(source: string, ...params: unknown[]): Promise<T[]>;
   runAsync(source: string, ...params: unknown[]): Promise<unknown>;

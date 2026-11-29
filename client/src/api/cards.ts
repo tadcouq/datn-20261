@@ -10,7 +10,7 @@ export interface CardWeek {
   id: string;
   index: number;
   title: string;
-  course: { id: string; title: string; code: string | null };
+  course: { id: string; title: string; code: string | null; examDate?: string | null };
 }
 
 export interface StudyCard {
