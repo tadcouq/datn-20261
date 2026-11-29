@@ -5,6 +5,8 @@ import { nextReview, REVIEW_INTERVAL_DAYS, type ReviewRating } from './review';
 export interface CachedCard {
   id: string;
   weekId: string;
+  /** Source slide, when the card came from one; opened from the review screen. */
+  slideId: string | null;
   courseTitle: string;
   weekTitle: string;
   front: string;
@@ -50,7 +52,7 @@ export function reviewCard(
   };
 }
 
-type ServerCard = Pick<StudyCard, 'id' | 'weekId' | 'front' | 'back' | 'sourceQuote' | 'reviewStep' | 'nextReviewAt'> & {
+type ServerCard = Pick<StudyCard, 'id' | 'weekId' | 'slideId' | 'front' | 'back' | 'sourceQuote' | 'reviewStep' | 'nextReviewAt'> & {
   week: { title: string; course: { title: string } };
 };
 
@@ -70,6 +72,7 @@ export function buildCardCache(
     return {
       id: card.id,
       weekId: card.weekId,
+      slideId: card.slideId ?? null,
       courseTitle: card.week.course.title,
       weekTitle: card.week.title,
       front: card.front,
@@ -79,4 +82,19 @@ export function buildCardCache(
       nextReviewAt: mine?.nextReviewAt ?? card.nextReviewAt ?? now.toISOString()
     };
   });
+}
+
+/** Every page of a cursor-paged list: asks again with the last id while pages come back full. */
+export async function collectPages<T extends { id: string }>(
+  fetchPage: (cursor: string | undefined) => Promise<T[]>,
+  pageSize: number
+): Promise<T[]> {
+  const all: T[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const page = await fetchPage(cursor);
+    all.push(...page);
+    if (page.length < pageSize) return all;
+    cursor = page[page.length - 1]!.id;
+  }
 }

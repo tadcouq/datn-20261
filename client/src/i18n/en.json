@@ -625,5 +625,17 @@
   "Còn {0} thẻ đến hạn. Nghỉ một chút hoặc ôn tiếp.": "{0} cards are still due. Take a short break or keep going.",
   "Ôn tiếp": "Keep reviewing",
   "Luyện lại thẻ vừa quên · không tính vào lịch ôn": "Practice the card you just forgot · not counted in the schedule",
-  "Tiếp": "Next"
+  "Tiếp": "Next",
+  "Mở slide {n}": "Open slide {n}",
+  "Chưa mở được slide": "Could not open the slide",
+  "Cần kết nối với máy chủ để xem slide nguồn.": "Connect to the server to see the source slide.",
+  "Xem slide nguồn": "View source slide",
+  "Nháp": "Drafts",
+  "Đã duyệt": "Accepted",
+  "Chưa có thẻ đã duyệt": "No accepted cards yet",
+  "Thẻ bạn duyệt sẽ ở đây để sửa hoặc bỏ khỏi lịch ôn.": "Cards you accept appear here, where you can edit them or drop them from the schedule.",
+  "Bỏ thẻ khỏi lịch ôn?": "Drop this card from the schedule?",
+  "Thẻ sẽ không xuất hiện khi ôn nữa. Lịch sử ôn của thẻ vẫn được giữ.": "The card will no longer come up in reviews. Its review history is kept.",
+  "Bỏ thẻ": "Drop card",
+  "{0} thẻ đang ôn": "{0} cards in the schedule"
 }

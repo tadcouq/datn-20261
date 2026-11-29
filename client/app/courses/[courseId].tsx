@@ -5,9 +5,10 @@ import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-rou
 import { getCourse, setCourseOrganization, setCourseSharing, type CourseDetail, type CourseMode } from '@/api/courses';
 import { deleteDeck, getDeck, listDecks, retryDeck, updateDeckKind, type DeckSummary } from '@/api/decks';
 import { getJob } from '@/api/jobs';
-import { listSlides, type SlideSummary } from '@/api/slides';
+import { getSlideImageUrl, listSlides, type SlideSummary } from '@/api/slides';
 import { slidesOfDeck } from '@/domain/deck-slides';
 import { DataState } from '@/components/DataState';
+import { SlideViewer, type SlideView } from '@/components/SlideViewer';
 import { cacheCourseDetail, getCachedCourse, upsertCourseCache, listCachedDecks, replaceDeckCache } from '@/db/course.repository';
 import { chooseWeekId } from '@/features/course-selection';
 import { CourseRoadmaps } from '@/features/tutor/CourseRoadmaps';
@@ -37,6 +38,14 @@ export default function CourseDetailScreen() {
   const [captures, setCaptures] = useState<LocalCapture[]>([]);
   const router = useRouter();
   const [slides, setSlides] = useState<Record<string, SlideSummary[]>>({});
+  const [viewing, setViewing] = useState<SlideView | null>(null);
+
+  async function openSlide(slide: SlideSummary): Promise<void> {
+    const caption = `${slide.deckFileName} · ${t('Slide {n}', { n: slide.index })}`;
+    // The thumbnail is already on screen; fall back to it when the full image cannot be fetched.
+    const uri = await getSlideImageUrl(slide.id).then(({ url }) => url, () => slide.thumbnailUrl);
+    setViewing({ uri, caption });
+  }
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
@@ -368,12 +377,19 @@ export default function CourseDetailScreen() {
             <Text style={styles.retryText}>{t('Thử lại')}</Text>
           </Pressable> : <ActivityIndicator />}
         </View>
-        {slides[deck.id] ? <View style={styles.slideGrid}>{slides[deck.id]!.map((slide) => <View key={slide.id} style={styles.slideCell}>
+        {slides[deck.id] ? <View style={styles.slideGrid}>{slides[deck.id]!.map((slide) => <Pressable
+          key={slide.id}
+          accessibilityRole="button"
+          accessibilityLabel={t('Mở slide {n}', { n: slide.index })}
+          onPress={() => void openSlide(slide)}
+          style={styles.slideCell}
+        >
           <Image source={{ uri: slide.thumbnailUrl }} style={styles.thumbnail} resizeMode="cover" />
           <Text style={styles.slideNumber}>{slide.index}</Text>
-        </View>)}</View> : null}
+        </Pressable>)}</View> : null}
       </View>)}
     </ScrollView>
+    <SlideViewer slide={viewing} onClose={() => setViewing(null)} />
   </>;
 }
 

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildCardCache, reviewCard, type CachedCard } from './card-review';
+import { buildCardCache, collectPages, reviewCard, type CachedCard } from './card-review';
 
 const now = new Date('2026-11-01T08:00:00.000Z');
 
 function cached(overrides: Partial<CachedCard> = {}): CachedCard {
   return {
-    id: 'card-1', weekId: 'week', courseTitle: 'ML', weekTitle: 'Tuần 3', front: 'Q', back: 'A', sourceQuote: 'q',
+    id: 'card-1', weekId: 'week', slideId: null, courseTitle: 'ML', weekTitle: 'Tuần 3', front: 'Q', back: 'A', sourceQuote: 'q',
     reviewStep: 1, nextReviewAt: '2026-11-01T00:00:00.000Z', ...overrides
   };
 }
@@ -29,13 +29,14 @@ describe('reviewCard', () => {
 
 describe('buildCardCache', () => {
   const server = (overrides: Record<string, unknown> = {}) => ({
-    id: 'card-1', weekId: 'week', front: 'Q2', back: 'A2', sourceQuote: 'q', reviewStep: 0,
+    id: 'card-1', weekId: 'week', slideId: 'slide-1', front: 'Q2', back: 'A2', sourceQuote: 'q', reviewStep: 0,
     nextReviewAt: '2026-11-02T08:00:00.000Z', week: { title: 'Tuần 3', course: { title: 'ML' } }, ...overrides
   });
 
   it('takes text and schedule from the server', () => {
     const rows = buildCardCache([server() as any], [cached()], new Set());
     assert.equal(rows[0]!.front, 'Q2');
+    assert.equal(rows[0]!.slideId, 'slide-1');
     assert.equal(rows[0]!.reviewStep, 0);
     assert.equal(rows[0]!.nextReviewAt, '2026-11-02T08:00:00.000Z');
   });
@@ -50,5 +51,24 @@ describe('buildCardCache', () => {
   it('drops cards the server no longer returns and treats a missing schedule as due now', () => {
     const rows = buildCardCache([server({ id: 'card-2', nextReviewAt: null }) as any], [cached()], new Set(), now);
     assert.deepEqual(rows.map((row) => [row.id, row.nextReviewAt]), [['card-2', now.toISOString()]]);
+  });
+});
+
+describe('collectPages', () => {
+  const ids = (n: number, from = 0) => Array.from({ length: n }, (_, i) => ({ id: `c${from + i}` }));
+
+  it('asks for the next page with the last id until a page is short', async () => {
+    const cursors: (string | undefined)[] = [];
+    const pages = [ids(3), ids(3, 3), ids(1, 6)];
+    const all = await collectPages(async (cursor) => { cursors.push(cursor); return pages.shift()!; }, 3);
+    assert.equal(all.length, 7);
+    assert.deepEqual(cursors, [undefined, 'c2', 'c5']);
+  });
+
+  it('stops after one call when the first page is short, and lets a failure through', async () => {
+    let calls = 0;
+    assert.deepEqual(await collectPages(async () => { calls++; return []; }, 3), []);
+    assert.equal(calls, 1);
+    await assert.rejects(collectPages(async (cursor) => { if (cursor) throw new Error('offline'); return ids(3); }, 3), /offline/);
   });
 });

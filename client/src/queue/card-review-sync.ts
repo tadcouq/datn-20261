@@ -1,4 +1,4 @@
-import { listCards } from '../api/cards';
+import { listAllCards } from '../api/cards';
 import { getSession } from '../auth/session';
 import { syncReviews } from '../api/reviews';
 import { getDatabase } from '../db/database';
@@ -15,6 +15,7 @@ const BATCH_SIZE = 100;
 interface CardRow {
   id: string;
   week_id: string;
+  slide_id: string | null;
   course_title: string;
   week_title: string;
   front: string;
@@ -39,6 +40,7 @@ interface OutboxRow {
 const mapCard = (row: CardRow): CachedCard => ({
   id: row.id,
   weekId: row.week_id,
+  slideId: row.slide_id,
   courseTitle: row.course_title,
   weekTitle: row.week_title,
   front: row.front,
@@ -181,7 +183,8 @@ async function pushAndRefresh(): Promise<CardReviewSyncResult> {
 }
 
 async function refreshCardCache(): Promise<void> {
-  const serverCards = await listCards({ state: 'ACCEPTED' });
+  // Fails before the transaction when any page fails, so the old cache stays.
+  const serverCards = await listAllCards('ACCEPTED');
   const database = await getDatabase();
   await database.withTransactionAsync(async () => {
     const local = (await database.getAllAsync<CardRow>('SELECT * FROM card_cache')).map(mapCard);
@@ -193,9 +196,9 @@ async function refreshCardCache(): Promise<void> {
     await database.runAsync('DELETE FROM card_cache');
     for (const card of rows) {
       await database.runAsync(
-        `INSERT INTO card_cache (id, week_id, course_title, week_title, front, back, source_quote, review_step, next_review_at, cached_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        card.id, card.weekId, card.courseTitle, card.weekTitle, card.front, card.back, card.sourceQuote,
+        `INSERT INTO card_cache (id, week_id, slide_id, course_title, week_title, front, back, source_quote, review_step, next_review_at, cached_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        card.id, card.weekId, card.slideId, card.courseTitle, card.weekTitle, card.front, card.back, card.sourceQuote,
         card.reviewStep, card.nextReviewAt, cachedAt
       );
     }
