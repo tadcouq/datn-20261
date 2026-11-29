@@ -14,7 +14,7 @@ export function reviewWidgetTimeline(snapshot: ReviewWidgetSnapshot, language: '
     date: new Date(entry.date),
     props: {
       count: String(entry.dueCount),
-      message: snapshot.totalCount === 0 ? (en ? 'Capture your first photo' : 'Chụp bài đầu tiên') : entry.dueCount === 0 ? (en ? 'No photos due yet' : 'Chưa có ảnh đến hạn') : (en ? 'photos due' : 'ảnh đến hạn'),
+      message: snapshot.totalCount === 0 ? (en ? 'Capture your first photo' : 'Chụp bài đầu tiên') : entry.dueCount === 0 ? (en ? 'Nothing due yet' : 'Chưa có thẻ đến hạn') : (en ? 'cards due' : 'thẻ đến hạn'),
       action: snapshot.totalCount === 0 ? (en ? 'Open camera' : 'Mở Chụp') : (en ? 'Review now' : 'Mở ôn tập'),
       updated,
       url: snapshot.totalCount === 0 ? 'studysnap:///capture' : 'studysnap:///review'
