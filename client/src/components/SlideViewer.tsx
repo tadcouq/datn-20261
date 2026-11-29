@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { t } from '../i18n/core';
 import { useLanguage } from '../i18n/language';
@@ -9,8 +10,8 @@ export interface SlideView {
   caption: string;
 }
 
-/** One slide, large, over the screen; a tap anywhere closes it. */
-export function SlideViewer({ slide, onClose }: { slide: SlideView | null; onClose: () => void }) {
+/** One slide, large, over the screen; a tap outside the actions closes it. */
+export function SlideViewer({ slide, onClose, children }: { slide: SlideView | null; onClose: () => void; children?: ReactNode }) {
   useLanguage();
   const styles = useThemedStyles(createStyles);
   return <Modal visible={slide !== null} transparent animationType="fade" onRequestClose={onClose}>
@@ -18,6 +19,7 @@ export function SlideViewer({ slide, onClose }: { slide: SlideView | null; onClo
       {slide ? <View style={styles.card}>
         <Image source={{ uri: slide.uri }} style={styles.image} resizeMode="contain" accessibilityIgnoresInvertColors />
         <Text style={styles.caption}>{slide.caption}</Text>
+        {children}
       </View> : null}
     </Pressable>
   </Modal>;

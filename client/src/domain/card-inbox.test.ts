@@ -15,7 +15,7 @@ function card(id: string, weekId: string, index: number, overrides: Partial<Stud
 
 function generation(jobId: string, weekId: string, status: CardGeneration['status']): CardGeneration {
   return {
-    jobId, captureId: `cap-${jobId}`, weekId, takenAt: '2026-11-01T00:00:00Z', status, attempts: 0,
+    jobId, captureId: `cap-${jobId}`, slideId: null, slideIndex: null, weekId, takenAt: '2026-11-01T00:00:00Z', status, attempts: 0,
     errorCode: status === 'FAILED' ? 'AI_PROVIDER_AUTH_FAILED' : null, errorMessage: null, createdAt: '2026-11-01T00:00:00Z',
     runsOnDevice: false, week: week(weekId, 9)
   };

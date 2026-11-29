@@ -1,6 +1,7 @@
 import { DataState } from '@/components/DataState';
 import { SlideViewer, type SlideView } from '@/components/SlideViewer';
 import { getSlideImageUrl } from '@/api/slides';
+import { createTutorSession } from '@/api/tutor';
 import { useLocalResource } from '@/components/useLocalResource';
 import { Alert } from '@/platform/alert';
 import { t } from '@/i18n/core';
@@ -8,7 +9,7 @@ import { useLanguage } from '@/i18n/language';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import * as Crypto from 'expo-crypto';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { getProgressSnapshot, listDuePhotos, recordReview, type PhotoRecord } from '@/db/photo.repository';
 import type { CachedCard } from '@/domain/card-review';
 import type { ReviewRating } from '@/domain/review';
@@ -44,6 +45,21 @@ export default function ReviewScreen() {
   // Due items left after a session of 10 (D-08); null while counting.
   const [remaining, setRemaining] = useState<number | null>(null);
   const [viewing, setViewing] = useState<SlideView | null>(null);
+  const [startingTutor, setStartingTutor] = useState(false);
+  const router = useRouter();
+
+  /** "Học lại với gia sư": a lesson in the card's week whose goal is the card. */
+  async function relearn(card: CachedCard): Promise<void> {
+    setStartingTutor(true);
+    try {
+      const session = await createTutorSession(card.weekId, t('Học lại: {0}', { 0: card.front }).slice(0, 500));
+      router.push({ pathname: '/tutor/[sessionId]', params: { sessionId: session.id } });
+    } catch (cause) {
+      Alert.alert(t('Không bắt đầu được buổi học'), cause instanceof Error ? t(cause.message) : t('Vui lòng thử lại.'));
+    } finally {
+      setStartingTutor(false);
+    }
+  }
   const current = queue[0];
   const practice = current?.practice === true;
 
@@ -178,6 +194,9 @@ export default function ReviewScreen() {
           <Pressable accessibilityRole="button" disabled={busy} style={[styles.revealButton, busy && styles.disabled]} onPress={() => answer('remembered')}>
             <Text style={styles.revealText}>{t("Tiếp")}</Text>
           </Pressable>
+          {current.kind === 'card' ? <Pressable accessibilityRole="button" disabled={startingTutor} style={[styles.relearnButton, startingTutor && styles.disabled]} onPress={() => void relearn(current.card)}>
+            <Text style={styles.relearnText}>{t("Học lại với gia sư")}</Text>
+          </Pressable> : null}
         </View>
       ) : !revealed ? (
         <View style={styles.controls}>
@@ -257,6 +276,8 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   confidenceTextSelected: { color: colors.onPrimary, fontWeight: '800' },
   revealButton: { minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.primary },
   revealText: { color: colors.onPrimary, fontSize: 16, fontWeight: '800' },
+  relearnButton: { minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 1, borderColor: colors.primary },
+  relearnText: { color: colors.primary, fontSize: 16, fontWeight: '800' },
   continueButton: { alignSelf: 'stretch', marginTop: 8, paddingHorizontal: 24 },
   disabled: { opacity: 0.45 },
   ratingRow: { flexDirection: 'row', gap: 8 },
