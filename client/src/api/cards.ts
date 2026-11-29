@@ -32,9 +32,12 @@ export interface StudyCard {
   week: CardWeek;
 }
 
+/** A generation made from a capture (`captureId`) or, since Đợt 14, from a slide alone (`slideId`). */
 export interface CardGeneration {
   jobId: string;
-  captureId: string;
+  captureId: string | null;
+  slideId: string | null;
+  slideIndex: number | null;
   weekId: string;
   takenAt: string;
   status: GenerationStatus;
@@ -96,6 +99,16 @@ export function updateCard(
   input: { action: 'ACCEPT' | 'REJECT'; front?: string; back?: string }
 ): Promise<StudyCard> {
   return apiRequest(`/cards/${encodeURIComponent(cardId)}`, { method: 'PATCH', body: JSON.stringify(input) });
+}
+
+/** Draft cards from one slide, with the server-side provider. */
+export function generateSlideCards(slideId: string): Promise<CardGeneration> {
+  return apiRequest(`/slides/${encodeURIComponent(slideId)}/cards/generate`, { method: 'POST' });
+}
+
+/** A card the learner writes; the server stores it as ACCEPTED. */
+export function createCard(weekId: string, input: { front: string; back: string; slideId?: string }): Promise<StudyCard> {
+  return apiRequest(`/weeks/${encodeURIComponent(weekId)}/cards`, { method: 'POST', body: JSON.stringify(input) });
 }
 
 export function generateCards(captureId: string): Promise<CardGeneration> {

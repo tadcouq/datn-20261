@@ -640,5 +640,17 @@
   "{0} thẻ đang ôn": "{0} cards in the schedule",
   "Gia sư đã viết {0} thẻ nháp cho các điểm cần ôn. Duyệt chúng trong tab Card.": "The tutor wrote {0} draft cards for the points to review. Review them in the Card tab.",
   "Mở thẻ nháp": "Open drafts",
-  "Từ gia sư": "From the tutor"
+  "Từ gia sư": "From the tutor",
+  "Từ slide {n}": "From slide {n}",
+  "Tự viết thẻ": "Write a card",
+  "Câu hỏi": "Question",
+  "Câu trả lời": "Answer",
+  "Thẻ bạn tự viết vào lịch ôn ngay, lần ôn đầu là ngày mai.": "A card you write goes straight into the schedule; its first review is tomorrow.",
+  "Lưu thẻ": "Save card",
+  "Đang tạo thẻ nháp": "Creating draft cards",
+  "AI đang tạo thẻ từ slide {n}. Duyệt chúng trong tab Card.": "AI is creating cards from slide {n}. Review them in the Card tab.",
+  "Tạo thẻ nháp bằng AI": "Draft cards with AI",
+  "Tự viết thẻ cho slide này": "Write a card for this slide",
+  "Học lại: {0}": "Relearn: {0}",
+  "Học lại với gia sư": "Relearn with the tutor"
 }

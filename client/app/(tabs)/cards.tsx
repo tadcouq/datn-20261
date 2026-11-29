@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { getAiProvider, type AiProviderConfig } from '@/api/ai-provider';
-import { generateCards, listCardGenerations, listCards, updateCard, type CardGeneration, type StudyCard } from '@/api/cards';
+import { generateCards, generateSlideCards, listCardGenerations, listCards, updateCard, type CardGeneration, type StudyCard } from '@/api/cards';
 import { ApiError } from '@/api/http';
 import { DataState } from '@/components/DataState';
 import { Button, Card, EmptyState, Icon, StatusBadge } from '@/components/ui';
@@ -146,8 +146,8 @@ function DraftInbox() {
   async function retry(generation: CardGeneration): Promise<void> {
     setBusyId(generation.jobId);
     try {
-      const fresh = await generateCards(generation.captureId);
-      setData({ ...inbox, generations: [fresh, ...inbox.generations.filter((item) => item.captureId !== generation.captureId)] });
+      const fresh = generation.slideId ? await generateSlideCards(generation.slideId) : await generateCards(generation.captureId!);
+      setData({ ...inbox, generations: [fresh, ...inbox.generations.filter((item) => item.jobId !== generation.jobId)] });
     } catch (cause) {
       if (cause instanceof ApiError && isProviderSetupError(cause.code)) {
         router.push('/ai-provider');
@@ -163,7 +163,9 @@ function DraftInbox() {
     if (isGenerationActive(generation)) {
       return <Card key={generation.jobId} style={styles.generation}>
         <StatusBadge tone="neutral" label={generation.runsOnDevice ? t('Đang tạo trên iPhone…') : t('AI đang tạo thẻ…')} />
-        <Text style={styles.muted}>{t('Từ ảnh chụp lúc {0}', { 0: new Date(generation.takenAt).toLocaleString() })}</Text>
+        <Text style={styles.muted}>{generation.slideId
+          ? t('Từ slide {n}', { n: generation.slideIndex ?? '?' })
+          : t('Từ ảnh chụp lúc {0}', { 0: new Date(generation.takenAt).toLocaleString() })}</Text>
       </Card>;
     }
     const setup = isProviderSetupError(generation.errorCode);

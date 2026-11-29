@@ -6,6 +6,8 @@ import { getCourse, setCourseOrganization, setCourseSharing, type CourseDetail, 
 import { deleteDeck, getDeck, listDecks, retryDeck, updateDeckKind, type DeckSummary } from '@/api/decks';
 import { getJob } from '@/api/jobs';
 import { getSlideImageUrl, listSlides, type SlideSummary } from '@/api/slides';
+import { generateSlideCards } from '@/api/cards';
+import { Button } from '@/components/ui';
 import { slidesOfDeck } from '@/domain/deck-slides';
 import { DataState } from '@/components/DataState';
 import { SlideViewer, type SlideView } from '@/components/SlideViewer';
@@ -39,11 +41,27 @@ export default function CourseDetailScreen() {
   const router = useRouter();
   const [slides, setSlides] = useState<Record<string, SlideSummary[]>>({});
   const [viewing, setViewing] = useState<SlideView | null>(null);
+  const [viewingSlide, setViewingSlide] = useState<SlideSummary | null>(null);
+  const [generating, setGenerating] = useState(false);
+
+  async function draftFromSlide(slide: SlideSummary): Promise<void> {
+    setGenerating(true);
+    try {
+      await generateSlideCards(slide.id);
+      setViewing(null);
+      Alert.alert(t('Đang tạo thẻ nháp'), t('AI đang tạo thẻ từ slide {n}. Duyệt chúng trong tab Card.', { n: slide.index }));
+    } catch (cause) {
+      Alert.alert(t('Không tạo được thẻ'), messageOf(cause));
+    } finally {
+      setGenerating(false);
+    }
+  }
 
   async function openSlide(slide: SlideSummary): Promise<void> {
     const caption = `${slide.deckFileName} · ${t('Slide {n}', { n: slide.index })}`;
     // The thumbnail is already on screen; fall back to it when the full image cannot be fetched.
     const uri = await getSlideImageUrl(slide.id).then(({ url }) => url, () => slide.thumbnailUrl);
+    setViewingSlide(slide);
     setViewing({ uri, caption });
   }
   const [loading, setLoading] = useState(true);
@@ -320,6 +338,13 @@ export default function CourseDetailScreen() {
         <TutorEntry weekId={selectedWeek.id} mode="PHOTO_NOTES" courseTitle={course.title} />
       </> : null}
       {course.mode === 'TUTOR_FREE' && selectedWeek ? <TutorEntry weekId={selectedWeek.id} mode="TUTOR_FREE" courseTitle={course.title} /> : null}
+      {selectedWeek ? <Pressable
+        accessibilityRole="button"
+        onPress={() => router.push({ pathname: '/cards/new', params: { weekId: selectedWeek.id, context: `${course.title} · ${selectedWeek.title}` } })}
+        style={styles.retryButton}
+      >
+        <Text style={styles.retryText}>{t('Tự viết thẻ')}</Text>
+      </Pressable> : null}
       <CourseRoadmaps courseId={courseId} />
       {captures.length ? <Text style={styles.sectionTitle}>{course.mode === 'FULL' ? chapters ? t('Ảnh chụp trong chương') : t('Ảnh chụp trong tuần') : t('Ảnh chụp')}</Text> : null}
       {course.mode === 'PHOTO_NOTES' && selectedWeek && captures.length === 0 ? <Text style={styles.empty}>{t('Chưa có ảnh chụp nào trong môn này.')}</Text> : null}
@@ -389,7 +414,15 @@ export default function CourseDetailScreen() {
         </Pressable>)}</View> : null}
       </View>)}
     </ScrollView>
-    <SlideViewer slide={viewing} onClose={() => setViewing(null)} />
+    <SlideViewer slide={viewing} onClose={() => setViewing(null)}>
+      {viewingSlide ? <View style={styles.viewerActions}>
+        <Button label={t('Tạo thẻ nháp bằng AI')} icon="sparkles" loading={generating} disabled={generating} onPress={() => void draftFromSlide(viewingSlide)} />
+        <Button label={t('Tự viết thẻ cho slide này')} icon="pencil" variant="outline" disabled={generating} onPress={() => {
+          setViewing(null);
+          router.push({ pathname: '/cards/new', params: { weekId: selectedWeek?.id ?? '', slideId: viewingSlide.id, context: viewing?.caption ?? '' } });
+        }} />
+      </View> : null}
+    </SlideViewer>
   </>;
 }
 
@@ -438,6 +471,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   primaryText: { color: colors.onPrimary, fontWeight: '800' },
   disabled: { opacity: 0.5 },
   hint: { color: colors.muted, lineHeight: 19 },
+  viewerActions: { gap: 8 },
   empty: { padding: 20, color: colors.muted, textAlign: 'center' },
   jobCard: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 13, borderRadius: 14, borderWidth: 1, borderColor: colors.accent, backgroundColor: colors.surface },
   deckCard: { padding: 14, gap: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },

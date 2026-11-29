@@ -35,6 +35,8 @@ export function pendingDeviceGenerations(generations: CardGeneration[]): CardGen
  */
 export async function runDeviceGeneration(deps: DeviceRunnerDeps, generation: CardGeneration): Promise<DeviceRunOutcome> {
   try {
+    // On-device jobs always come from a capture; slide jobs run on the server.
+    if (!generation.captureId) return 'stale';
     const source = await deps.getCardSource(generation.captureId);
     if (source.jobId !== generation.jobId) return 'stale';
     // Servers from before Private Cloud Compute send no runtime: they only know the on-device model.

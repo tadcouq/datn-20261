@@ -5,7 +5,7 @@ import { runDeviceGeneration, runDeviceGenerations, type DeviceRunnerDeps } from
 
 const week = { id: 'w1', index: 1, title: 'Tuần 1', course: { id: 'c1', title: 'XSTK', code: null } };
 const generation = (patch: Partial<CardGeneration> = {}): CardGeneration => ({
-  jobId: 'job-1', captureId: 'cap-1', weekId: 'w1', takenAt: '2026-11-01T00:00:00Z', status: 'QUEUED',
+  jobId: 'job-1', captureId: 'cap-1', slideId: null, slideIndex: null, weekId: 'w1', takenAt: '2026-11-01T00:00:00Z', status: 'QUEUED',
   attempts: 0, errorCode: null, errorMessage: null, createdAt: '2026-11-01T00:00:00Z', runsOnDevice: true, week, ...patch
 });
 
@@ -85,4 +85,11 @@ it('runs Private Cloud Compute when the server asks for it and labels the result
   });
   assert.equal(await runDeviceGeneration(quota.deps, generation()), 'failed');
   assert.deepEqual(quota.submitted, [{ jobId: 'job-1', runtime: 'PCC', errorCode: 'APPLE_PCC_QUOTA', message: 'quota' }]);
+});
+
+it('never runs a slide job on the device', async () => {
+  let asked = false;
+  const { deps } = fakeDeps({ getCardSource: async () => { asked = true; throw new Error('not for slides'); } });
+  assert.equal(await runDeviceGeneration(deps, generation({ captureId: null, slideId: 's1', slideIndex: 2 })), 'stale');
+  assert.equal(asked, false);
 });
