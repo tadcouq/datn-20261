@@ -148,7 +148,7 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.safeArea}>
-      <Stack.Screen options={{ headerShown: true, title: t("Cài đặt"), headerBackVisible: false, headerLeft: () => <SettingsBackButton fallback="/(tabs)/capture" /> }} />
+      <Stack.Screen options={{ headerShown: true, title: t("Cài đặt"), headerBackVisible: false, headerLeft: () => <SettingsBackButton fallback="/(tabs)/today" /> }} />
       {!loaded ? <DataState loading={!loadError} message={t("Không đọc được cài đặt")} onRetry={() => void loadSettings()} /> : <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={styles.screen}>
         <AppearanceSettings />
         <View style={styles.card}>

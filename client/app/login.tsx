@@ -72,7 +72,7 @@ export default function LoginScreen() {
       if (mode === 'register') await register(displayName.trim(), email.trim(), password);
       else await login(email.trim(), password);
       publishAuthState(true);
-      router.replace('/(tabs)/capture');
+      router.replace('/(tabs)/today');
     } catch (reason) {
       if (reason instanceof ApiError) setError(reason.message);
       // fetch rejects with TypeError only when the request never got a response.

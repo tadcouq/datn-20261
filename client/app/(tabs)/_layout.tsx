@@ -14,7 +14,7 @@ export default function TabsLayout() {
   const router = useRouter();
   return (
     <Tabs
-      initialRouteName="capture"
+      initialRouteName="today"
       screenOptions={{
         headerRight: () => (
           <Pressable accessibilityRole="button" accessibilityLabel={t("Mở Cài đặt")} hitSlop={8} onPress={() => router.push('/settings')} style={{ paddingHorizontal: 16, minHeight: 48, justifyContent: 'center' }}>
@@ -28,11 +28,11 @@ export default function TabsLayout() {
         tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border }
       }}
     >
-      <Tabs.Screen name="capture" options={{ title: t("Chụp"), tabBarLabel: t("Chụp"), tabBarIcon: tabIcon('camera', 'camera.fill') }} />
+      <Tabs.Screen name="today" options={{ title: t("Hôm nay"), tabBarLabel: t("Hôm nay"), tabBarIcon: tabIcon('sun.max', 'sun.max.fill') }} />
       <Tabs.Screen name="courses" options={{ title: t("Môn học"), tabBarLabel: t("Môn học"), tabBarIcon: tabIcon('books.vertical', 'books.vertical.fill') }} />
+      <Tabs.Screen name="capture" options={{ title: t("Chụp"), tabBarLabel: t("Chụp"), tabBarIcon: tabIcon('camera', 'camera.fill') }} />
       <Tabs.Screen name="cards" options={{ title: t("Card"), tabBarLabel: t("Card"), tabBarIcon: tabIcon('rectangle.stack', 'rectangle.stack.fill') }} />
       <Tabs.Screen name="review" options={{ title: t("Ôn tập"), tabBarLabel: t("Ôn tập"), tabBarIcon: tabIcon('arrow.clockwise.circle', 'arrow.clockwise.circle.fill') }} />
-      <Tabs.Screen name="progress" options={{ title: t("Tiến độ"), tabBarLabel: t("Tiến độ"), tabBarIcon: tabIcon('chart.bar', 'chart.bar.fill') }} />
     </Tabs>
   );
 }
