@@ -16,17 +16,20 @@ export async function getLocalTodayCounts(database: TodayDatabase, now: Date): P
          (SELECT COUNT(*) FROM card_cache WHERE next_review_at <= ?) AS due,
          (SELECT COUNT(*) FROM capture_jobs WHERE match_status IN ('PENDING', 'SUGGESTED')) AS pending,
          (SELECT COUNT(*) FROM course_cache) AS courses,
-         (SELECT COUNT(*) FROM deck_cache) + (SELECT COUNT(*) FROM deck_upload_jobs) AS decks,
+         -- deck_cache only fills per opened week, so cards made from a slide also prove slides exist.
+         (SELECT COUNT(*) FROM deck_cache) + (SELECT COUNT(*) FROM deck_upload_jobs)
+           + (SELECT COUNT(*) FROM card_cache WHERE slide_id IS NOT NULL) AS decks,
          (SELECT COUNT(*) FROM capture_jobs) + (SELECT COUNT(*) FROM photos WHERE deleted_at IS NULL) AS captures,
          (SELECT COUNT(*) FROM card_review_log) + (SELECT COUNT(*) FROM review_logs) AS reviews`,
       now.toISOString()
     ),
-    // shortcut: deck_cache only fills once a week of the course is opened, so this may suggest uploading slides the server already has; upgrade when the API counts decks per course.
+    // shortcut: deck_cache only fills once a week of the course is opened, so a course with slides but no slide-made cards may still be flagged; upgrade when the API counts decks per course.
     database.getFirstAsync<{ id: string; title: string }>(
       `SELECT c.id, c.name AS title FROM course_cache c
        WHERE c.mode = 'FULL'
          AND NOT EXISTS (SELECT 1 FROM deck_cache d WHERE d.course_id = c.id)
          AND NOT EXISTS (SELECT 1 FROM deck_upload_jobs u WHERE u.course_id = c.id)
+         AND NOT EXISTS (SELECT 1 FROM card_cache k WHERE k.course_id = c.id AND k.slide_id IS NOT NULL)
        ORDER BY c.name LIMIT 1`
     )
   ]);

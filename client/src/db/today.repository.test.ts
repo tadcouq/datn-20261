@@ -10,7 +10,7 @@ function openDatabase(): { sql: DatabaseSync; database: TodayDatabase } {
     CREATE TABLE course_cache (id TEXT PRIMARY KEY, name TEXT NOT NULL, mode TEXT NOT NULL);
     CREATE TABLE deck_cache (id TEXT PRIMARY KEY, course_id TEXT NOT NULL);
     CREATE TABLE deck_upload_jobs (id TEXT PRIMARY KEY, course_id TEXT NOT NULL);
-    CREATE TABLE card_cache (id TEXT PRIMARY KEY, next_review_at TEXT NOT NULL);
+    CREATE TABLE card_cache (id TEXT PRIMARY KEY, next_review_at TEXT NOT NULL, slide_id TEXT, course_id TEXT NOT NULL DEFAULT '');
     CREATE TABLE card_review_log (device_event_id TEXT PRIMARY KEY, reviewed_at TEXT NOT NULL);
     CREATE TABLE review_logs (id TEXT PRIMARY KEY, reviewed_at TEXT NOT NULL);
     CREATE TABLE capture_jobs (id TEXT PRIMARY KEY, taken_at TEXT NOT NULL, match_status TEXT);
@@ -35,7 +35,7 @@ describe('getLocalTodayCounts', () => {
     sql.exec(`
       INSERT INTO course_cache VALUES ('a', 'Ảnh', 'PHOTO_NOTES'), ('f', 'Toán', 'FULL'), ('g', 'Lý', 'FULL');
       INSERT INTO deck_cache VALUES ('d1', 'g');
-      INSERT INTO card_cache VALUES ('c1', '${new Date(2026, 11, 5, 8).toISOString()}'), ('c2', '${new Date(2026, 11, 9).toISOString()}');
+      INSERT INTO card_cache VALUES ('c1', '${new Date(2026, 11, 5, 8).toISOString()}', NULL, 'f'), ('c2', '${new Date(2026, 11, 9).toISOString()}', NULL, 'f');
       INSERT INTO capture_jobs VALUES ('j1', '${now.toISOString()}', 'SUGGESTED'), ('j2', '${now.toISOString()}', 'CONFIRMED');
       INSERT INTO photos VALUES ('p1', '2026-12-01', NULL), ('p2', '2026-12-01', '2026-12-02');
       INSERT INTO card_review_log VALUES ('r1', '${now.toISOString()}');
@@ -49,6 +49,18 @@ describe('getLocalTodayCounts', () => {
       captureCount: 3,
       reviewCount: 1
     });
+  });
+
+  it('counts accepted cards made from a slide as slides already uploaded', async () => {
+    const { sql, database } = openDatabase();
+    sql.exec(`INSERT INTO card_cache VALUES ('c1', '${new Date(2026, 11, 9).toISOString()}', 's1', 'f');`);
+    assert.ok((await getLocalTodayCounts(database, now)).deckCount > 0);
+  });
+
+  it('does not ask to upload slides for a course whose cards came from slides', async () => {
+    const { sql, database } = openDatabase();
+    sql.exec(`INSERT INTO course_cache VALUES ('f', 'Toán', 'FULL'); INSERT INTO card_cache VALUES ('c1', '${new Date(2026, 11, 9).toISOString()}', 's1', 'f');`);
+    assert.equal((await getLocalTodayCounts(database, now)).fullCourseWithoutDeck, null);
   });
 
   it('treats a queued upload as slides for the course', async () => {
