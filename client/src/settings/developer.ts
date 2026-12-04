@@ -4,6 +4,7 @@ import { normalizeApiUrl } from './connection';
 import { withServerSwitch } from './server-runtime';
 
 export const DEFAULT_API_URL = normalizeApiUrl(process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://localhost:3000/v1');
+export const HAS_BUILD_API_URL = Boolean(process.env.EXPO_PUBLIC_API_BASE_URL);
 export interface DeveloperSettings { enabled: boolean; apiUrl: string }
 export async function getDeveloperSettings(): Promise<DeveloperSettings> {
   const value = await getSetting('developerSettings');
