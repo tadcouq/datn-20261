@@ -7,7 +7,7 @@ import { getApiBaseUrl } from '@/settings/developer';
 import type { ThemeColors } from '@/theme/colors';
 import { useAppTheme, useThemedStyles } from '@/theme/theme';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { isOnboardingDone } from '@/settings/onboarding';
+import { isOnboardingDone, markOnboardingPending } from '@/settings/onboarding';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
@@ -72,8 +72,11 @@ export default function LoginScreen() {
     try {
       if (mode === 'register') await register(displayName.trim(), email.trim(), password);
       else await login(email.trim(), password);
+      // Decide before publishing: the auth flip can unmount this screen and fall back to index.
+      const done = await isOnboardingDone();
+      if (!done) await markOnboardingPending();
       publishAuthState(true);
-      router.replace(await isOnboardingDone() ? '/(tabs)/today' : '/setup-ai');
+      router.replace(done ? '/(tabs)/today' : '/setup-ai');
     } catch (reason) {
       if (reason instanceof ApiError) setError(reason.message);
       // fetch rejects with TypeError only when the request never got a response.
