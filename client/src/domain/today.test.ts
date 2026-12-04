@@ -71,8 +71,8 @@ describe('buildMonthGrid', () => {
     const grid = buildMonthGrid(2026, 11, [{ localDate: '2026-12-03', reviews: 2, captures: 0 }], '2026-12-05');
     assert.equal(grid.length, 5);
     assert.ok(grid.every((week) => week.length === 7));
-    assert.equal(grid[0][0].localDate, null);
-    assert.equal(grid[0][1].localDate, '2026-12-01');
+    assert.equal(grid[0]?.[0]?.localDate, null);
+    assert.equal(grid[0]?.[1]?.localDate, '2026-12-01');
     const cells = grid.flat();
     assert.equal(cells.find((cell) => cell.localDate === '2026-12-05')?.isToday, true);
     assert.equal(cells.find((cell) => cell.localDate === '2026-12-06')?.future, true);
