@@ -75,7 +75,7 @@ function DraftInbox() {
   const footer = <Pressable
     accessibilityRole="button"
     accessibilityHint={t('Mở cài đặt AI provider')}
-    onPress={() => router.push('/ai-provider')}
+    onPress={() => router.push('/ai')}
     style={styles.footer}
   >
     <Icon name="sparkles" size={16} color={active ? colors.primary : colors.danger} />
@@ -150,7 +150,7 @@ function DraftInbox() {
       setData({ ...inbox, generations: [fresh, ...inbox.generations.filter((item) => item.jobId !== generation.jobId)] });
     } catch (cause) {
       if (cause instanceof ApiError && isProviderSetupError(cause.code)) {
-        router.push('/ai-provider');
+        router.push('/ai');
         return;
       }
       showError(cause);
@@ -173,7 +173,7 @@ function DraftInbox() {
       <StatusBadge tone="danger" label={t('Không tạo được thẻ')} />
       <Text style={styles.body}>{t(aiErrorMessage(generation.errorCode))}</Text>
       <View style={styles.actions}>
-        {setup && <Button label={t('Cài đặt AI')} icon="gearshape" variant="outline" onPress={() => router.push('/ai-provider')} style={styles.flex} />}
+        {setup && <Button label={t('Cài đặt AI')} icon="gearshape" variant="outline" onPress={() => router.push('/ai')} style={styles.flex} />}
         <Button label={t('Thử lại')} icon="arrow.clockwise" loading={busyId === generation.jobId} disabled={busyId !== null} onPress={() => void retry(generation)} style={styles.flex} />
       </View>
     </Card>;

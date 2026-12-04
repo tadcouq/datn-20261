@@ -11,6 +11,8 @@ export interface AiProviderConfig {
   keyLast4: string | null;
   updatedAt: string | null;
   keysEnabled: boolean;
+  /** The server has its own provider; missing on servers older than Đợt 18. */
+  systemAvailable?: boolean;
 }
 
 export interface AiProviderDraft {
