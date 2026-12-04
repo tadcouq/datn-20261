@@ -154,7 +154,7 @@ export async function getProgressSnapshot(now = new Date()): Promise<ProgressSna
   rangeStart.setDate(rangeStart.getDate() - 62);
   const since = rangeStart.toISOString();
 
-  const [photoRows, photoReviewRows, cardReviewRows, dueRow] = await Promise.all([
+  const [photoRows, photoReviewRows, cardReviewRows, dueRow, captureRows] = await Promise.all([
     database.getAllAsync<ProgressPhotoRow>(
       `SELECT captured_local_date,
               COUNT(*) AS capture_count,
@@ -177,7 +177,8 @@ export async function getProgressSnapshot(now = new Date()): Promise<ProgressSna
       `SELECT (SELECT COUNT(*) FROM photos WHERE deleted_at IS NULL AND next_review_at <= ?)
             + (SELECT COUNT(*) FROM card_cache WHERE next_review_at <= ?) AS count`,
       now.toISOString(), now.toISOString()
-    )
+    ),
+    database.getAllAsync<{ taken_at: string }>('SELECT taken_at FROM capture_jobs WHERE taken_at >= ?', since)
   ]);
 
   const toReview = (row: ProgressReviewRow) => ({ confidence: row.confidence, rating: row.rating, reviewedAt: row.reviewed_at });
@@ -189,6 +190,7 @@ export async function getProgressSnapshot(now = new Date()): Promise<ProgressSna
     })),
     photoReviews: photoReviewRows.map(toReview),
     cardReviews: cardReviewRows.map(toReview),
+    captureDates: captureRows.map((row) => toLocalDate(new Date(row.taken_at))),
     dueCount: dueRow?.count ?? 0
   }, now);
 }
