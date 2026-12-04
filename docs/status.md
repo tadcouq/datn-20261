@@ -19,7 +19,7 @@ StudySnap **chưa nghiệm thu là MVP iPhone-first hoàn chỉnh** theo vòng: 
 - Chia sẻ môn học chỉ đọc trong server; trang `/admin` (Tổng quan, Gia sư AI, Phiên gia sư, Dữ liệu kèm sơ đồ quan hệ DB) và `/status`.
 - Nhóm, mã mời, chia sẻ ảnh và báo cáo vi phạm đã gỡ (Đợt 8.2). Baseline v1 (Photo v1, progress, nhắc ôn) vẫn chạy song song; ảnh cũ xem ở Cài đặt → Thư viện ảnh cũ.
 
-**Test tự động (05/12/2026, Đợt 17):** server 396, client 186; `pnpm typecheck` pass, client 186/186. Server 395/396 khi chạy chung với tải máy cao: đỏ đúng test Codex đã biết ở mục 5 (Đợt 17 không đổi `server/`); pass khi chạy riêng 2/3 lần.
+**Test tự động (05/12/2026, Đợt 17):** server 396, client 187; `pnpm typecheck` pass, client 187/187. Server 395/396 khi chạy chung với tải máy cao: đỏ đúng test Codex đã biết ở mục 5 (Đợt 17 không đổi `server/`); pass khi chạy riêng 2/3 lần.
 
 **Đã kiểm chứng khi chạy thật (13/11/2026):** Docker rebuild (Claude CLI 2.1.311, codex-cli 0.163.0 trong image); migration tới `20261113100000_tutor_runtime` trên Postgres local; API admin DB và `admin/runtimes*` qua HTTP; simulator iPhone 17 (iOS 27.2, Xcode 27.2): tab Môn học, màn tạo môn, nhãn "Quay lại", lộ trình toàn màn hình, khối lộ trình trên màn môn học, nhãn runtime trên thẻ gia sư, lộ trình ghim trong chat; `StudySnap-unsigned.ipa` đã đóng gói lại. Trước đó: smoke API Đợt 3–8 trên Docker local, buổi gia sư thật với Claude (Đợt 7).
 
