@@ -36,7 +36,6 @@ import { t } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
 import { Alert } from '@/platform/alert';
 import { appleAiAvailability } from '@/platform/apple-llm';
-import { getOcrMode, saveOcrMode, type OcrMode } from '@/settings/ocr-mode';
 import { useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 
@@ -49,11 +48,6 @@ const APPLE_CHOICES: readonly { kind: AppleProviderKind; runtime: AppleRuntime; 
 ];
 
 type AppleAvailability = Record<AppleRuntime, DeviceAiAvailability | null>;
-
-const OCR_CHOICES: readonly { mode: OcrMode; label: string }[] = [
-  { mode: 'APPLE_VISION', label: 'Apple Vision (trên máy)' },
-  { mode: 'CLAUDE_CLI', label: 'Claude Agent (server)' }
-];
 
 function initialForm(config: AiProviderConfig | null): AiProviderForm {
   if (config?.source === 'USER' && isKind(config.provider)) {
@@ -71,9 +65,6 @@ export default function AiProviderScreen() {
   const [busy, setBusy] = useState<'test' | 'save' | 'delete' | null>(null);
   const [result, setResult] = useState<AiProviderTestResult | null>(null);
   const [apple, setApple] = useState<AppleAvailability>({ ON_DEVICE: null, PCC: null });
-  const [ocrMode, setOcrMode] = useState<OcrMode>('APPLE_VISION');
-
-  useEffect(() => { void getOcrMode().then(setOcrMode).catch(() => undefined); }, []);
 
   useEffect(() => {
     void Promise.all([appleAiAvailability('ON_DEVICE'), appleAiAvailability('PCC')])
@@ -89,7 +80,7 @@ export default function AiProviderScreen() {
 
   if (!config || !form) {
     return <>
-      <Stack.Screen options={{ headerShown: true, title: t('AI provider'), headerBackVisible: false, headerLeft: () => <SettingsBackButton fallback="/settings" /> }} />
+      <Stack.Screen options={{ headerShown: true, title: t('Chi tiết soạn thẻ'), headerBackVisible: false, headerLeft: () => <SettingsBackButton fallback="/ai" /> }} />
       <DataState loading={loading && !error} message={t('Không tải được cấu hình AI provider.')} onRetry={() => void reload()} />
     </>;
   }
@@ -198,18 +189,13 @@ export default function AiProviderScreen() {
     }
   }
 
-  function chooseOcr(mode: OcrMode): void {
-    setOcrMode(mode);
-    void saveOcrMode(mode).catch(() => Alert.alert(t('Chưa lưu được'), t('Vui lòng thử lại.')));
-  }
-
   const errorFor = (field: string) => fieldError?.field === field
     ? <Text accessibilityRole="alert" style={styles.error}>{t(fieldError.message)}</Text>
     : null;
 
   return (
     <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.safeArea}>
-      <Stack.Screen options={{ headerShown: true, title: t('AI provider'), headerBackVisible: false, headerLeft: () => <SettingsBackButton fallback="/settings" /> }} />
+      <Stack.Screen options={{ headerShown: true, title: t('Chi tiết soạn thẻ'), headerBackVisible: false, headerLeft: () => <SettingsBackButton fallback="/ai" /> }} />
       <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={styles.screen}>
         <Card>
           <Text style={styles.title}>{t('Đang dùng')}</Text>
@@ -359,26 +345,6 @@ export default function AiProviderScreen() {
           {current.source === 'USER' && <Button label={usingApple ? t('Ngừng dùng Apple Intelligence') : t('Xoá API key')} icon="trash" variant="danger" loading={busy === 'delete'} disabled={busy !== null} onPress={confirmDelete} />}
         </Card>
 
-        <Card>
-          <Text style={styles.title}>{t('Nhận dạng chữ trong ảnh')}</Text>
-          <View accessibilityRole="radiogroup" style={styles.chips}>
-            {OCR_CHOICES.map((choice) => {
-              const selected = choice.mode === ocrMode;
-              return <Pressable
-                key={choice.mode}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: selected }}
-                onPress={() => chooseOcr(choice.mode)}
-                style={[styles.chip, selected && { borderColor: colors.primary, backgroundColor: colors.background }]}
-              >
-                <Text style={[styles.chipText, selected && { color: colors.primary }]}>{t(choice.label)}</Text>
-              </Pressable>;
-            })}
-          </View>
-          <Text style={styles.hint}>{ocrMode === 'CLAUDE_CLI'
-            ? t('Ảnh chụp được gửi lên máy chủ, Claude (model Haiku) đọc chữ rồi bỏ ảnh, không lưu lại. Đọc tốt hơn với chữ viết tay và công thức. Cần máy chủ đã mở gia sư AI cho bạn; nếu không dùng được, app tự đọc bằng Apple Vision.')
-            : t('Chữ được đọc ngay trên iPhone, ảnh không rời máy và dùng được khi không có mạng.')}</Text>
-        </Card>
       </ScrollView>
     </SafeAreaView>
   );

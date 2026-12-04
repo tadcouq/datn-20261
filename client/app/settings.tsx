@@ -7,7 +7,6 @@ import { TimeSettings } from '@/components/TimeSettings';
 import { AccountSettings } from '@/components/AccountSettings';
 import { AppearanceSettings } from '@/components/AppearanceSettings';
 import { Card, ListRow } from '@/components/ui';
-import { TutorSetting } from '@/features/tutor/TutorSetting';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -185,9 +184,8 @@ export default function SettingsScreen() {
           </View>
         </View>
         <Card style={styles.linkCard}>
-          <TutorSetting />
           <ListRow icon="questionmark.circle" title={t("Xem lại hướng dẫn bắt đầu")} subtitle={t("Chọn lại cách tạo thẻ AI và tạo môn đầu tiên")} onPress={() => void resetOnboarding().then(() => router.push('/setup-ai'))} />
-          <ListRow icon="sparkles" title={t("AI tạo thẻ")} subtitle={t("Chọn provider và API key")} onPress={() => router.push('/ai-provider')} />
+          <ListRow icon="sparkles" title={t("AI")} subtitle={t("Soạn thẻ ôn, đọc chữ trong ảnh, gia sư")} onPress={() => router.push('/ai')} />
           <ListRow icon="photo.on.rectangle" title={t("Thư viện ảnh cũ")} subtitle={t("Ảnh chụp tự do, chưa gắn môn học và slide")} onPress={() => router.push('/library')} />
           <ListRow icon="wrench.and.screwdriver" title="Dev mode" subtitle={t("Máy chủ và kiểm tra kết nối")} onPress={() => router.push('/developer-settings')} />
         </Card>
