@@ -68,7 +68,7 @@ export function DeveloperSettings() {
       <Text style={styles.title}>{t("Dùng máy chủ khác")}</Text>
       <Switch accessibilityLabel={t("Dùng máy chủ khác")} disabled={busy || !loaded} value={enabled} onValueChange={(value) => { setEnabled(value); setChecks([]); setNotice(''); }} />
     </View>
-    <Text style={styles.description}>{t("Thử API Docker hoặc server khác ngay trong bản đã cài. Cấu hình chỉ lưu trên thiết bị này. Sửa URL sẽ bật Dev mode; bấm Lưu và áp dụng để đổi máy chủ.")}</Text>
+    <Text style={styles.description}>{t("Dùng máy chủ của bạn (LAN, Tailscale hoặc HTTPS) ngay trong bản đã cài. Cấu hình chỉ lưu trên thiết bị này. Sửa địa chỉ sẽ bật tuỳ chọn này; bấm Lưu và áp dụng để đổi máy chủ.")}</Text>
     <Text selectable style={styles.description}>{t("Đang dùng: {0}", { 0: activeUrl })}</Text>
     <>
       <Text style={styles.label}>{t("URL API đầy đủ (bao gồm /v1)")}</Text>
