@@ -4,7 +4,7 @@ import { t, getLocale } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
 import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { getProgressSnapshot, type ProgressSnapshot } from '@/db/photo.repository';
 import { useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
@@ -26,6 +26,7 @@ export default function ProgressScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.screen}>
+      <Stack.Screen options={{ headerShown: true, title: t("Số liệu học tập") }} />
       <View style={styles.hero}>
         <Text style={styles.heroValue}>{snapshot.dueCount}</Text>
         <Text style={styles.heroLabel}>{t("thẻ đang đến hạn")}</Text>
@@ -34,8 +35,8 @@ export default function ProgressScreen() {
       <View style={styles.metrics}>
         <Metric label={t("Đã ôn tuần này")} value={String(snapshot.weeklyReviewCount)} />
         <Metric label={t("Tỉ lệ nhớ")} value={percent(snapshot.weeklyRecallPercent)} />
-        <Metric label={t("Độ hiệu chỉnh")} value={percent(snapshot.weeklyCalibrationPercent)} />
-        <Metric label={t("Chuỗi mềm")} value={t("{0} ngày", { 0: snapshot.softStreakDays })} />
+        <Metric label={t("Tự đánh giá đúng")} value={percent(snapshot.weeklyCalibrationPercent)} />
+        <Metric label={t("Chuỗi ngày học")} value={t("{0} ngày", { 0: snapshot.softStreakDays })} />
       </View>
 
       <View style={styles.card}>

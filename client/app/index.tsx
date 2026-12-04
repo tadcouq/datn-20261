@@ -18,5 +18,5 @@ export default function Index() {
   if (authenticated === null) {
     return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator /></View>;
   }
-  return <Redirect href={authenticated ? '/(tabs)/capture' : '/login'} />;
+  return <Redirect href={authenticated ? '/(tabs)/today' : '/login'} />;
 }
