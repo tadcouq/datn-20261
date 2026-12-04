@@ -31,7 +31,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="today" options={{ title: t("Hôm nay"), tabBarLabel: t("Hôm nay"), tabBarIcon: tabIcon('sun.max', 'sun.max.fill') }} />
       <Tabs.Screen name="courses" options={{ title: t("Môn học"), tabBarLabel: t("Môn học"), tabBarIcon: tabIcon('books.vertical', 'books.vertical.fill') }} />
       <Tabs.Screen name="capture" options={{ title: t("Chụp"), tabBarLabel: t("Chụp"), tabBarIcon: tabIcon('camera', 'camera.fill') }} />
-      <Tabs.Screen name="cards" options={{ title: t("Card"), tabBarLabel: t("Card"), tabBarIcon: tabIcon('rectangle.stack', 'rectangle.stack.fill') }} />
+      <Tabs.Screen name="cards" options={{ title: t("Thẻ ôn"), tabBarLabel: t("Thẻ ôn"), tabBarIcon: tabIcon('rectangle.stack', 'rectangle.stack.fill') }} />
       <Tabs.Screen name="review" options={{ title: t("Ôn tập"), tabBarLabel: t("Ôn tập"), tabBarIcon: tabIcon('arrow.clockwise.circle', 'arrow.clockwise.circle.fill') }} />
     </Tabs>
   );

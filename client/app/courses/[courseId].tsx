@@ -49,7 +49,7 @@ export default function CourseDetailScreen() {
     try {
       await generateSlideCards(slide.id);
       setViewing(null);
-      Alert.alert(t('Đang tạo thẻ nháp'), t('AI đang tạo thẻ từ slide {n}. Duyệt chúng trong tab Card.', { n: slide.index }));
+      Alert.alert(t('Đang tạo thẻ nháp'), t('AI đang tạo thẻ từ slide {n}. Duyệt chúng trong tab Thẻ ôn.', { n: slide.index }));
     } catch (cause) {
       Alert.alert(t('Không tạo được thẻ'), messageOf(cause));
     } finally {
@@ -480,7 +480,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   shareRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   deckTitle: { color: colors.text, fontSize: 16, fontWeight: '800' },
   caption: { color: colors.muted, fontSize: 13, marginTop: 3 },
-  retryButton: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.primary },
+  retryButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.primary },
   retryText: { color: colors.primary, fontWeight: '800' },
   dangerText: { color: colors.danger, fontWeight: '800' },
   slideGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

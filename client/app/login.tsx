@@ -1,4 +1,5 @@
 import { login, register } from '@/api/auth';
+import { Icon } from '@/components/ui';
 import { ApiError } from '@/api/http';
 import { publishAuthState } from '@/auth/auth-state';
 import { t } from '@/i18n/core';
@@ -100,7 +101,7 @@ export default function LoginScreen() {
             onPress={() => router.push('/auth-settings')}
             style={({ pressed }) => [styles.settingsButton, pressed && styles.buttonPressed]}
           >
-            <Text style={styles.settingsText}>⚙︎ {t('Cài đặt')}</Text>
+            <View style={styles.settingsRow}><Icon name="gearshape" size={16} color={colors.primary} /><Text style={styles.settingsText}>{t('Cài đặt')}</Text></View>
           </Pressable>
         </View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.container}>
@@ -133,6 +134,7 @@ export default function LoginScreen() {
             {registering ? <>
               <Text style={styles.label}>{t('Tên hiển thị')}</Text>
               <TextInput
+                accessibilityLabel={t('Tên hiển thị')}
                 autoComplete="name"
                 editable={!submitting}
                 maxLength={100}
@@ -151,6 +153,7 @@ export default function LoginScreen() {
               editable={!submitting}
               keyboardType="email-address"
               onChangeText={setEmail}
+              accessibilityLabel={t('Email')}
               placeholder="you@example.com"
               placeholderTextColor={colors.muted}
               style={styles.input}
@@ -164,6 +167,7 @@ export default function LoginScreen() {
               maxLength={128}
               onChangeText={setPassword}
               onSubmitEditing={registering ? undefined : () => void submit()}
+              accessibilityLabel={t('Mật khẩu')}
               placeholder={registering ? t('Tối thiểu 8 ký tự') : t('Mật khẩu')}
               placeholderTextColor={colors.muted}
               secureTextEntry
@@ -177,6 +181,7 @@ export default function LoginScreen() {
                 autoComplete="new-password"
                 editable={!submitting}
                 maxLength={128}
+                accessibilityLabel={t('Nhập lại mật khẩu')}
                 onChangeText={setConfirm}
                 onSubmitEditing={() => void submit()}
                 placeholder={t('Nhập lại mật khẩu')}
@@ -215,6 +220,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   flex: { flex: 1 },
   toolbar: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 16, paddingTop: 4 },
   settingsButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  settingsRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   settingsText: { color: colors.primary, fontSize: 15, fontWeight: '700' },
   container: { flexGrow: 1, justifyContent: 'center', padding: 24, gap: 28, width: '100%', maxWidth: 560, alignSelf: 'center' },
   intro: { gap: 10 },

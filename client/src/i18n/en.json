@@ -758,5 +758,16 @@
   "Đọc bằng máy chủ chỉ có khi máy chủ mở Claude Agent cho bạn và đang sẵn sàng.": "Reading on the server is only available when the server has opened Claude Agent to you and it is ready.",
   "Đọc chữ trong ảnh": "Reading text in photos",
   "Ảnh không rời máy, dùng được khi không có mạng.": "Photos never leave the device and it works offline.",
-  "Ảnh được gửi lên máy chủ, đọc xong thì bỏ, không lưu. Đọc chữ viết tay và công thức tốt hơn.": "The photo is sent to the server, read, then discarded, never stored. Better with handwriting and formulas."
+  "Ảnh được gửi lên máy chủ, đọc xong thì bỏ, không lưu. Đọc chữ viết tay và công thức tốt hơn.": "The photo is sent to the server, read, then discarded, never stored. Better with handwriting and formulas.",
+  "AI đang tạo thẻ từ slide {n}. Duyệt chúng trong tab Thẻ ôn.": "AI is drafting cards from slide {n}. Review them in the Cards tab.",
+  "Dùng máy chủ khác": "Use another server",
+  "Gia sư đã viết {0} thẻ nháp cho các điểm cần ôn. Duyệt chúng trong tab Thẻ ôn.": "The tutor wrote {0} draft cards for the points to review. Review them in the Cards tab.",
+  "HTTPS dùng được trên bản live. HTTP có thể bị hệ điều hành chặn; tuỳ chọn này không thay đổi chính sách mạng của bản build.": "HTTPS works on the live build. Plain HTTP may be blocked by the system; this option does not change the build's network policy.",
+  "Mở tab Thẻ ôn": "Open the Cards tab",
+  "Thất bại": "Failed",
+  "Thẻ AI được tạo từ chữ trong ảnh sau khi ảnh được đồng bộ. Duyệt thẻ ở tab Thẻ ôn.": "AI cards are drafted from the photo's text once the photo syncs. Review them in the Cards tab.",
+  "Thẻ ôn": "Cards",
+  "Ví dụ 2026-12-20": "For example 2026-12-20",
+  "Ô xanh: ngày có chụp ảnh. Dấu tích: đã ôn hoặc có ghi chú đủ 10 ký tự.": "Green square: a day with photos. Check mark: reviewed or noted with at least 10 characters.",
+  "Địa chỉ máy chủ và kiểm tra kết nối": "Server address and connection check"
 }

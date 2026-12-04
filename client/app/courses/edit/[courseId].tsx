@@ -106,7 +106,7 @@ export default function EditCourseScreen() {
           accessibilityLabel={t('Ngày thi (không bắt buộc)')}
           value={examDate}
           onChangeText={setExamDate}
-          placeholder="YYYY-MM-DD"
+          placeholder={t('Ví dụ 2026-12-20')}
           maxLength={10}
           editable={!busy}
           placeholderTextColor={colors.muted}

@@ -145,12 +145,12 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   courseName: { color: colors.text, fontSize: 17, fontWeight: '800' },
   caption: { color: colors.muted, marginTop: 3 },
   weekRow: { gap: 8, paddingRight: 16 },
-  weekChip: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
+  weekChip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
   weekChipSelected: { borderColor: colors.primary, backgroundColor: colors.primary },
   weekText: { color: colors.text, fontWeight: '700' },
   weekTextSelected: { color: colors.onPrimary },
   primaryButton: { minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.primary },
   primaryText: { color: colors.onPrimary, fontSize: 16, fontWeight: '800' },
-  targetButton: { maxWidth: 320, minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: '#fff', backgroundColor: colors.overlay },
+  targetButton: { maxWidth: 320, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: '#fff', backgroundColor: colors.overlay },
   targetText: { flexShrink: 1, color: '#fff', fontWeight: '700' }
 });

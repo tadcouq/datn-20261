@@ -132,10 +132,10 @@ export default function ConfirmCaptureScreen() {
 
         {data.notesOnly ? <>
           <Text style={styles.hint}>{capture.ocrText
-            ? t('Thẻ AI được tạo từ chữ trong ảnh sau khi ảnh được đồng bộ. Duyệt thẻ ở tab Card.')
+            ? t('Thẻ AI được tạo từ chữ trong ảnh sau khi ảnh được đồng bộ. Duyệt thẻ ở tab Thẻ ôn.')
             : t('Ảnh không có chữ nên không tạo được thẻ. Ảnh vẫn được lưu trong môn học.')}</Text>
           {capture.ocrText && capture.serverCaptureId ? <Pressable accessibilityRole="button" style={styles.outlineButton} onPress={() => router.push('/(tabs)/cards')}>
-            <Text style={styles.outlineText}>{t('Mở tab Card')}</Text>
+            <Text style={styles.outlineText}>{t('Mở tab Thẻ ôn')}</Text>
           </Pressable> : null}
         </> : null}
 
@@ -197,7 +197,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   candidateTitle: { color: colors.text, fontSize: 15, fontWeight: '800' },
   caption: { color: colors.muted, fontSize: 13, marginTop: 3 },
   badge: { color: colors.primary, fontWeight: '800', marginTop: 4 },
-  outlineButton: { alignSelf: 'flex-start', minHeight: 40, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.primary },
+  outlineButton: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.primary },
   outlineText: { color: colors.primary, fontWeight: '800' },
   primaryButton: { minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: colors.primary, marginTop: 6 },
   primaryText: { color: colors.onPrimary, fontWeight: '800', fontSize: 16 },

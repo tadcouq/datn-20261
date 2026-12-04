@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import { Icon } from '@/components/ui';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { listCourses, type CourseSummary } from '@/api/courses';
@@ -9,12 +10,13 @@ import { listCachedCourses, replaceCourseCache } from '@/db/course.repository';
 import { courseModeLabel } from '@/domain/course-mode';
 import { t } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
-import { useThemedStyles } from '@/theme/theme';
+import { useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 
 export default function CoursesScreen() {
   useLanguage();
   const styles = useThemedStyles(createStyles);
+  const { colors } = useAppTheme();
   const router = useRouter();
   const generation = useRef(0);
   const [courses, setCourses] = useState<CourseSummary[]>([]);
@@ -67,7 +69,7 @@ export default function CoursesScreen() {
         <Text style={styles.courseName}>{course.title}</Text>
         <Text style={styles.caption}>{[course.code, courseModeLabel(course.mode)].filter(Boolean).join(' · ')}</Text>
       </View>
-      <Text style={styles.chevron}>›</Text>
+      <Icon name="chevron.right" size={18} color={colors.primary} />
     </Pressable>)}
     {shared.length ? <>
       <Text style={styles.sectionTitle}>{t('Từ thành viên trong server')}</Text>
@@ -81,7 +83,7 @@ export default function CoursesScreen() {
           <Text style={styles.courseName}>{course.title}</Text>
           <Text style={styles.caption}>{[course.code, courseModeLabel(course.mode), course.ownerName].filter(Boolean).join(' · ')}</Text>
         </View>
-        <Text style={styles.chevron}>›</Text>
+        <Icon name="chevron.right" size={18} color={colors.primary} />
       </Pressable>)}
     </> : null}
   </ScrollView>;

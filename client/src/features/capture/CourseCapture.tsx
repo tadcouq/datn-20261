@@ -191,7 +191,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   top: { alignItems: 'center', gap: 10 },
   captureHint: { alignItems: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: colors.overlay },
   captureHintText: { color: '#fff', fontWeight: '600' },
-  privacyHint: { color: '#fff', fontSize: 12, marginTop: 2 },
+  privacyHint: { color: '#fff', fontSize: 13, marginTop: 2 },
   shutterOuter: { width: 78, height: 78, borderRadius: 39, padding: 6, borderWidth: 3, borderColor: '#fff' },
   shutterInner: { flex: 1, borderRadius: 32, backgroundColor: '#fff' },
   form: { gap: 10, padding: 16, backgroundColor: colors.surface },
