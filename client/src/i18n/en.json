@@ -769,5 +769,6 @@
   "Thẻ ôn": "Cards",
   "Ví dụ 2026-12-20": "For example 2026-12-20",
   "Ô xanh: ngày có chụp ảnh. Dấu tích: đã ôn hoặc có ghi chú đủ 10 ký tự.": "Green square: a day with photos. Check mark: reviewed or noted with at least 10 characters.",
-  "Địa chỉ máy chủ và kiểm tra kết nối": "Server address and connection check"
+  "Địa chỉ máy chủ và kiểm tra kết nối": "Server address and connection check",
+  "Dùng máy chủ của bạn (LAN, Tailscale hoặc HTTPS) ngay trong bản đã cài. Cấu hình chỉ lưu trên thiết bị này. Sửa địa chỉ sẽ bật tuỳ chọn này; bấm Lưu và áp dụng để đổi máy chủ.": "Use your own server (LAN, Tailscale or HTTPS) right in the installed app. The setting stays on this device. Editing the address turns this option on; tap Save and apply to switch servers."
 }
