@@ -123,6 +123,13 @@ Retry job tối đa 3 lần, exponential backoff, mọi job có idempotency key.
 
 Lịch mặc định 1/3/7/14 ngày: Nhớ tăng bậc, Quên về đầu, Mơ hồ giữ bậc (`client/src/domain/review.ts`). Phiên ôn: thẻ `ACCEPTED` trước, ảnh v1 sau, tối đa 10 mục; confidence 1–5, chờ tối thiểu 3 giây, lật thẻ, xem nguồn. Ôn offline; `reviewCard` tính lịch trên máy, `syncCardReviews` đẩy outbox theo batch 100 rồi làm mới cache (`POST /reviews/sync`, `GET /cards/due?limit=10`; server bỏ qua thẻ không thuộc user hoặc không `ACCEPTED`). Nhắc cục bộ: đặt trước tối đa 7 notification, làm mới theo sự kiện (`refreshReviewReminder`).
 
+### 2.5a Lần mở đầu và tab Hôm nay (Đợt 17, chỉ client)
+
+- **Cổng mở app** (`client/app/index.tsx`, `client/src/settings/onboarding-gate.ts`): cờ thiết bị `onboarding.completed` trong bảng `settings` (không bị xoá khi đổi tài khoản). Chưa có cờ và chưa đăng nhập → `/welcome`; đã có phiên hoặc có môn trong cache → tự đặt cờ, vào thẳng app.
+- **Thiết lập 5 bước:** `/welcome` (chọn "Máy chủ của tôi" / "Được bạn bè mời", nhập địa chỉ, kiểm tra `health/live` + `health/ready`, lời khuyên theo `connectionAdvice`: Tailscale `100.64/10` và `.ts.net`, HTTP bị iOS chặn, DB chưa sẵn sàng, cùng Wi-Fi) → `/login` → `/setup-ai` (Apple trên máy nếu có, khoá API riêng, AI hệ thống nếu server có) → `/courses/new?onboarding=1` → tab Hôm nay. Đăng nhập bắt buộc; bước AI và môn đầu bỏ qua được. Cài đặt → "Xem lại hướng dẫn bắt đầu" mở lại bước 4–5.
+- **Tab Hôm nay** (`client/app/(tabs)/today.tsx`, tab đầu; Tiến độ cũ thành route `/progress`): một "Việc tiếp theo" theo thứ tự thẻ đến hạn → thẻ nháp → ảnh chưa gắn slide → chưa có môn → môn FULL chưa có tài liệu → buổi gia sư đang dở → chụp bài (`client/src/domain/today.ts`); danh sách "Bắt đầu" 5 bước tự tích; lịch tháng (ngày học = có lượt ôn Card/v1 hoặc có ảnh, theo giờ máy); 4 số liệu. Số liệu trên máy đọc trước (`client/src/db/today.repository.ts`), thẻ nháp và phiên gia sư lấy từ API sau, lỗi mạng bỏ qua (`features/today/load-today.ts`).
+- **Token giao diện** cho màn mới: `client/src/theme/tokens.ts` (khoảng cách, cỡ chữ 13/16/20/34, bo góc, chạm tối thiểu 44).
+
 ### 2.6 Lớp AI (`server/src/ai/`)
 
 `LlmPort { generate(request); probe() }` với adapter mỏng (`adapters.ts`): `ANTHROPIC`, `OPENAI`, `OPENAI_COMPATIBLE`, `GEMINI`, `DEEPSEEK`; `APPLE_ON_DEVICE`/`APPLE_PCC` không key, sinh thẻ trên máy. Cấu hình qua `GET/PUT/DELETE /me/ai-provider` và `POST /me/ai-provider/test` (gọi được + JSON hợp lệ; capability matrix hoãn). Hết quota trả job `FAILED` với `AI_QUOTA_EXCEEDED`.

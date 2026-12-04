@@ -1,6 +1,6 @@
 # StudySnap — hiện trạng và lịch sử
 
-Cập nhật gần nhất: **29/11/2026** (Đợt 13 đã gộp vào `demo`; Đợt 14 nối gia sư với thẻ, Đợt 15 ôn thi và Đợt 16 ảnh qua API + Tailscale/HTTPS ở nhánh `worktree-dot14-tutor-cards`, chờ chủ dự án gộp). Từ 17/11/2026 `demo` là nhánh làm việc chính: mọi việc commit lên `demo`, hạn chế tạo nhánh mới (quy tắc: [agent-rules](agent-rules.md) mục 1). `demo` xếp chồng trên `dot10-tutor-runtimes`, `dot9-tutor-roadmap`, rồi `v2-ai-test`.
+Cập nhật gần nhất: **05/12/2026** (Đợt 13 đã gộp vào `demo`; Đợt 14 nối gia sư với thẻ, Đợt 15 ôn thi, Đợt 16 ảnh qua API + Tailscale/HTTPS và Đợt 17 thiết lập lần đầu + tab Hôm nay ở nhánh `worktree-dot14-tutor-cards`, chờ chủ dự án gộp). Từ 17/11/2026 `demo` là nhánh làm việc chính: mọi việc commit lên `demo`, hạn chế tạo nhánh mới (quy tắc: [agent-rules](agent-rules.md) mục 1). `demo` xếp chồng trên `dot10-tutor-runtimes`, `dot9-tutor-roadmap`, rồi `v2-ai-test`.
 
 Sơ đồ Archify (23/11/2026, kiểu `editorial` cho demo, dựng từ commit `73070c9`) nằm trong `archify/` ở checkout chính: `studysnap-runtime-architecture.html` (kiến trúc runtime), `studysnap-database-erd.html` (17 bảng, 175 cột, 20 khoá ngoại, sinh từ `schema.prisma`), `studysnap-db-dataflow.html` (luồng đọc/ghi DB), `studysnap-user-journey.html` (hành trình người học). Candidate JSON ở `archify/src-20261123/`, bản 17/11 ở `archify/old-20261117/`. Thư mục `archify/` không đưa vào git (`.gitignore`). Sau khi đổi Prisma schema, dựng lại ERD bằng cách sinh lại candidate từ `schema.prisma` rồi chạy `finalize`.
 
@@ -19,11 +19,11 @@ StudySnap **chưa nghiệm thu là MVP iPhone-first hoàn chỉnh** theo vòng: 
 - Chia sẻ môn học chỉ đọc trong server; trang `/admin` (Tổng quan, Gia sư AI, Phiên gia sư, Dữ liệu kèm sơ đồ quan hệ DB) và `/status`.
 - Nhóm, mã mời, chia sẻ ảnh và báo cáo vi phạm đã gỡ (Đợt 8.2). Baseline v1 (Photo v1, progress, nhắc ôn) vẫn chạy song song; ảnh cũ xem ở Cài đặt → Thư viện ảnh cũ.
 
-**Test tự động (29/11/2026, Đợt 16):** server 396, client 158; `pnpm test` và `pnpm typecheck` ở gốc repo đều pass.
+**Test tự động (05/12/2026, Đợt 17):** server 396, client 186; `pnpm typecheck` pass, client 186/186. Server 395/396 khi chạy chung với tải máy cao: đỏ đúng test Codex đã biết ở mục 5 (Đợt 17 không đổi `server/`); pass khi chạy riêng 2/3 lần.
 
 **Đã kiểm chứng khi chạy thật (13/11/2026):** Docker rebuild (Claude CLI 2.1.311, codex-cli 0.163.0 trong image); migration tới `20261113100000_tutor_runtime` trên Postgres local; API admin DB và `admin/runtimes*` qua HTTP; simulator iPhone 17 (iOS 27.2, Xcode 27.2): tab Môn học, màn tạo môn, nhãn "Quay lại", lộ trình toàn màn hình, khối lộ trình trên màn môn học, nhãn runtime trên thẻ gia sư, lộ trình ghim trong chat; `StudySnap-unsigned.ipa` đã đóng gói lại. Trước đó: smoke API Đợt 3–8 trên Docker local, buổi gia sư thật với Claude (Đợt 7).
 
-**Graphify (29/11/2026): cần dựng lại (code-only).** Đợt 13–15 thêm component/feature/screen mới (`SlideViewer`, `features/cards/AcceptedCards`, `domain/review-session`, `tutor/tutor-cards`, `app/cards/new`, `domain/exam`, `storage/media.controller`, `common/request-base`), đổi contract và Prisma schema; chạy `graphify update .` trong checkout của `demo` sau khi gộp Đợt 14–16. Graph hiện có là `.claude/graphify-out-dot12/` ở checkout chính, dựng ngày 23/11 bằng `graphify update .` từ `worktree-dot12-capture-match` (= `demo` + Đợt 12): 398 file, 2.805 node, 6.046 cạnh, 118 cộng đồng. Phần tài liệu (`docs/`, `README.md`) chưa vào graph; muốn có thì chạy `/graphify . --update` (tốn token LLM, chủ dự án quyết định). `.claude/graphify-out-dot10/` và `graphify-out/` ở gốc là graph cũ, không dùng. Quy tắc dùng: [agent-rules](agent-rules.md) mục 6.
+**Graphify (05/12/2026): cần dựng lại (code-only).** Đợt 17 thêm `app/(tabs)/today`, `app/welcome`, `app/setup-ai`, `features/today`, `features/onboarding`, `domain/today`, `db/today.repository`, `settings/onboarding*`, `settings/connection-advice`, `theme/tokens` và chuyển `progress` ra khỏi tab. Đợt 13–15 thêm component/feature/screen mới (`SlideViewer`, `features/cards/AcceptedCards`, `domain/review-session`, `tutor/tutor-cards`, `app/cards/new`, `domain/exam`, `storage/media.controller`, `common/request-base`), đổi contract và Prisma schema; chạy `graphify update .` trong checkout của `demo` sau khi gộp Đợt 14–16. Graph hiện có là `.claude/graphify-out-dot12/` ở checkout chính, dựng ngày 23/11 bằng `graphify update .` từ `worktree-dot12-capture-match` (= `demo` + Đợt 12): 398 file, 2.805 node, 6.046 cạnh, 118 cộng đồng. Phần tài liệu (`docs/`, `README.md`) chưa vào graph; muốn có thì chạy `/graphify . --update` (tốn token LLM, chủ dự án quyết định). `.claude/graphify-out-dot10/` và `graphify-out/` ở gốc là graph cũ, không dùng. Quy tắc dùng: [agent-rules](agent-rules.md) mục 6.
 
 **Đã kiểm chứng khi chạy thật (17/11/2026, OCR server):** image `api` build lại; container thử trên Docker local gọi `POST /v1/captures/ocr` với ảnh PNG chữ tiếng Việt: 200 sau 4,75 s, chữ đúng nguyên văn, `source: CLAUDE_CLI`; thành viên chưa được mở gia sư nhận 403 `TUTOR_NOT_OFFERED`; PDF nhận 400 `OCR_IMAGE_INVALID`; `ocrSource: CLAUDE_CLI` qua được validation khi tạo Capture. Sau đó stack `studysnap-local` (`api`, `deck-worker`) build lại từ nhánh OCR, `health/ready` đạt, OCR trên image mới 200 sau 3,3 s. Simulator iPhone 17 (Release): thẻ "Nhận dạng chữ trong ảnh" hiện ở cuối màn AI provider, mặc định Apple Vision; migration v11 chạy trên DB có sẵn của simulator (bảng `capture_jobs` rỗng). IPA unsigned mới: `../studysnap-ipa/StudySnap-unsigned-ocr-20261117.ipa` (API `http://10.75.236.231:3000/v1`); `StudySnap-unsigned.ipa` ngày 13/11 giữ nguyên.
 
@@ -89,6 +89,11 @@ StudySnap **chưa nghiệm thu là MVP iPhone-first hoàn chỉnh** theo vòng: 
 6. UAT thiết bị theo mục "Gate tiếp theo".
 
 Nếu mở gia sư cho thành viên, dùng API key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) thay cho đăng nhập gói cá nhân (cảnh báo ở [deployment](deployment.md)).
+
+**Đã kiểm chứng khi chạy thật (05/12/2026, Đợt 17):** Release build trên Simulator iPhone 17 (iOS 27.2) với `EXPO_PUBLIC_API_BASE_URL=http://localhost:3000/v1`, stack Docker `studysnap-local` khởi động lại (không build lại image, server không đổi), `health/ready` đạt.
+- Cài đè lên app cũ đã đăng xuất, còn môn trong cache: mở thẳng màn đăng nhập, không vào thiết lập (giả định 1).
+- Gỡ rồi cài lại: màn chào mừng "Bước 1/5" hai lựa chọn; "Máy chủ của tôi" → "Bước 2/5" điền sẵn `http://localhost:3000/v1`; "Kiểm tra kết nối" gọi server thật → "Kết nối được. Máy chủ và cơ sở dữ liệu đều sẵn sàng."; "Tiếp tục đăng nhập" → màn đăng nhập.
+- **Chưa kiểm chứng trên Simulator:** bước 4 (AI), bước 5 (môn đầu), tab Hôm nay có dữ liệu, lịch tháng, "Xem lại hướng dẫn bắt đầu", và thông báo lỗi kết nối (Tailscale, HTTP bị chặn). Lý do: DeviceHub (Xcode 27) nhận cú chạm từ AppleScript nhưng không nhận phím, nên không đăng nhập được bằng tự động; logic có test (`domain/today`, `db/today.repository`, `settings/onboarding`, `settings/connection-advice`). Chưa thử trên iPhone thật.
 
 ### Trạng thái theo lát cắt
 
@@ -219,6 +224,16 @@ Hạng mục chưa làm (post-MVP hoặc chờ đo):
 2. Ngoài môi trường production, API tin `X-Forwarded-*` từ loopback và mạng riêng (để `tailscale serve`/Docker hoạt động). Ai trong mạng riêng giả header thì chỉ đổi được liên kết trả về cho chính họ.
 3. `MEDIA_DOMAIN` và block MinIO trong Caddy của production chưa gỡ (không còn dùng cho ảnh); gói `@aws-sdk/s3-request-presigner` còn trong dependency dù không dùng.
 
+**Đợt 17 (05/12, thiết lập lần đầu + tab Hôm nay)** — chủ dự án đã chọn: làm phần mở đầu trước (rồi Tiến độ, rồi web quản trị); thiết lập rẽ nhánh "Máy chủ của tôi" / "Được bạn bè mời"; tab Hôm nay thay tab Tiến độ; tính toàn bộ trên app, không đổi server. Spec `docs/superpowers/specs/2026-12-05-onboarding-today-design.md`. Còn chờ duyệt:
+
+1. Người dùng cũ (đã đăng nhập, hoặc còn môn trong cache) không bị đưa vào thiết lập; cờ tự đặt.
+2. Chỉ bước AI và bước môn đầu bỏ qua được; đăng nhập bắt buộc. Bước AI chỉ có "Tiếp tục" (kiêm bỏ qua); "Để máy chủ lo" chỉ hiện khi `source = SYSTEM`.
+3. Bước server cho "Vẫn lưu và tiếp tục" khi kiểm tra thất bại (máy chủ có thể đang tắt lúc cài).
+4. "Xem lại hướng dẫn bắt đầu" trong Cài đặt mở lại bước 4–5, không phải bước 1–3 (đổi máy chủ cần đăng xuất qua Dev mode).
+5. "Việc tiếp theo" ưu tiên: thẻ đến hạn → thẻ nháp → ảnh chưa gắn slide → chưa có môn → môn FULL chưa có tài liệu → gia sư đang dở → chụp bài; ước 30 giây/thẻ. Số "Thẻ đến hạn" chỉ tính Card, không tính ảnh v1.
+6. Ngày học = có lượt ôn Card/v1 hoặc có ảnh (cả `capture_jobs`), theo giờ máy; chuỗi ngày học dùng cùng định nghĩa. Đổi nhãn "Độ hiệu chỉnh" → "Tự đánh giá đúng", "Chuỗi mềm" → "Chuỗi ngày học".
+7. `shortcut:` "môn FULL chưa có tài liệu" dựa vào `deck_cache`, chỉ đầy khi đã mở tuần của môn, nên có thể gợi ý tải tài liệu dù server đã có.
+
 **Quy tắc cho agent (17/11, [agent-rules](agent-rules.md) mục 6 và 8)**
 
 1. Agent làm trong worktree chỉ ghi chú "có cần build lại graphify không" và để lại lệnh; không tự build lại ở checkout chính. Bản build tài liệu (tốn token LLM) luôn do chủ dự án quyết định.
@@ -304,9 +319,14 @@ Từ Đợt 3, app được thử trên iOS Simulator (Release), không cài iPh
 - `GET /v1/media?k&e&s` (`storage/media.controller.ts`, `media-url.ts`) stream ảnh từ MinIO; `StorageService.signedGetUrl` trả liên kết này trên địa chỉ người gọi (`common/request-base.ts`, AsyncLocalStorage). App gắn lại gốc liên kết theo địa chỉ máy chủ (`api/media-url.ts` trong `apiRequest`), và màn kiểm tra kết nối báo khi HTTP tới tên miền đầy đủ bị iOS chặn (`httpBlockedHint`).
 - `scripts/tailscale-https.sh` bật/tắt `tailscale serve` cho API; bỏ `S3_PUBLIC_ENDPOINT` khỏi compose local.
 
+**Đợt 17 (05/12, cùng nhánh, chỉ client).** Thiết lập lần đầu và tab Hôm nay (kiến trúc: [architecture](architecture.md) §2.5a; kế hoạch `docs/superpowers/plans/2026-12-05-onboarding-today.md`):
+- Cổng mở app theo cờ thiết bị `onboarding.completed`; 5 bước `/welcome` (chọn nhánh, địa chỉ + kiểm tra kết nối có lời khuyên Tailscale/HTTP/Wi-Fi) → `/login` → `/setup-ai` → `/courses/new?onboarding=1` → Hôm nay; Cài đặt → "Xem lại hướng dẫn bắt đầu".
+- Tab Hôm nay (tab đầu; tab: Hôm nay · Môn học · Chụp · Card · Ôn tập): "Việc tiếp theo", "Bắt đầu (n/5)", lịch tháng có nút tháng trước/sau, 4 số liệu; Tiến độ cũ thành `/progress` ("Xem thêm số liệu").
+- Token `theme/tokens.ts` cho màn mới; SQL Hôm nay test trên `node:sqlite`.
+
 ## 5. Lỗi đã biết
 
-- `src/ai/codex-cli/codex.test.ts` "does not run the turn timer while a tool waits for the learner" đôi khi đỏ khi máy đang tải nặng (23/11: đỏ 1 lần trong lượt chạy toàn bộ, pass 3/3 khi chạy riêng; code Codex không đổi trong Đợt 12). Test dựa vào thời gian thật.
+- `src/ai/codex-cli/codex.test.ts` "does not run the turn timer while a tool waits for the learner" đôi khi đỏ khi máy đang tải nặng (23/11: đỏ 1 lần trong lượt chạy toàn bộ, pass 3/3 khi chạy riêng; code Codex không đổi trong Đợt 12). 05/12 (load ~8): đỏ ở cả 3 lượt chạy toàn bộ, chạy riêng đỏ 1/3; giới hạn lượt 300 ms ngắn hơn thời gian khởi động CLI giả khi máy bận. Test dựa vào thời gian thật.
 - Simulator 23/11: app bị đăng xuất sau khi bị `simctl terminate` lúc đang chạy; nghi refresh token đã xoay trên server mà app chưa lưu. Chưa tái hiện có chủ đích.
 
 Rà soát code 31/10/2026 (K1–K13, Đợt 0) và 01/11/2026 (K14–K16). Các lỗi K1, K5–K12, K14, K15 đã sửa và có test; còn mở các mục chờ UAT thiết bị:
