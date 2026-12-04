@@ -8,7 +8,8 @@ import { useLanguage } from '@/i18n/language';
 import { getDatabase } from '@/db/database';
 import { getLocalTodayCounts, getStudyDays } from '@/db/today.repository';
 import { getProgressSnapshot, type ProgressSnapshot } from '@/db/photo.repository';
-import { listCachedCourses } from '@/db/course.repository';
+import { listCachedCourses, replaceCourseCache } from '@/db/course.repository';
+import { listCourses } from '@/api/courses';
 import { listAllCards } from '@/api/cards';
 import { listTutorSessions } from '@/api/tutor';
 import { nextAction, startChecklist, type ChecklistStep, type NextAction, type StudyDayCount, type TodayCounts } from '@/domain/today';
@@ -61,12 +62,18 @@ export default function TodayScreen() {
       return;
     }
     // Server counts arrive after the device data; failures leave the screen as it is.
-    const courses = await listCachedCourses().catch(() => []);
+    // The course cache is empty until the Courses tab loads; refresh it so the checklist sees real courses.
+    const courses = await listCourses()
+      .then(async (list) => { await replaceCourseCache(list); return list; })
+      .catch(() => listCachedCourses().catch(() => []));
     const counts = await loadRemoteCounts(courses.map((course) => ({ id: course.id, title: course.title })), {
       listDrafts: () => listAllCards('DRAFT'),
       listTutorSessions: (courseId) => listTutorSessions({ courseId })
     });
-    if (request === loadRequest.current) setRemote(counts);
+    if (request !== loadRequest.current) return;
+    setRemote(counts);
+    const refreshed = await getLocalTodayCounts(await getDatabase(), new Date()).catch(() => null);
+    if (refreshed && request === loadRequest.current) setLocal(refreshed);
   }, []);
 
   const loadMonth = useCallback(async () => {
