@@ -63,7 +63,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   screen: { flex: 1, gap: 8, padding: 16, backgroundColor: colors.background },
   goal: { color: colors.text, fontSize: 16, fontWeight: '800' },
   tabs: { flexDirection: 'row', gap: 8 },
-  tab: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 999, borderWidth: 1, borderColor: colors.border },
+  tab: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 999, borderWidth: 1, borderColor: colors.border },
   tabOn: { borderColor: colors.primary, backgroundColor: colors.surface },
   tabText: { color: colors.text, fontWeight: '700' },
   tabTextOn: { color: colors.primary },

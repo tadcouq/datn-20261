@@ -1,4 +1,5 @@
 import { DataState } from '@/components/DataState';
+import { Icon } from '@/components/ui';
 import { SlideViewer, type SlideView } from '@/components/SlideViewer';
 import { getSlideImageUrl } from '@/api/slides';
 import { createTutorSession } from '@/api/tutor';
@@ -185,7 +186,7 @@ export default function ReviewScreen() {
   if (!current && remaining) {
     return (
       <View style={styles.fill}>{header}<View style={styles.center}>
-        <Text style={styles.doneIcon}>✓</Text>
+        <Icon name="checkmark.circle.fill" size={56} color={colors.primary} />
         <Text style={styles.title}>{t("Xong một lượt ôn")}</Text>
         <Text style={styles.description}>{t("Còn {0} thẻ đến hạn. Nghỉ một chút hoặc ôn tiếp.", { 0: remaining })}</Text>
         <Pressable accessibilityRole="button" style={[styles.revealButton, styles.continueButton]} onPress={() => void reload()}>
@@ -198,7 +199,7 @@ export default function ReviewScreen() {
   if (!current) {
     return (
       <View style={styles.fill}>{header}<View style={styles.center}>
-        <Text style={styles.doneIcon}>✓</Text>
+        <Icon name="checkmark.circle.fill" size={56} color={colors.primary} />
         <Text style={styles.title}>{courseId ? t("Môn này không còn thẻ đến hạn") : t("Đã xử lý hết hôm nay")}</Text>
         <Text style={styles.description}>{t("Thẻ đã duyệt và ảnh mới sẽ xuất hiện sau khoảng ôn đầu tiên.")}</Text>
         {aheadButton}
@@ -340,7 +341,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.background },
   filters: { gap: 6, paddingTop: 8, paddingHorizontal: 16 },
   chipRow: { gap: 8 },
-  chip: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  chip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   chipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
   chipText: { color: colors.text, fontWeight: '700' },
   chipTextSelected: { color: colors.onPrimary, fontWeight: '800' },

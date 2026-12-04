@@ -17,7 +17,7 @@ export default function DeveloperSettingsScreen() {
   const styles = useThemedStyles(createStyles);
   return (
     <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.screen}>
-      <Stack.Screen options={{ headerShown: true, title: 'Dev mode', headerBackVisible: false, headerLeft: () => <SettingsBackButton fallback="/settings" /> }} />
+      <Stack.Screen options={{ headerShown: true, title: t('Máy chủ'), headerBackVisible: false, headerLeft: () => <SettingsBackButton fallback="/settings" /> }} />
       <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
         <DeveloperSettings />
         <ReviewTools />

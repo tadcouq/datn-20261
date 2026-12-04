@@ -114,7 +114,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   compact: { maxHeight: 180 },
   fill: { flex: 1 },
   zoom: { position: 'absolute', right: 8, bottom: 8, flexDirection: 'row', gap: 6 },
-  zoomButton: { minWidth: 36, height: 36, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  zoomButton: { minWidth: 44, height: 44, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   zoomText: { color: colors.text, fontWeight: '800' },
   card: { gap: 6, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },

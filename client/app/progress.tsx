@@ -1,4 +1,5 @@
 import { DataState } from '@/components/DataState';
+import { Icon } from '@/components/ui';
 import { useLocalResource } from '@/components/useLocalResource';
 import { t, getLocale } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
@@ -41,7 +42,7 @@ export default function ProgressScreen() {
 
       <View style={styles.card}>
         <Text style={styles.title}>{t("8 tuần gần đây")}</Text>
-        <Text style={styles.description}>{t("Xanh: đã chụp · ✓ vàng: đã ôn hoặc có ghi chú đủ 10 ký tự")}</Text>
+        <Text style={styles.description}>{t("Ô xanh: ngày có chụp ảnh. Dấu tích: đã ôn hoặc có ghi chú đủ 10 ký tự.")}</Text>
         <View style={styles.dayLabels}>
           {DAY_LABELS.map((label) => <Text key={label} style={styles.dayLabel}>{t(label)}</Text>)}
         </View>
@@ -55,7 +56,7 @@ export default function ProgressScreen() {
               style={[styles.day, day.captureCount > 0 && styles.dayCaptured, day.future && styles.dayFuture]}
             >
               <Text style={[styles.dayNumber, day.captureCount > 0 && styles.dayNumberActive]}>{day.day}</Text>
-              {day.processed ? <Text style={styles.check}>✓</Text> : null}
+              {day.processed ? <View style={styles.check}><Icon name="checkmark" size={12} color={colors.accent} /></View> : null}
             </View>
           ))}
           </View>)}
@@ -131,15 +132,15 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   title: { color: colors.text, fontSize: 19, fontWeight: '900' },
   description: { color: colors.muted, lineHeight: 19 },
   dayLabels: { flexDirection: 'row', gap: 6 },
-  dayLabel: { flex: 1, color: colors.muted, fontSize: 11, fontWeight: '700', textAlign: 'center' },
+  dayLabel: { flex: 1, color: colors.muted, fontSize: 13, fontWeight: '700', textAlign: 'center' },
   calendar: { gap: 6 },
   week: { flexDirection: 'row', gap: 6 },
   day: { flex: 1, minWidth: 0, aspectRatio: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: colors.background },
   dayCaptured: { backgroundColor: colors.primary },
   dayFuture: { opacity: 0.3 },
-  dayNumber: { color: colors.muted, fontSize: 11, fontWeight: '700' },
+  dayNumber: { color: colors.muted, fontSize: 13, fontWeight: '700' },
   dayNumberActive: { color: colors.onPrimary },
-  check: { position: 'absolute', right: 2, bottom: 0, color: colors.accent, fontSize: 15, fontWeight: '900' },
+  check: { position: 'absolute', right: 2, bottom: 2 },
   privacy: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: 'center', paddingHorizontal: 20 },
   settingsButton: { minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 13, borderWidth: 1, borderColor: colors.primary },
   settingsText: { color: colors.primary, fontWeight: '800' },

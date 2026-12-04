@@ -131,7 +131,7 @@ export default function TutorSessionScreen() {
           </> : null}
           {state.ended.assessment ? <AssessmentView assessment={state.ended.assessment} styles={styles} /> : null}
           {state.ended.cards ? <>
-            <Text style={styles.body}>{t('Gia sư đã viết {0} thẻ nháp cho các điểm cần ôn. Duyệt chúng trong tab Card.', { 0: state.ended.cards })}</Text>
+            <Text style={styles.body}>{t('Gia sư đã viết {0} thẻ nháp cho các điểm cần ôn. Duyệt chúng trong tab Thẻ ôn.', { 0: state.ended.cards })}</Text>
             <Button label={t('Mở thẻ nháp')} icon="rectangle.stack" variant="outline" onPress={() => router.push('/(tabs)/cards')} />
           </> : null}
         </Card> : null}
@@ -260,14 +260,14 @@ function AnswerComposer({ question, busy, onSubmit, styles }: {
       {question.options.map((option) => <Pressable key={option} accessibilityRole="radio" accessibilityState={{ selected: answer === option }} onPress={() => setAnswer(option)} style={[styles.option, answer === option && styles.optionSelected]}>
         <Text style={[styles.body, answer === option && styles.optionTextSelected]}>{option}</Text>
       </Pressable>)}
-    </ScrollView> : <TextInput value={answer} onChangeText={setAnswer} multiline maxLength={4000} placeholder={t('Câu trả lời của bạn')} placeholderTextColor={styles.placeholder.color} style={styles.input} />}
+    </ScrollView> : <TextInput accessibilityLabel={t('Câu trả lời của bạn')} value={answer} onChangeText={setAnswer} multiline maxLength={4000} placeholder={t('Câu trả lời của bạn')} placeholderTextColor={styles.placeholder.color} style={styles.input} />}
     {question.kind === 'pref' ? null : <View style={styles.confidenceRow}>
       {CONFIDENCE.map((label, i) => <Pressable key={label} accessibilityRole="radio" accessibilityState={{ selected: confidence === i + 1 }} onPress={() => setConfidence(confidence === i + 1 ? null : i + 1)} style={[styles.confidence, confidence === i + 1 && styles.optionSelected]}>
         <Text style={[styles.confidenceText, confidence === i + 1 && styles.optionTextSelected]}>{t(label)}</Text>
       </Pressable>)}
     </View>}
     {showThinking
-      ? <TextInput value={thinking} onChangeText={setThinking} multiline maxLength={4000} placeholder={t('Bạn đã nghĩ thế nào? (không bắt buộc)')} placeholderTextColor={styles.placeholder.color} style={styles.input} />
+      ? <TextInput accessibilityLabel={t('Bạn đã nghĩ thế nào? (không bắt buộc)')} value={thinking} onChangeText={setThinking} multiline maxLength={4000} placeholder={t('Bạn đã nghĩ thế nào? (không bắt buộc)')} placeholderTextColor={styles.placeholder.color} style={styles.input} />
       : <Pressable accessibilityRole="button" onPress={() => setShowThinking(true)}><Text style={styles.link}>{t('Thêm suy nghĩ của bạn')}</Text></Pressable>}
     <Button label={t('Gửi')} loading={busy} disabled={!ready} onPress={() => void onSubmit({
       answer: answer.trim(),
@@ -296,14 +296,14 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   question: { borderColor: colors.primary },
   learnerBubble: { alignSelf: 'flex-end', maxWidth: '85%', gap: 2, padding: 12, borderRadius: 16, borderTopRightRadius: 4, backgroundColor: colors.primary },
   learnerText: { color: colors.onPrimary, fontSize: 16, lineHeight: 22 },
-  learnerMeta: { color: colors.onPrimary, opacity: 0.8, fontSize: 12, fontWeight: '700' },
+  learnerMeta: { color: colors.onPrimary, opacity: 0.8, fontSize: 13, fontWeight: '700' },
   markdown: { gap: 8 },
   bulletRow: { flexDirection: 'row', gap: 6 },
   bold: { fontWeight: '800' },
   italic: { fontStyle: 'italic' },
   code: { fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }), fontSize: 14, backgroundColor: colors.background },
   sources: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  sourceChip: { minHeight: 32, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.primary },
+  sourceChip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.primary },
   sourceText: { color: colors.primary, fontWeight: '700' },
   error: { color: colors.danger, lineHeight: 20 },
   typing: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -316,7 +316,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   optionTextSelected: { color: colors.onPrimary },
   input: { minHeight: 48, maxHeight: 140, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.border, color: colors.text, backgroundColor: colors.background, fontSize: 16 },
   confidenceRow: { flexDirection: 'row', gap: 6 },
-  confidence: { flex: 1, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 10, borderWidth: 1, borderColor: colors.border },
+  confidence: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 10, borderWidth: 1, borderColor: colors.border },
   confidenceText: { color: colors.text, fontSize: 13, fontWeight: '700' },
   link: { color: colors.primary, fontWeight: '700' },
   modal: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, backgroundColor: colors.overlay },

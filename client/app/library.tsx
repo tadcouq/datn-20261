@@ -218,7 +218,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   subject: { color: colors.text, fontSize: 17, fontWeight: '700' },
   note: { color: colors.muted, fontSize: 14, lineHeight: 19 },
   cardFooter: { marginTop: 'auto', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  date: { color: colors.muted, fontSize: 12 },
+  date: { color: colors.muted, fontSize: 13 },
   detailForm: { gap: 10, padding: 16, paddingBottom: 28, backgroundColor: colors.surface },
   input: { minHeight: 46, paddingHorizontal: 14, paddingVertical: 11, borderRadius: 12, borderWidth: 1, borderColor: colors.border, color: colors.text },
   noteInput: { minHeight: 76, textAlignVertical: 'top' },
