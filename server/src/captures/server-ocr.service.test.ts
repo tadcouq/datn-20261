@@ -51,15 +51,15 @@ describe('ServerOcrService', () => {
     const { service, sent } = harness();
     assert.equal(await service.readImage(user, { mediaType: 'image/jpeg', data: Buffer.from('page') }), 'Định luật Ohm\nU = I · R');
     assert.deepEqual(sent[0]!.images, [{ mediaType: 'image/jpeg', data: Buffer.from('page').toString('base64') }]);
-    await assert.rejects(
-      harness({ optedIn: false }).service.readImage(user, { mediaType: 'image/jpeg', data: Buffer.from('page') }),
-      (error: any) => codeOf(error) === 'TUTOR_NOT_ENABLED'
+    // Đợt 18: reading text no longer needs the tutor switch, only a server that offers the agent.
+    assert.equal(
+      await harness({ optedIn: false }).service.readImage(user, { mediaType: 'image/jpeg', data: Buffer.from('page') }),
+      'Định luật Ohm\nU = I · R'
     );
   });
 
   it('refuses members the server has not opened the Claude agent to', async () => {
     await assert.rejects(harness({ offered: false }).service.recognize(user, image), (error) => codeOf(error) === 'TUTOR_NOT_OFFERED');
-    await assert.rejects(harness({ optedIn: false }).service.recognize(user, image), (error) => codeOf(error) === 'TUTOR_NOT_ENABLED');
   });
 
   it('reports a CLI that is not ready', async () => {

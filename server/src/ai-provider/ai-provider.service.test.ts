@@ -87,6 +87,17 @@ describe('AiProviderService', () => {
     assert.equal(current.keyLast4, null);
   });
 
+  it('says whether the server has a system provider even when the user has their own', async () => {
+    const withSystem = harness({ system: { provider: 'FAKE' } });
+    const saved = await withSystem.service.save('owner', { provider: 'ANTHROPIC', model: 'm', apiKey: 'sk-12345678' });
+    assert.equal(saved.systemAvailable, true);
+    assert.equal((await withSystem.service.save('owner', { provider: 'APPLE_ON_DEVICE' })).systemAvailable, true);
+    const own = await withSystem.service.get('owner');
+    assert.equal(own.source, 'USER');
+    assert.equal(own.systemAvailable, true);
+    assert.equal((await harness().service.get('owner')).systemAvailable, false);
+  });
+
   it('reports NONE when nothing is configured', async () => {
     const { service } = harness();
     assert.equal((await service.get('owner')).source, 'NONE');
