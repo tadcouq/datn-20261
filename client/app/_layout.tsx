@@ -97,6 +97,7 @@ function RootContent() {
             <Stack.Screen name="settings" />
             <Stack.Screen name="library" />
             <Stack.Screen name="progress" />
+            <Stack.Screen name="setup-ai" />
             <Stack.Screen name="developer-settings" />
             <Stack.Screen name="ai-provider" />
             <Stack.Screen name="courses/new" />
@@ -108,6 +109,7 @@ function RootContent() {
             <Stack.Screen name="tutor/plan/[sessionId]" />
           </Stack.Protected>
           <Stack.Protected guard={state === 'unauthenticated'}>
+            <Stack.Screen name="welcome" />
             <Stack.Screen name="login" />
             <Stack.Screen name="auth-settings" />
           </Stack.Protected>

@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { createCourse, type CourseMode, type CourseOrganization } from '@/api/courses';
 import { upsertCourseCache } from '@/db/course.repository';
 import { MODES } from '@/domain/course-mode';
 import { t } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
 import { Alert } from '@/platform/alert';
+import { markOnboardingDone } from '@/settings/onboarding';
+import { StepHeader } from '@/features/onboarding/StepHeader';
 import { useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 
@@ -19,6 +21,7 @@ export default function NewCourseScreen() {
   useLanguage();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
+  const onboarding = useLocalSearchParams<{ onboarding?: string }>().onboarding === '1';
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [mode, setMode] = useState<CourseMode>('FULL');
@@ -27,12 +30,18 @@ export default function NewCourseScreen() {
   const [totalWeeks, setTotalWeeks] = useState('12');
   const [busy, setBusy] = useState(false);
 
+  async function finishOnboarding(): Promise<void> {
+    await markOnboardingDone();
+    router.replace('/(tabs)/today');
+  }
+
   async function submit(): Promise<void> {
     setBusy(true);
     try {
       const course = await createCourse({ title: name, code, mode, organization, startDate, totalWeeks: Number(totalWeeks) });
       await upsertCourseCache(course);
-      router.replace(('/courses/' + course.id) as never);
+      if (onboarding) await finishOnboarding();
+      else router.replace(('/courses/' + course.id) as never);
     } catch (cause) {
       Alert.alert(t('Không tạo được môn học'), cause instanceof Error ? t(cause.message) : t('Vui lòng thử lại.'));
     } finally {
@@ -41,8 +50,13 @@ export default function NewCourseScreen() {
   }
 
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <Stack.Screen options={{ headerShown: true, title: t('Tạo môn học') }} />
+    <Stack.Screen options={{
+      headerShown: true,
+      title: t('Tạo môn học'),
+      headerRight: onboarding ? () => <Pressable accessibilityRole="button" onPress={() => void finishOnboarding()} style={styles.skip}><Text style={styles.skipText}>{t('Bỏ qua')}</Text></Pressable> : undefined
+    }} />
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      {onboarding ? <StepHeader step={5} title={t('Môn học đầu tiên')} body={t('Tài liệu, ảnh chụp và thẻ ôn đều nằm trong một môn. Chọn loại môn bên dưới; đổi tên hay sắp xếp lại được về sau.')} /> : null}
       <TextInput accessibilityLabel={t('Tên môn học')} value={name} onChangeText={setName} placeholder={t('Tên môn học')} style={styles.input} />
       <Text style={styles.label}>{t('Loại môn học')}</Text>
       <View accessibilityRole="radiogroup" style={styles.modes}>
@@ -87,6 +101,8 @@ export default function NewCourseScreen() {
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
   flex: { flex: 1, backgroundColor: colors.background },
+  skip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
+  skipText: { color: colors.primary, fontSize: 16, fontWeight: '700' },
   container: { padding: 16, paddingBottom: 40, gap: 10 },
   label: { color: colors.text, fontWeight: '700' },
   modes: { gap: 8 },
