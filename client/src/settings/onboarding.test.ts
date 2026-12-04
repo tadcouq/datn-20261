@@ -15,6 +15,10 @@ describe('onboardingGate', () => {
     assert.deepEqual(onboardingGate({ done: false, hasSession: false, hasCachedCourses: true }), { target: 'login', markDone: true });
   });
 
+  it('resumes setup after sign-in instead of treating the new user as an existing one', () => {
+    assert.deepEqual(onboardingGate({ done: false, pending: true, hasSession: true, hasCachedCourses: false }), { target: 'setup', markDone: false });
+  });
+
   it('keeps the usual routing once setup is done', () => {
     assert.deepEqual(onboardingGate({ done: true, hasSession: false, hasCachedCourses: false }), { target: 'login', markDone: false });
     assert.deepEqual(onboardingGate({ done: true, hasSession: true, hasCachedCourses: true }), { target: 'app', markDone: false });
