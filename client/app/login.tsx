@@ -7,6 +7,7 @@ import { getApiBaseUrl } from '@/settings/developer';
 import type { ThemeColors } from '@/theme/colors';
 import { useAppTheme, useThemedStyles } from '@/theme/theme';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { isOnboardingDone } from '@/settings/onboarding';
 import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
@@ -72,7 +73,7 @@ export default function LoginScreen() {
       if (mode === 'register') await register(displayName.trim(), email.trim(), password);
       else await login(email.trim(), password);
       publishAuthState(true);
-      router.replace('/(tabs)/today');
+      router.replace(await isOnboardingDone() ? '/(tabs)/today' : '/setup-ai');
     } catch (reason) {
       if (reason instanceof ApiError) setError(reason.message);
       // fetch rejects with TypeError only when the request never got a response.

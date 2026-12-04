@@ -13,6 +13,7 @@ import { AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, Tex
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getReviewIntervals, saveReviewIntervals } from '@/settings/review-settings';
 import { Stack, useRouter } from 'expo-router';
+import { resetOnboarding } from '@/settings/onboarding';
 import {
   getReminderSettings,
   getReminderPermissionGranted,
@@ -185,6 +186,7 @@ export default function SettingsScreen() {
         </View>
         <Card style={styles.linkCard}>
           <TutorSetting />
+          <ListRow icon="questionmark.circle" title={t("Xem lại hướng dẫn bắt đầu")} subtitle={t("Chọn lại cách tạo thẻ AI và tạo môn đầu tiên")} onPress={() => void resetOnboarding().then(() => router.push('/setup-ai'))} />
           <ListRow icon="sparkles" title={t("AI tạo thẻ")} subtitle={t("Chọn provider và API key")} onPress={() => router.push('/ai-provider')} />
           <ListRow icon="photo.on.rectangle" title={t("Thư viện ảnh cũ")} subtitle={t("Ảnh chụp tự do, chưa gắn môn học và slide")} onPress={() => router.push('/library')} />
           <ListRow icon="wrench.and.screwdriver" title="Dev mode" subtitle={t("Máy chủ và kiểm tra kết nối")} onPress={() => router.push('/developer-settings')} />
