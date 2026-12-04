@@ -19,7 +19,7 @@ StudySnap **chưa nghiệm thu là MVP iPhone-first hoàn chỉnh** theo vòng: 
 - Chia sẻ môn học chỉ đọc trong server; trang `/admin` (Tổng quan, Gia sư AI, Phiên gia sư, Dữ liệu kèm sơ đồ quan hệ DB) và `/status`.
 - Nhóm, mã mời, chia sẻ ảnh và báo cáo vi phạm đã gỡ (Đợt 8.2). Baseline v1 (Photo v1, progress, nhắc ôn) vẫn chạy song song; ảnh cũ xem ở Cài đặt → Thư viện ảnh cũ.
 
-**Test tự động (05/12/2026, Đợt 17):** server 396, client 187; `pnpm typecheck` pass, client 187/187. Server 395/396 khi chạy chung với tải máy cao: đỏ đúng test Codex đã biết ở mục 5 (Đợt 17 không đổi `server/`); pass khi chạy riêng 2/3 lần.
+**Test tự động (05/12/2026, Đợt 17):** server 396, client 189; `pnpm typecheck` pass, client 189/189. Server 395/396 khi chạy chung với tải máy cao: đỏ đúng test Codex đã biết ở mục 5 (Đợt 17 không đổi `server/`); pass khi chạy riêng 2/3 lần.
 
 **Đã kiểm chứng khi chạy thật (13/11/2026):** Docker rebuild (Claude CLI 2.1.311, codex-cli 0.163.0 trong image); migration tới `20261113100000_tutor_runtime` trên Postgres local; API admin DB và `admin/runtimes*` qua HTTP; simulator iPhone 17 (iOS 27.2, Xcode 27.2): tab Môn học, màn tạo môn, nhãn "Quay lại", lộ trình toàn màn hình, khối lộ trình trên màn môn học, nhãn runtime trên thẻ gia sư, lộ trình ghim trong chat; `StudySnap-unsigned.ipa` đã đóng gói lại. Trước đó: smoke API Đợt 3–8 trên Docker local, buổi gia sư thật với Claude (Đợt 7).
 
@@ -93,7 +93,8 @@ Nếu mở gia sư cho thành viên, dùng API key (`ANTHROPIC_API_KEY`, `OPENAI
 **Đã kiểm chứng khi chạy thật (05/12/2026, Đợt 17):** Release build trên Simulator iPhone 17 (iOS 27.2) với `EXPO_PUBLIC_API_BASE_URL=http://localhost:3000/v1`, stack Docker `studysnap-local` khởi động lại (không build lại image, server không đổi), `health/ready` đạt.
 - Cài đè lên app cũ đã đăng xuất, còn môn trong cache: mở thẳng màn đăng nhập, không vào thiết lập (giả định 1).
 - Gỡ rồi cài lại: màn chào mừng "Bước 1/5" hai lựa chọn; "Máy chủ của tôi" → "Bước 2/5" điền sẵn `http://localhost:3000/v1`; "Kiểm tra kết nối" gọi server thật → "Kết nối được. Máy chủ và cơ sở dữ liệu đều sẵn sàng."; "Tiếp tục đăng nhập" → màn đăng nhập.
-- **Chưa kiểm chứng trên Simulator:** bước 4 (AI), bước 5 (môn đầu), tab Hôm nay có dữ liệu, lịch tháng, "Xem lại hướng dẫn bắt đầu", và thông báo lỗi kết nối (Tailscale, HTTP bị chặn). Lý do: DeviceHub (Xcode 27) nhận cú chạm từ AppleScript nhưng không nhận phím, nên không đăng nhập được bằng tự động; logic có test (`domain/today`, `db/today.repository`, `settings/onboarding`, `settings/connection-advice`). Chưa thử trên iPhone thật.
+- Sau khi chủ dự án đăng nhập tay (tài khoản owner): app vào "Bước 4/5" (Apple trên máy đang chọn, có "Khoá API của tôi", không có "Để máy chủ lo" vì tài khoản có cấu hình riêng) → "Tiếp tục" → "Bước 5/5" có "Bỏ qua" → tab Hôm nay: "27 thẻ đến hạn ôn · Khoảng 14 phút", lịch tháng 12/2026 viền ngày hôm nay, 5 tab đúng thứ tự. Lỗi thấy được: "Bắt đầu" báo "Tạo môn học" chưa xong vì cache môn rỗng sau khi cài lại; đã sửa (`822725f`: Hôm nay tải lại danh sách môn, thẻ làm từ slide tính là đã có tài liệu), bản sửa này và hai bản sửa sau rà soát (`b262ce3`, `0079d18`) chưa build lại lên Simulator.
+- **Chưa kiểm chứng trên Simulator:** nút tháng trước/sau, "Xem thêm số liệu", "Xem lại hướng dẫn bắt đầu", thông báo lỗi kết nối (Tailscale, HTTP bị chặn), cuộn xuống phần số liệu. Lý do: chạm tự động bằng AppleScript vào DeviceHub rơi vào cửa sổ khác khi chủ dự án đang dùng máy, nên đã dừng. Chưa thử trên iPhone thật.
 
 ### Trạng thái theo lát cắt
 
@@ -119,6 +120,12 @@ Nếu mở gia sư cho thành viên, dùng API key (`ANTHROPIC_API_KEY`, `OPENAI
 - Đợt 8–10: các mục "Chưa kiểm chứng" ở trên.
 - UAT ít nhất một iPhone cũ và một iPhone mới; dark mode, VoiceOver, màn hình nhỏ.
 - Đo ingest 30 trang, matching top-1/top-3 và chất lượng Card theo rubric trong [kiến trúc](architecture.md).
+
+**Ghi chú cho lần sửa giao diện tới (chủ dự án yêu cầu 05/12/2026): gộp cấu hình AI.** Hiện người học thấy ba chỗ AI tách rời trong Cài đặt: "AI tạo thẻ" (`client/app/ai-provider.tsx`, chọn provider soạn thẻ: khoá API riêng hoặc Apple Intelligence trên máy/Private Cloud), thẻ "Nhận dạng chữ trong ảnh" ở cuối chính màn đó (Apple Vision hoặc Claude Agent (server)), và công tắc "Gia sư AI" (`client/src/features/tutor/TutorSetting.tsx`, gia sư chạy CLI Claude/Codex trên server). Chủ dự án không hiểu "chạy trên máy" để làm gì vì không thấy nó liên quan tới gia sư. Đề xuất, chưa làm và cần chủ dự án duyệt trước khi code:
+- Một màn "AI" duy nhất, chia theo việc AI làm chứ không theo provider: **Soạn thẻ ôn** (Apple trên máy / khoá API / AI của máy chủ), **Đọc chữ trong ảnh** (trên máy / máy chủ), **Gia sư** (runtime của máy chủ, bật/tắt). Mỗi mục một dòng nói rõ dữ liệu nào rời máy.
+- Ghi thẳng: "Trên máy" chỉ dùng để soạn thẻ (và đọc chữ ảnh), không chạy được gia sư, vì gia sư cần CLI trên máy chủ.
+- Cân nhắc cho gia sư dùng chung khoá API BYOK của người học khi máy chủ không mở runtime CLI (đụng quyết định cố định về runtime tự host và điều khoản provider ở mục 2, phải hỏi chủ dự án), và ngược lại cho soạn thẻ dùng runtime gia sư của máy chủ khi người học không có khoá.
+- Bước 4 của thiết lập lần đầu (`client/app/setup-ai.tsx`) và màn Hôm nay phải đổi theo màn gộp này.
 
 Một yêu cầu chỉ ghi "đạt" khi có: nguồn đặc tả, OpenAPI/schema, implementation client/server, automated test, kết quả chạy và môi trường, kiểm tra NFR/security/privacy liên quan. Có code không đồng nghĩa đã nghiệm thu.
 
