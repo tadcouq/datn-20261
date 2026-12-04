@@ -121,11 +121,7 @@ Nếu mở gia sư cho thành viên, dùng API key (`ANTHROPIC_API_KEY`, `OPENAI
 - UAT ít nhất một iPhone cũ và một iPhone mới; dark mode, VoiceOver, màn hình nhỏ.
 - Đo ingest 30 trang, matching top-1/top-3 và chất lượng Card theo rubric trong [kiến trúc](architecture.md).
 
-**Ghi chú cho lần sửa giao diện tới (chủ dự án yêu cầu 05/12/2026): gộp cấu hình AI.** Hiện người học thấy ba chỗ AI tách rời trong Cài đặt: "AI tạo thẻ" (`client/app/ai-provider.tsx`, chọn provider soạn thẻ: khoá API riêng hoặc Apple Intelligence trên máy/Private Cloud), thẻ "Nhận dạng chữ trong ảnh" ở cuối chính màn đó (Apple Vision hoặc Claude Agent (server)), và công tắc "Gia sư AI" (`client/src/features/tutor/TutorSetting.tsx`, gia sư chạy CLI Claude/Codex trên server). Chủ dự án không hiểu "chạy trên máy" để làm gì vì không thấy nó liên quan tới gia sư. Đề xuất, chưa làm và cần chủ dự án duyệt trước khi code:
-- Một màn "AI" duy nhất, chia theo việc AI làm chứ không theo provider: **Soạn thẻ ôn** (Apple trên máy / khoá API / AI của máy chủ), **Đọc chữ trong ảnh** (trên máy / máy chủ), **Gia sư** (runtime của máy chủ, bật/tắt). Mỗi mục một dòng nói rõ dữ liệu nào rời máy.
-- Ghi thẳng: "Trên máy" chỉ dùng để soạn thẻ (và đọc chữ ảnh), không chạy được gia sư, vì gia sư cần CLI trên máy chủ.
-- Cân nhắc cho gia sư dùng chung khoá API BYOK của người học khi máy chủ không mở runtime CLI (đụng quyết định cố định về runtime tự host và điều khoản provider ở mục 2, phải hỏi chủ dự án), và ngược lại cho soạn thẻ dùng runtime gia sư của máy chủ khi người học không có khoá.
-- Bước 4 của thiết lập lần đầu (`client/app/setup-ai.tsx`) và màn Hôm nay phải đổi theo màn gộp này.
+**Gộp cấu hình AI (Đợt 18, đã làm 05/12/2026).** Cài đặt → "AI" (`client/app/ai.tsx`) là một lối vào cho ba việc: **Soạn thẻ ôn** (Trên iPhone / AI của máy chủ / Khoá API của tôi → `/ai-provider` "Chi tiết soạn thẻ"), **Đọc chữ trong ảnh** (Apple Vision / Máy chủ khi Claude Agent được mở và sẵn sàng), **Gia sư AI** (chạy trên máy chủ, không dùng khoá API). OCR máy chủ không còn cần bật gia sư. Chưa làm, cần chủ dự án quyết nếu muốn: cho gia sư dùng khoá API riêng (cần runtime mới chạy vòng lặp công cụ theo người học, đổi quyết định CLI tự host ở mục 2). Spec: `docs/superpowers/specs/2026-12-05-ai-settings-merge-design.md`.
 
 Một yêu cầu chỉ ghi "đạt" khi có: nguồn đặc tả, OpenAPI/schema, implementation client/server, automated test, kết quả chạy và môi trường, kiểm tra NFR/security/privacy liên quan. Có code không đồng nghĩa đã nghiệm thu.
 
@@ -240,6 +236,12 @@ Hạng mục chưa làm (post-MVP hoặc chờ đo):
 5. "Việc tiếp theo" ưu tiên: thẻ đến hạn → thẻ nháp → ảnh chưa gắn slide → chưa có môn → môn FULL chưa có tài liệu → gia sư đang dở → chụp bài; ước 30 giây/thẻ. Số "Thẻ đến hạn" chỉ tính Card, không tính ảnh v1.
 6. Ngày học = có lượt ôn Card/v1 hoặc có ảnh (cả `capture_jobs`), theo giờ máy; chuỗi ngày học dùng cùng định nghĩa. Đổi nhãn "Độ hiệu chỉnh" → "Tự đánh giá đúng", "Chuỗi mềm" → "Chuỗi ngày học".
 7. `shortcut:` "môn FULL chưa có tài liệu" dựa vào `deck_cache`, chỉ đầy khi đã mở tuần của môn, nên có thể gợi ý tải tài liệu dù server đã có.
+
+**Đợt 18 (05/12, gộp cấu hình AI)** — chủ dự án đã chọn: gộp màn + gỡ ràng buộc OCR khỏi công tắc gia sư; gia sư giữ CLI tự host. Còn chờ duyệt:
+
+1. `/ai` là màn tổng; `/ai-provider` giữ Apple + form khoá (tiêu đề "Chi tiết soạn thẻ") thay vì chỉ còn form khoá như spec, vì phần Apple mang lý do không hỗ trợ, cảnh báo tiếng Việt và PCC.
+2. "AI của máy chủ" hiện khi `systemAvailable`; chọn nó xoá cấu hình riêng của người học (`DELETE /me/ai-provider`).
+3. Bước đọc trang scan lúc ingest (`DECK_OCR_FALLBACK=CLAUDE_CLI`) cũng không còn cần chủ deck bật gia sư.
 
 **Quy tắc cho agent (17/11, [agent-rules](agent-rules.md) mục 6 và 8)**
 

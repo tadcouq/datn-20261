@@ -56,7 +56,7 @@ flowchart LR
 | D-06 | Người học tự chọn một AI provider (BYOK); có provider hệ thống mặc định khi chưa cấu hình. |
 | D-07 | Server Linux self-host; client Expo. MVP chỉ iPhone. |
 | D-08 | Mỗi lần ôn đọc tối đa 10 thẻ; heatmap phân biệt ngày còn việc và đã hoàn tất. |
-| D-09 | OCR Capture mặc định chạy on-device bằng Apple Vision. Từ 17/11/2026 người học có thể chọn "Claude Agent (server)" trong Cài đặt → AI provider: ảnh gửi tới `POST /captures/ocr`, một lượt Claude CLI (model `haiku`, không tool) đọc chữ, ảnh chỉ nằm trong bộ nhớ và không được lưu. Capture vẫn chỉ nhận OCR text (`ocrSource` `APPLE_VISION`, `CLAUDE_CLI` hoặc `NONE`). |
+| D-09 | OCR Capture mặc định chạy on-device bằng Apple Vision. Từ 17/11/2026 người học có thể chọn "Claude Agent (server)" (từ Đợt 18: Cài đặt → AI → "Đọc chữ trong ảnh"; chỉ cần máy chủ mở Claude Agent cho thành viên, không cần bật gia sư): ảnh gửi tới `POST /captures/ocr`, một lượt Claude CLI (model `haiku`, không tool) đọc chữ, ảnh chỉ nằm trong bộ nhớ và không được lưu. Capture vẫn chỉ nhận OCR text (`ocrSource` `APPLE_VISION`, `CLAUDE_CLI` hoặc `NONE`). |
 | D-10 | Không tự gắn slide: người học luôn chọn một slide hoặc `NONE`. |
 | D-11 | Không đăng nhập OAuth ChatGPT/OpenAI cho từng người; dùng chung một tài khoản bằng provider hệ thống (API key OpenAI trong env, giới hạn theo người dùng). |
 | D-12 | `APPLE_ON_DEVICE` (Apple Intelligence, iOS 26+): không key, chữ không rời iPhone; máy không hỗ trợ thấy lựa chọn bị khoá kèm lý do. iPhone tự sinh thẻ rồi gửi nháp lên server; server vẫn kiểm trích dẫn và khử trùng. |
