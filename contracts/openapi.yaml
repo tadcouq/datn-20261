@@ -1323,7 +1323,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: TUTOR_NOT_OFFERED hoặc TUTOR_NOT_ENABLED, như gia sư AI
+          description: TUTOR_NOT_OFFERED khi host chưa mở Claude Agent (server) cho thành viên; không cần bật gia sư AI (Đợt 18)
           content:
             application/json:
               schema:
@@ -4359,7 +4359,7 @@ components:
           writeOnly: true
     AiProviderConfig:
       type: object
-      required: [source, provider, model, baseUrl, keyLast4, updatedAt, keysEnabled]
+      required: [source, provider, model, baseUrl, keyLast4, updatedAt, keysEnabled, systemAvailable]
       properties:
         source:
           type: string
@@ -4386,6 +4386,9 @@ components:
           format: date-time
         keysEnabled:
           type: boolean
+        systemAvailable:
+          type: boolean
+          description: Máy chủ có provider hệ thống (AI_SYSTEM_PROVIDER), kể cả khi người dùng đang dùng provider riêng.
     AiProviderTestResult:
       type: object
       required: [ok, provider, model, latencyMs, cardCount, errorCode, message]

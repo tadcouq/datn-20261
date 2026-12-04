@@ -37,10 +37,9 @@ export class ServerOcrService {
 
   /** One OCR turn on an image already in memory; also used by the deck worker for scanned pages Tesseract could not read. */
   async readImage(user: { id: string; email: string }, image: { mediaType: InlineImage['mediaType']; data: Buffer }): Promise<string> {
-    // Same gate as the tutor: the host's CLI login is shared only with members it was opened to.
-    const { offered, optedIn } = await this.gate.access(user);
+    // The host's CLI login is shared only with members it was opened to; the tutor switch is not needed (Đợt 18).
+    const { offered } = await this.gate.access(user);
     if (!offered) throw new DomainException(HttpStatus.FORBIDDEN, 'TUTOR_NOT_OFFERED', 'Máy chủ này chưa mở Claude Agent (server) cho thành viên.');
-    if (!optedIn) throw new DomainException(HttpStatus.FORBIDDEN, 'TUTOR_NOT_ENABLED', 'Hãy bật gia sư AI trong Cài đặt trước.');
     const runtime = this.runtimes.get('CLAUDE_CLI');
     const readiness = runtime?.enabled() ? await runtime.readiness() : null;
     if (!runtime || readiness?.status !== 'ready') {

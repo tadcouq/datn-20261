@@ -26,6 +26,7 @@ export class AiProviderService {
   async get(ownerId: string) {
     const stored = await this.prisma.userAiProvider.findUnique({ where: { ownerId } });
     const keysEnabled = this.ai.cipher !== null;
+    const systemAvailable = this.ai.systemConfig() !== null;
     // Keyless choices (Apple, Claude Agent) stay valid without the master key.
     if (stored && (keysEnabled || isClientRunProvider(stored.provider) || isServerRunProvider(stored.provider))) return { ...this.toResponse(stored), keysEnabled };
     const system = this.ai.systemConfig();
@@ -36,7 +37,8 @@ export class AiProviderService {
       baseUrl: null,
       keyLast4: null,
       updatedAt: null,
-      keysEnabled
+      keysEnabled,
+      systemAvailable
     };
   }
 
@@ -222,7 +224,8 @@ export class AiProviderService {
       model: stored.model,
       baseUrl: stored.baseUrl,
       keyLast4: stored.keyLast4,
-      updatedAt: stored.updatedAt
+      updatedAt: stored.updatedAt,
+      systemAvailable: this.ai.systemConfig() !== null
     };
   }
 }
