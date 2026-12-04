@@ -31,6 +31,17 @@ describe('summarizeProgress', () => {
   const now = new Date(2026, 10, 26, 12);
   const at = (day: number, hour = 9) => new Date(2026, 10, day, hour).toISOString();
 
+  it('counts days with slide captures towards the study streak', () => {
+    const snapshot = summarizeProgress({
+      photoDays: [],
+      photoReviews: [],
+      cardReviews: [],
+      captureDates: ['2026-11-26', '2026-11-25'],
+      dueCount: 0
+    }, now);
+    assert.equal(snapshot.softStreakDays, 2);
+  });
+
   it('counts card reviews with photo reviews and marks their days as done', () => {
     const snapshot = summarizeProgress({
       photoDays: [{ localDate: '2026-11-20', captureCount: 2, processed: false }],

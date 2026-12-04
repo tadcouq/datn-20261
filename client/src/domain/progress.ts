@@ -60,6 +60,8 @@ export function summarizeProgress(input: {
   photoDays: ProgressDay[];
   photoReviews: ProgressReview[];
   cardReviews: ProgressReview[];
+  /** Device-local days with a slide capture (new flow). */
+  captureDates?: string[];
   dueCount: number;
 }, now: Date): ProgressSnapshot {
   const weekStart = new Date(now);
@@ -79,6 +81,7 @@ export function summarizeProgress(input: {
   }
   const activityDates = new Set(input.photoDays.map((day) => day.localDate));
   for (const review of reviews) activityDates.add(toLocalDate(new Date(review.reviewedAt)));
+  for (const localDate of input.captureDates ?? []) activityDates.add(localDate);
 
   return {
     days: [...days.values()],
