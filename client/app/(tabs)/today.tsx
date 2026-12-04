@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { DataState } from '@/components/DataState';
@@ -43,10 +43,16 @@ export default function TodayScreen() {
   const [month, setMonth] = useState(() => ({ year: new Date().getFullYear(), month0: new Date().getMonth() }));
   const [studyDays, setStudyDays] = useState<StudyDayCount[]>([]);
 
+  // Each loader keeps only its latest request, so a slow older answer cannot overwrite a newer one.
+  const loadRequest = useRef(0);
+  const monthRequest = useRef(0);
+
   const load = useCallback(async () => {
+    const request = ++loadRequest.current;
     try {
       const database = await getDatabase();
       const [counts, progress] = await Promise.all([getLocalTodayCounts(database, new Date()), getProgressSnapshot()]);
+      if (request !== loadRequest.current) return;
       setLocal(counts);
       setSnapshot(progress);
       setError(false);
@@ -56,22 +62,28 @@ export default function TodayScreen() {
     }
     // Server counts arrive after the device data; failures leave the screen as it is.
     const courses = await listCachedCourses().catch(() => []);
-    setRemote(await loadRemoteCounts(courses.map((course) => ({ id: course.id, title: course.title })), {
+    const counts = await loadRemoteCounts(courses.map((course) => ({ id: course.id, title: course.title })), {
       listDrafts: () => listAllCards('DRAFT'),
       listTutorSessions: (courseId) => listTutorSessions({ courseId })
-    }));
+    });
+    if (request === loadRequest.current) setRemote(counts);
   }, []);
 
   const loadMonth = useCallback(async () => {
     const first = toLocalDate(new Date(month.year, month.month0, 1, 12));
     const last = toLocalDate(new Date(month.year, month.month0 + 1, 0, 12));
-    setStudyDays(await getStudyDays(await getDatabase(), first, last).catch(() => []));
+    const request = ++monthRequest.current;
+    const days = await getStudyDays(await getDatabase(), first, last).catch(() => []);
+    if (request === monthRequest.current) setStudyDays(days);
   }, [month]);
+  const loadMonthRef = useRef(loadMonth);
+  loadMonthRef.current = loadMonth;
 
+  // Focus refreshes everything; changing month only reloads the calendar.
   useFocusEffect(useCallback(() => {
     void load();
-    void loadMonth();
-  }, [load, loadMonth]));
+    void loadMonthRef.current();
+  }, [load]));
   useEffect(() => { void loadMonth(); }, [loadMonth]);
 
   const refresh = async () => {
