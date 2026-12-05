@@ -98,3 +98,7 @@ tr.click:focus-visible td { background: var(--bg); }
   .clip { max-width: 180px; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
+.split > *, .grid > * { min-width: 0; }
+dl.kv dd { min-width: 0; overflow-wrap: anywhere; }
+/* On a phone a wide table scrolls inside its card instead of squeezing every column. */
+@media (max-width: 760px) { .scroll table { min-width: 640px; } }
