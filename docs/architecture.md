@@ -130,6 +130,10 @@ Lịch mặc định 1/3/7/14 ngày: Nhớ tăng bậc, Quên về đầu, Mơ h
 - **Tab Hôm nay** (`client/app/(tabs)/today.tsx`, tab đầu; Tiến độ cũ thành route `/progress`): một "Việc tiếp theo" theo thứ tự thẻ đến hạn → thẻ nháp → ảnh chưa gắn slide → chưa có môn → môn FULL chưa có tài liệu → buổi gia sư đang dở → chụp bài (`client/src/domain/today.ts`); danh sách "Bắt đầu" 5 bước tự tích; lịch tháng (ngày học = có lượt ôn Card/v1 hoặc có ảnh, theo giờ máy); 4 số liệu. Số liệu trên máy đọc trước (`client/src/db/today.repository.ts`), thẻ nháp và phiên gia sư lấy từ API sau, lỗi mạng bỏ qua (`features/today/load-today.ts`).
 - **Token giao diện** cho màn mới: `client/src/theme/tokens.ts` (khoảng cách, cỡ chữ 13/16/20/34, bo góc, chạm tối thiểu 44).
 
+### 2.5b Hiệu suất học (Đợt 20, chỉ client)
+
+`client/app/performance.tsx` tính trên máy từ `card_cache` (mọi thẻ ACCEPTED) và `card_review_log` (`client/src/db/performance.repository.ts`, hàm thuần `client/src/domain/performance.ts`): độ thuộc theo `review_step` (vững = bước ≥ 2, cùng `domain/exam.ts`), tỉ lệ nhớ 8 tuần, thẻ hay quên 30 ngày, tự đánh giá đúng. Khi chọn một môn, phần gia sư lấy `GET /tutor/sessions?courseId=` (đánh giá, lộ trình). Lịch ôn vẫn chỉ trên máy.
+
 ### 2.6 Lớp AI (`server/src/ai/`)
 
 `LlmPort { generate(request); probe() }` với adapter mỏng (`adapters.ts`): `ANTHROPIC`, `OPENAI`, `OPENAI_COMPATIBLE`, `GEMINI`, `DEEPSEEK`; `APPLE_ON_DEVICE`/`APPLE_PCC` không key, sinh thẻ trên máy. Cấu hình qua `GET/PUT/DELETE /me/ai-provider` và `POST /me/ai-provider/test` (gọi được + JSON hợp lệ; capability matrix hoãn). Hết quota trả job `FAILED` với `AI_QUOTA_EXCEEDED`.
