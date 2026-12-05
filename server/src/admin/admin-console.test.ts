@@ -149,6 +149,20 @@ describe('AdminConsoleService', () => {
     assert.deepEqual(audits, [{ action: 'COURSE_SHARING_CHANGED', metadata: { courseSharing: 'false' }, resourceType: 'ServerSetting' }]);
   });
 
+  it('pages tutor sessions and filters them by status', async () => {
+    let args: any;
+    const row = {
+      id: 's1', goal: 'g', phase: 'DONE', status: 'ENDED', runtime: 'CLAUDE_CLI', model: 'm', inputTokens: 1, outputTokens: 2, costUsd: null, lastError: null,
+      createdAt: new Date(0), endedAt: new Date(1), owner: { email: 'o@x' }, week: { title: 'W' }
+    };
+    const service = new AdminConsoleService({ get: () => 'x' } as any, {
+      tutorSession: { count: async () => 11, findMany: async (input: any) => { args = input; return [row]; } }
+    } as any, {} as any, {} as any);
+    const result = await service.tutorSessions({ page: '2', size: '10', status: 'ENDED' });
+    assert.deepEqual({ skip: args.skip, take: args.take, where: args.where }, { skip: 10, take: 10, where: { status: 'ENDED' } });
+    assert.deepEqual({ total: result.total, page: result.page, size: result.size, ids: result.rows.map((item: any) => item.id) }, { total: 11, page: 2, size: 10, ids: ['s1'] });
+  });
+
   it('returns a tutor session with its nodes, preferences and server-computed layout', async () => {
     const row = {
       id: 's1', goal: 'g', phase: 'TEACH', status: 'IDLE', model: 'm', inputTokens: 1, outputTokens: 2, costUsd: null, lastError: null,

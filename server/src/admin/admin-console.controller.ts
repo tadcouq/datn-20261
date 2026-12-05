@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Put, 
 import { Throttle } from '@nestjs/throttler';
 import { AccessTokenGuard } from '../auth/access-token.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
+import { AdminActivityService } from './admin-activity.service';
 import { AdminConsoleService } from './admin-console.service';
 import { ClaudeAccessDto, ClaudeLoginCodeDto, CourseSharingDto, DefaultRuntimeDto } from './admin.dto';
 import { AdminGuard } from './admin.guard';
@@ -12,7 +13,7 @@ const CLAUDE = 'CLAUDE_CLI';
 @Controller('admin')
 @UseGuards(AccessTokenGuard, AdminGuard)
 export class AdminConsoleController {
-  constructor(private readonly console: AdminConsoleService) {}
+  constructor(private readonly console: AdminConsoleService, private readonly activity: AdminActivityService) {}
 
   @Get('me')
   me(@CurrentUser() user: Express.Request['user']) { return { email: user.email, admin: true }; }
@@ -93,7 +94,22 @@ export class AdminConsoleController {
   }
 
   @Get('tutor/sessions')
-  tutorSessions() { return this.console.tutorSessions(); }
+  tutorSessions(@Query('page') page?: string, @Query('size') size?: string, @Query('status') status?: string) {
+    return this.console.tutorSessions({ page, size, status });
+  }
+
+  @Get('users')
+  users(@Query('page') page?: string, @Query('size') size?: string, @Query('q') q?: string) {
+    return this.activity.users({ page, size, q });
+  }
+
+  @Get('usage')
+  usage() { return this.activity.usage(); }
+
+  @Get('audit')
+  audit(@Query('page') page?: string, @Query('size') size?: string, @Query('action') action?: string) {
+    return this.activity.audit({ page, size, action });
+  }
 
   @Get('tutor/sessions/:id')
   tutorSession(@Param('id') id: string) { return this.console.tutorSession(id); }
