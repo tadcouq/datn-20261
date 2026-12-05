@@ -151,9 +151,9 @@ Using it is optional. If the command or the graph is missing, work with search a
   are both ignored), so a fresh worktree does not have them.
 - The "Graphify" line in `docs/status.md` section 1 gives the folder of the current graph, the branch
   and date it was built from, and whether it is current. Read it before you rely on a graph. As of
-  23/11/2026 the current graph is `.claude/graphify-out-dot12/`. The older `graphify-out/` at the root
-  describes an earlier tree (it still has the groups module and lacks `server/src/ai`); do not use it
-  for current work.
+  05/12/2026 the current graph is `graphify-out/` at the root of the main checkout, rebuilt from `demo`
+  (`cc6f151`). `.claude/graphify-out-dot12/` and `.claude/graphify-out-dot10/` describe older trees; do
+  not use them for current work.
 - A graph is a snapshot of the tree it was built from. The first line of `GRAPH_REPORT.md` gives the
   build date.
 - A graph answer is a lead. It tells you where to look; the code and `git log` remain the truth
@@ -166,7 +166,7 @@ Run these from your worktree and point `--graph` at the current graph in the mai
 `git worktree list` prints the main checkout on its first line.
 
 ```bash
-G="<main checkout>/.claude/graphify-out-dot12/graph.json"
+G="<main checkout>/graphify-out/graph.json"
 graphify query "how does the tutor pick a runtime" --graph "$G"   # broad context for a question
 graphify explain "TutorRuntimeRegistry" --graph "$G"              # one node and its neighbours
 graphify path "TutorRuntimeRegistry" "CodexTutorRuntime" --graph "$G"  # how two things connect
