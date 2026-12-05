@@ -96,7 +96,7 @@ function RootContent() {
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="settings" />
             <Stack.Screen name="library" />
-            <Stack.Screen name="progress" />
+            <Stack.Screen name="performance" />
             <Stack.Screen name="setup-ai" />
             <Stack.Screen name="developer-settings" />
             <Stack.Screen name="ai" />

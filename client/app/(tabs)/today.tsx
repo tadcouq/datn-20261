@@ -158,7 +158,7 @@ export default function TodayScreen() {
         <Metric value={snapshot.weeklyRecallPercent === null ? '—' : `${snapshot.weeklyRecallPercent}%`} label={t("Tỉ lệ nhớ")} hint={t("Thẻ bạn nhớ được trong tuần")} />
         <Metric value={t("{0} ngày", { 0: snapshot.softStreakDays })} label={t("Chuỗi ngày học")} hint={t("Nghỉ 1 ngày vẫn giữ chuỗi")} />
       </View>
-      <Button label={t("Xem thêm số liệu")} variant="ghost" icon="chart.bar" onPress={() => router.push('/progress' as never)} />
+      <Button label={t("Xem thêm số liệu")} variant="ghost" icon="chart.bar" onPress={() => router.push('/performance' as never)} />
     </ScrollView>
   );
 }
