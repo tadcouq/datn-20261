@@ -190,7 +190,7 @@ async function renderSessionDetail(id, back) {
     el('div', { class: 'row bar' }, el('button', { class: 'ghost', text: '← Danh sách', onclick: back }), el('h2', { text: `Phiên của ${s.owner}` })),
     el('div', { class: 'grid' },
       el('div', { class: 'card' }, el('h2', { text: 'Phiên' }), kv([
-        ['Tuần', s.week], ['Mục tiêu', s.goal], ['Giai đoạn', s.phase], ['Trạng thái', s.status], ['Model', s.model],
+        ['Tuần', s.week], ['Mục tiêu', s.goal], ['Giai đoạn', label(PHASE, s.phase)], ['Trạng thái', label(SESSION_STATUS, s.status)], ['Model', s.model],
         ['Bắt đầu', when(s.createdAt)], ['Kết thúc', when(s.endedAt)], ['Token vào/ra', `${s.inputTokens} / ${s.outputTokens}`],
         ['Chi phí', s.costUsd === null ? '—' : `$${s.costUsd.toFixed(4)}`], ['Lỗi', s.lastError]
       ])),
