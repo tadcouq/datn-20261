@@ -1,6 +1,6 @@
 # StudySnap — triển khai production
 
-Cập nhật 13/11/2026. Tài liệu này chỉ nói về production (domain thật, Caddy HTTPS). Chạy local và thử trên
+Cập nhật 05/12/2026 (đến Đợt 21). Tài liệu này chỉ nói về production (domain thật, Caddy HTTPS). Chạy local và thử trên
 iPhone cùng Wi-Fi (`scripts/setup-server.sh local`) xem [development.md](development.md). API và deck-worker
 dùng chung một image `server/Dockerfile`, đã cài sẵn LibreOffice Impress, Poppler và font DejaVu/Liberation;
 bước build dừng với lỗi nếu thiếu tool.
@@ -33,7 +33,7 @@ riêng), nên liên kết ảnh mang đúng tên `.ts.net`; app cũng tự gắn
 
 ## 2. Cài đặt trên Linux
 
-Yêu cầu: máy Linux có cổng 80/443 mở, DNS `A`/`AAAA` của `API_DOMAIN` và `MEDIA_DOMAIN` trỏ về máy.
+Yêu cầu: máy Linux có cổng 80/443 mở, DNS `A`/`AAAA` của `API_DOMAIN` trỏ về máy. `MEDIA_DOMAIN` vẫn phải điền vì compose còn đòi biến này, nhưng ảnh không dùng nó nữa; trỏ DNS cho nó là tuỳ chọn.
 
 ```bash
 git clone <repo> studysnap && cd studysnap
@@ -87,8 +87,8 @@ Chạy server ngoài Docker mà không cài Tesseract thì trang scan giữ text
 vẫn chạy. `TESSERACT_BIN` đổi đường dẫn binary. Deck tải lên trước Đợt 12 không tự OCR lại: tải lại file đó.
 
 OCR dự phòng bằng Claude CLI cho trang scan Tesseract không đọc được (dưới 15 ký tự hoặc độ tin cậy dưới 50): `DECK_OCR_FALLBACK=CLAUDE_CLI` (compose local bật
-sẵn; production mặc định `NONE`). `deck-worker` dùng chung volume `claude_home` (đăng nhập ở `/admin`) và cùng cổng quyền
-với gia sư: chủ deck phải được mở gia sư và tự bật. Mỗi trang mất vài giây và tính vào gói Claude của host; dùng gói
+sẵn; production mặc định `NONE`). `deck-worker` dùng chung volume `claude_home` (đăng nhập ở `/admin`) và chỉ chạy khi
+máy chủ đã mở Claude Agent cho chủ deck (từ Đợt 18 không cần chủ deck tự bật gia sư). Mỗi trang mất vài giây và tính vào gói Claude của host; dùng gói
 cá nhân cho tài liệu của thành viên có thể trái điều khoản (xem mục 6), nên trên production dùng `ANTHROPIC_API_KEY`.
 
 App có `react-native-svg` (native): build lại dev build hoặc bản Release, không chỉ tải lại JS, và đóng gói lại
@@ -153,11 +153,13 @@ Trang này do container `server` phục vụ sẵn, không cần bật thêm gì
 
 Trang web tĩnh (không framework, không bước build), nằm ngoài prefix `/v1`. Đăng nhập bằng
 tài khoản StudySnap có email trong `ADMIN_EMAILS`; tài khoản khác bị từ chối. Token chỉ lưu trong
-`sessionStorage` của tab. Gồm bốn tab:
+`sessionStorage` của tab. Gồm sáu tab (từ Đợt 21; giao diện có điều hướng bàn phím và dùng được trên điện thoại):
 
-- **Tổng quan**: cùng dữ liệu với `/status`, không cần `STATUS_PAGE_TOKEN`; thêm thẻ **Chia sẻ môn học trong server** có công tắc tổng `courseSharing` (mặc định bật). Tắt thì mọi môn đã chia sẻ biến mất khỏi thành viên khác (`/v1/shared/*` rỗng hoặc 404), cài đặt chia sẻ của từng môn được giữ nguyên.
-- **Gia sư AI** (trước là "Claude Agent"): công tắc **Cho thành viên dùng gia sư** (chung cho mọi runtime), một thẻ cho mỗi runtime (Claude Agent, Codex) với trạng thái sẵn sàng, phiên bản, tài khoản của CLI, model, nút Kiểm tra lại, Đăng nhập, Đăng xuất và **Đặt làm mặc định**. Xem §6 và §7.
-- **Phiên gia sư**: 50 phiên gần nhất kèm trạng thái, token và chi phí. Bấm một phiên để xem điều kiện học, sơ đồ lộ trình (chỉ đọc, kéo và zoom bằng chuột) và số câu đã hỏi theo node.
+- **Tổng quan**: cùng dữ liệu với `/status`, không cần `STATUS_PAGE_TOKEN`; khối **Quyền thành viên** gồm công tắc tổng chia sẻ môn học `courseSharing` (mặc định bật; tắt thì mọi môn đã chia sẻ biến mất khỏi thành viên khác, cài đặt từng môn giữ nguyên) và công tắc **gia sư cho thành viên** (chung cho mọi runtime), kèm cảnh báo khi runtime mặc định dùng gói thuê bao cá nhân; khối **Chi phí gia sư** (số buổi, token, chi phí 24 giờ/7/30 ngày, theo runtime; `GET /v1/admin/usage`).
+- **Người dùng**: mỗi người dùng kèm số môn, thẻ đã duyệt, lượt ôn 7/30 ngày, buổi gia sư và chi phí 30 ngày, hoạt động gần nhất; tìm theo email/tên, phân trang (`GET /v1/admin/users`). Lượt ôn chỉ có khi app đã đồng bộ lên máy chủ.
+- **Gia sư AI** (trước là "Claude Agent"): một thẻ cho mỗi runtime (Claude Agent, Codex) với trạng thái sẵn sàng, phiên bản, tài khoản của CLI, model, nút Kiểm tra lại, Đăng nhập, Đăng xuất và **Đặt làm mặc định**. Xem §6 và §7.
+- **Phiên gia sư**: phân trang, lọc theo trạng thái (`GET /v1/admin/tutor/sessions?page&size&status`, trả `{rows, total, page, size}`). Bấm một phiên (hoặc chọn rồi nhấn Enter; địa chỉ `#tutor/<id>` giữ được khi tải lại) để xem điều kiện học, sơ đồ lộ trình (chỉ đọc, kéo và zoom bằng chuột) và số câu đã hỏi theo node.
+- **Nhật ký**: `audit_logs` mới nhất trước, lọc theo hành động (`GET /v1/admin/audit`).
 - **Dữ liệu**: trình quản lý DB, duyệt từng bảng có phân trang và lọc. Chỉ bảng và cột nằm trong chính sách mới sửa hoặc xoá được; cột mật khẩu, token và khoá API đã mã hoá luôn hiện `•••`. Xoá hiện số bản ghi con sẽ mất theo và phải gõ lại tên bảng.
 
 API phía sau là `/v1/admin/*` (JWT + `ADMIN_EMAILS`); tab Gia sư AI dùng `/v1/admin/runtimes*`, các route
@@ -169,7 +171,7 @@ và `DB_ROW_DELETED`.
 ### Client trỏ tới server nào
 
 Build nhúng `EXPO_PUBLIC_API_BASE_URL=https://<API_DOMAIN>/v1`. Lúc chạy, **Cài đặt** (có cả trước khi đăng nhập)
-có Dev mode để đổi URL API mà không cần build lại (xem [development.md](development.md)). Không kết nối được thì
+có mục **Máy chủ** để đổi URL API mà không cần build lại (lần mở đầu thì bước 2 của thiết lập) (xem [development.md](development.md)). Không kết nối được thì
 màn đăng nhập báo lỗi kèm URL máy chủ và gợi ý đổi trong Cài đặt.
 
 ## 6. Claude Agent (server)
@@ -177,7 +179,7 @@ màn đăng nhập báo lỗi kèm URL máy chủ và gợi ý đổi trong Cài
 Runtime gia sư AI chạy `claude` CLI (Claude Code) bên trong container API. Quyền dùng có hai tầng:
 
 - **Chủ host** (email trong `ADMIN_EMAILS`) luôn dùng được. Muốn cho thành viên khác dùng, bật
-  công tắc **Cho thành viên dùng gia sư** ở tab Gia sư AI của `/admin` (lưu trong DB,
+  công tắc **gia sư cho thành viên** ở Tổng quan → Quyền thành viên của `/admin` (lưu trong DB,
   mặc định đóng, ghi audit `CLAUDE_ACCESS_CHANGED`). Đóng công tắc chỉ chặn buổi học mới; buổi
   đang dở vẫn kết thúc được.
 - **Mỗi người dùng** tự bật **Gia sư AI** trong Cài đặt của app (mặc định tắt). Không giới hạn mức dùng.
