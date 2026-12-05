@@ -31,8 +31,11 @@ const STATE = {
   RUNNING: 'đang chạy', COMPLETED: 'xong', SUCCEEDED: 'xong', waiting: 'đang chờ', active: 'đang chạy', completed: 'xong', failed: 'lỗi', delayed: 'hoãn', paused: 'tạm dừng'
 };
 const ACTION = {
-  CLAUDE_ACCESS: 'Đổi quyền gia sư cho thành viên', TUTOR_ACCESS: 'Đổi quyền gia sư cho thành viên', COURSE_SHARING: 'Đổi chia sẻ môn học',
-  TUTOR_RUNTIME_DEFAULT: 'Đổi runtime mặc định', CLAUDE_LOGIN: 'Đăng nhập Claude', CLAUDE_LOGOUT: 'Đăng xuất Claude', CODEX_LOGIN: 'Đăng nhập Codex', CODEX_LOGOUT: 'Đăng xuất Codex'
+  CLAUDE_ACCESS_CHANGED: 'Đổi quyền gia sư cho thành viên', COURSE_SHARING_CHANGED: 'Đổi chia sẻ môn học',
+  TUTOR_RUNTIME_DEFAULT_CHANGED: 'Đổi runtime gia sư mặc định', TUTOR_SESSION_CREATE: 'Mở buổi gia sư', CAPTURE_CREATE: 'Tạo ảnh chụp',
+  DB_ROW_UPDATED: 'Sửa một dòng dữ liệu', DB_ROW_DELETED: 'Xoá một dòng dữ liệu',
+  CLAUDE_LOGIN_STARTED: 'Bắt đầu đăng nhập Claude', CLAUDE_LOGIN_COMPLETED: 'Đăng nhập Claude xong', CLAUDE_LOGIN_FAILED: 'Đăng nhập Claude thất bại', CLAUDE_LOGOUT: 'Đăng xuất Claude',
+  CODEX_LOGIN_STARTED: 'Bắt đầu đăng nhập Codex', CODEX_LOGIN_COMPLETED: 'Đăng nhập Codex xong', CODEX_LOGIN_FAILED: 'Đăng nhập Codex thất bại', CODEX_LOGOUT: 'Đăng xuất Codex'
 };
 const label = (map, value) => { const entry = map[value]; return Array.isArray(entry) ? entry[0] : entry ?? value ?? '—'; };
 
