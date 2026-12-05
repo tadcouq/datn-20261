@@ -103,14 +103,10 @@ export class AuthService {
         'Mật khẩu xác nhận không đúng.'
       );
     }
-    const shares = await this.prisma.share.findMany({
-      where: { OR: [{ ownerId: userId }, { group: { ownerId: userId } }] },
-      select: { objectKey: true, thumbnailKey: true }
-    });
-    const keys = shares.flatMap((share) => [share.objectKey, share.thumbnailKey])
-      .filter((key): key is string => Boolean(key));
     try {
-      await Promise.all(keys.map((key) => this.storage.delete(key)));
+      // Deck sources, rendered slides and thumbnails all live under the
+      // owner's prefix (FR-22: deleting the account deletes its documents).
+      await this.storage.deletePrefix(`users/${userId}/`);
     } catch {
       throw new DomainException(
         HttpStatus.SERVICE_UNAVAILABLE,
@@ -118,10 +114,7 @@ export class AuthService {
         'Chưa thể xóa an toàn dữ liệu ảnh. Vui lòng thử lại.'
       );
     }
-    await this.prisma.$transaction(async (database) => {
-      await database.group.deleteMany({ where: { ownerId: userId } });
-      await database.user.delete({ where: { id: userId } });
-    });
+    await this.prisma.user.delete({ where: { id: userId } });
     return { deleted: true };
   }
 

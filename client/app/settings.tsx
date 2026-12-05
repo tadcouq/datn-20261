@@ -4,11 +4,15 @@ import { t, getLocale } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
 import { SettingsBackButton } from '@/components/SettingsBackButton';
 import { TimeSettings } from '@/components/TimeSettings';
+import { AccountSettings } from '@/components/AccountSettings';
+import { AppearanceSettings } from '@/components/AppearanceSettings';
+import { Card, ListRow } from '@/components/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getReviewIntervals, saveReviewIntervals } from '@/settings/review-settings';
 import { Stack, useRouter } from 'expo-router';
+import { resetOnboarding } from '@/settings/onboarding';
 import {
   getReminderSettings,
   getReminderPermissionGranted,
@@ -20,12 +24,11 @@ import {
 import { useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 import { deleteAllLocalData, exportLocalMetadata } from '@/privacy/local-data';
+import { BUILD_VERSION } from '@/config/build-version';
 
 export default function SettingsScreen() {
-  const { language, setLanguage } = useLanguage();
-  const [languageBusy, setLanguageBusy] = useState(false);
-  const { colors, mode, setMode } = useAppTheme();
-  const [themeBusy, setThemeBusy] = useState(false);
+  useLanguage();
+  const { colors } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
   const [enabled, setEnabled] = useState(false);
@@ -115,7 +118,7 @@ export default function SettingsScreen() {
   function confirmDeleteLocalData(): void {
     Alert.alert(
       t("Xóa toàn bộ dữ liệu trên máy?"),
-      t("Ảnh gốc, ghi chú và lịch ôn sẽ bị xóa vĩnh viễn. Bản đã chủ động chia sẻ lên nhóm không bị xóa bởi thao tác này."),
+      t("Ảnh gốc, ghi chú và lịch ôn sẽ bị xóa vĩnh viễn."),
       [
         { text: t("Hủy"), style: 'cancel' },
         {
@@ -145,26 +148,15 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.safeArea}>
-      <Stack.Screen options={{ headerShown: true, title: t("Cài đặt"), headerBackVisible: false, headerLeft: () => <SettingsBackButton fallback="/(tabs)/capture" /> }} />
+      <Stack.Screen options={{ headerShown: true, title: t("Cài đặt"), headerBackVisible: false, headerLeft: () => <SettingsBackButton fallback="/(tabs)/today" /> }} />
       {!loaded ? <DataState loading={!loadError} message={t("Không đọc được cài đặt")} onRetry={() => void loadSettings()} /> : <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={styles.screen}>
-        <View style={styles.card}>
-          <Text style={styles.title}>{t('Ngôn ngữ')}</Text>
-          <View style={styles.themeOptions}>
-            {(['vi', 'en'] as const).map((value) => <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: language === value }} disabled={languageBusy} style={[styles.themeOption, language === value && { borderColor: colors.primary, backgroundColor: colors.background }]} onPress={() => {
-              setLanguageBusy(true);
-              void setLanguage(value).catch((error) => Alert.alert(t('Chưa hoàn tất'), error instanceof Error ? t(error.message) : t('Vui lòng thử lại.'))).finally(() => setLanguageBusy(false));
-            }}><Text style={{ color: language === value ? colors.primary : colors.text }}>{value === 'vi' ? 'Tiếng Việt' : 'English'}</Text></Pressable>)}
-          </View>
-        </View>
-        <View style={styles.card}>
-          <Text style={styles.title}>{t("Giao diện")}</Text>
-          <View style={styles.themeOptions}>
-            {(['system', 'light', 'dark'] as const).map((value) => <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: mode === value }} disabled={themeBusy} style={[styles.themeOption, mode === value && { borderColor: colors.primary, backgroundColor: colors.background }]} onPress={() => {
-              setThemeBusy(true);
-              void setMode(value).catch(() => Alert.alert(t("Không lưu được giao diện"), t("Vui lòng thử lại."))).finally(() => setThemeBusy(false));
-            }}><Text style={{ color: mode === value ? colors.primary : colors.text }}>{value === 'system' ? t("Hệ thống") : value === 'dark' ? t("Tối") : t("Sáng")}</Text></Pressable>)}
-          </View>
-        </View>
+        <Card style={styles.linkCard}>
+          <ListRow icon="sparkles" title={t("AI")} subtitle={t("Soạn thẻ ôn, đọc chữ trong ảnh, gia sư")} onPress={() => router.push('/ai')} />
+          <ListRow icon="server.rack" title={t("Máy chủ")} subtitle={t("Địa chỉ máy chủ và kiểm tra kết nối")} onPress={() => router.push('/developer-settings')} />
+          <ListRow icon="questionmark.circle" title={t("Xem lại hướng dẫn bắt đầu")} subtitle={t("Chọn lại cách tạo thẻ AI và tạo môn đầu tiên")} onPress={() => void resetOnboarding().then(() => router.push('/setup-ai'))} />
+          <ListRow icon="photo.on.rectangle" title={t("Thư viện ảnh cũ")} subtitle={t("Ảnh chụp tự do, chưa gắn môn học và slide")} onPress={() => router.push('/library')} />
+        </Card>
+        <AppearanceSettings />
         <View style={styles.card}>
           <Text style={styles.title}>{t("Lịch ôn và thông báo")}</Text>
           <Text style={styles.label}>{t("Khoảng cách ôn lại nội dung (ngày)")}</Text>
@@ -197,28 +189,23 @@ export default function SettingsScreen() {
             </Pressable>
           </View>
         </View>
-        <Pressable accessibilityRole="button" style={[styles.card, styles.row]} onPress={() => router.push('/developer-settings')}>
-          <View style={styles.flex}>
-            <Text style={styles.label}>Dev mode</Text>
-            <Text style={styles.description}>{t("Máy chủ và kiểm tra kết nối")}</Text>
-          </View>
-          <Text style={styles.outlineText}>›</Text>
-        </Pressable>
+        <AccountSettings />
+        <Text selectable style={styles.version}>{t("Phiên bản {0}", { 0: BUILD_VERSION })}</Text>
       </ScrollView>}
     </SafeAreaView>
   );
 }
 
 const createStyles = (colors: ThemeColors) => StyleSheet.create({
-  themeOptions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  themeOption: { minHeight: 48, paddingHorizontal: 16, justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: colors.border },
   safeArea: { flex: 1, backgroundColor: colors.background },
   screen: { width: '100%', maxWidth: 860, alignSelf: 'center', flexGrow: 1, gap: 14, padding: 16, backgroundColor: colors.background },
   card: { gap: 14, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  linkCard: { gap: 0, paddingVertical: 8 },
   flex: { flex: 1 },
   title: { color: colors.text, fontSize: 18, fontWeight: '900' },
   description: { color: colors.muted, lineHeight: 21, marginTop: 4 },
+  version: { color: colors.muted, fontSize: 13, textAlign: 'center' },
   label: { color: colors.text, fontWeight: '800' },
   input: { minHeight: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12, color: colors.text },
   dataActions: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },

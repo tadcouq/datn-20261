@@ -66,14 +66,81 @@ services:
       S3_FORCE_PATH_STYLE: "true"
       SIGNED_URL_TTL_SECONDS: 300
       MAX_UPLOAD_BYTES: 10485760
-      MAX_GROUP_MEMBERS: 20
-      INVITE_TTL_HOURS: 72
+      MAX_DECK_UPLOAD_BYTES: 52428800
+      MAX_DECK_PAGES: 200
+      MATCH_MIN_OCR_CHARACTERS: 15
+      MAX_COURSE_WEEKS: 20
+      JOB_MAX_ATTEMPTS: 3
+      JOB_BACKOFF_MS: 5000
+      DECK_WORKER_CONCURRENCY: 1
+      DECK_TOOL_TIMEOUT_MS: 120000
+      AI_KEY_ENCRYPTION_KEY: ${AI_KEY_ENCRYPTION_KEY:-}
+      AI_SYSTEM_PROVIDER: ${AI_SYSTEM_PROVIDER:-}
+      AI_SYSTEM_MODEL: ${AI_SYSTEM_MODEL:-}
+      AI_SYSTEM_API_KEY: ${AI_SYSTEM_API_KEY:-}
+      AI_SYSTEM_BASE_URL: ${AI_SYSTEM_BASE_URL:-}
       RATE_LIMIT_TTL_SECONDS: 60
       RATE_LIMIT_MAX: 100
+      # Empty hides https://API_DOMAIN/status (404); set ≥16 chars to open it with ?token=.
+      STATUS_PAGE_TOKEN: ${STATUS_PAGE_TOKEN:-}
+      # Claude Agent (server, admin only): sign in at https://API_DOMAIN/admin. See docs/deployment.md "Claude Agent (server)".
+      CLAUDE_AGENT_ENABLED: ${CLAUDE_AGENT_ENABLED:-false}
+      CLAUDE_CLI_MODEL: ${CLAUDE_CLI_MODEL:-sonnet}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - claude_home:/home/node/.claude
     depends_on:
       postgres: { condition: service_healthy }
       minio-init: { condition: service_completed_successfully }
+      redis: { condition: service_started }
     restart: unless-stopped
+
+  deck-worker:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    command: ["node", "server/dist/worker.js"]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://studysnap:${POSTGRES_PASSWORD}@postgres:5432/studysnap?schema=public
+      REDIS_URL: redis://redis:6379/0
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?required}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?required}
+      S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_ENDPOINT: https://${MEDIA_DOMAIN:?required}
+      S3_REGION: us-east-1
+      S3_BUCKET: studysnap-media
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:?required}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?required}
+      S3_FORCE_PATH_STYLE: "true"
+      MAX_DECK_UPLOAD_BYTES: 52428800
+      MAX_DECK_PAGES: 200
+      MAX_COURSE_WEEKS: 20
+      MATCH_MIN_OCR_CHARACTERS: 15
+      JOB_MAX_ATTEMPTS: 3
+      JOB_BACKOFF_MS: 5000
+      DECK_WORKER_CONCURRENCY: 1
+      DECK_TOOL_TIMEOUT_MS: 120000
+      AI_KEY_ENCRYPTION_KEY: ${AI_KEY_ENCRYPTION_KEY:-}
+      AI_SYSTEM_PROVIDER: ${AI_SYSTEM_PROVIDER:-}
+      AI_SYSTEM_MODEL: ${AI_SYSTEM_MODEL:-}
+      AI_SYSTEM_API_KEY: ${AI_SYSTEM_API_KEY:-}
+      AI_SYSTEM_BASE_URL: ${AI_SYSTEM_BASE_URL:-}
+      # Scanned pages Tesseract cannot read go to Claude CLI (same login and gate as api). Off unless set.
+      DECK_OCR_FALLBACK: ${DECK_OCR_FALLBACK:-NONE}
+      CLAUDE_AGENT_ENABLED: ${CLAUDE_AGENT_ENABLED:-false}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - claude_home:/home/node/.claude
+    depends_on:
+      postgres: { condition: service_healthy }
+      minio-init: { condition: service_completed_successfully }
+      redis: { condition: service_started }
+    restart: unless-stopped
+    mem_limit: 2g
+    cpus: 2
 
   caddy:
     image: caddy:2.10-alpine
@@ -94,3 +161,4 @@ volumes:
   minio_data:
   caddy_data:
   caddy_config:
+  claude_home:

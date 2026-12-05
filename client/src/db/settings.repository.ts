@@ -9,6 +9,11 @@ export async function getSetting(key: string): Promise<string | null> {
   return row?.value ?? null;
 }
 
+export async function deleteSetting(key: string): Promise<void> {
+  const database = await getDatabase();
+  await database.runAsync('DELETE FROM app_settings WHERE key = ?', key);
+}
+
 export async function setSetting(key: string, value: string): Promise<void> {
   const database = await getDatabase();
   await database.runAsync(

@@ -14,7 +14,7 @@ it('widget ends with a stale entry and routes empty/nonempty libraries correctly
   assert.equal(timeline.at(-1)!.props.url, 'studysnap:///review');
   const full = reviewWidgetTimeline(buildReviewWidgetSnapshot([{ nextReviewAt: now.toISOString(), count: 15 }], now), 'en');
   assert.equal(full[0]!.props.count, '15');
-  assert.equal(full[0]!.props.message, 'photos due');
+  assert.equal(full[0]!.props.message, 'cards due');
   assert.equal(full[0]!.props.url, 'studysnap:///review');
 });
 

@@ -1,8 +1,13 @@
 openapi: 3.1.0
 info:
   title: StudySnap API
-  version: 0.1.0
-  description: Contract mẫu cho đăng nhập và chia sẻ ảnh nén vào nhóm.
+  version: 0.3.0
+  description: >-
+    Contract StudySnap v2 cho MVP iPhone-first: Auth, Course/Week, Deck/Slide, Capture,
+    Card, Review, AI provider và Job. Group/Share/Report v1 đã gỡ ở 0.3.0. Từ 0.3.0 môn học
+    có `mode` (TUTOR_FREE, PHOTO_NOTES, FULL); thao tác không hợp mode trả 409 COURSE_MODE_UNSUPPORTED.
+    Mọi endpoint trong file đã có implementation (x-implementation-status: implemented),
+    gồm Card, Review, AI provider, gia sư (`/tutor/*`, `/me/tutor`, `/ai/runtimes`) và `/admin/*`.
   license:
     name: Proprietary - academic project
     identifier: LicenseRef-Proprietary
@@ -10,14 +15,34 @@ servers:
   - url: /v1
     description: Relative URL on the current StudySnap API host
 tags:
+  - name: Tutor
+    description: Gia sư chạy trên server qua runtime đã đăng ký (Claude CLI, Codex CLI); admin luôn dùng được, thành viên khi host bật và họ tự bật.
   - name: Auth
     description: Xác thực và quản lý phiên.
-  - name: Groups
-    description: Nhóm học, membership và mã mời.
-  - name: Shares
-    description: Chia sẻ bản ảnh nén vào nhóm.
+  - name: Courses
+    description: Môn học và các tuần học thuộc sở hữu của người dùng.
+  - name: Shared
+    description: >-
+      Môn học các thành viên khác đã chia sẻ với server, chỉ đọc. Môn không chia sẻ, đã lưu trữ,
+      TUTOR_FREE, của chính người xem hoặc bị host tắt chia sẻ đều trả 404 như không tồn tại.
+  - name: Decks
+    description: Tài liệu PDF/PPTX được tải lên và xử lý bất đồng bộ.
+  - name: Slides
+    description: Slide đã xử lý, ảnh slide và đối sánh văn bản OCR.
+  - name: Jobs
+    description: Trạng thái và thao tác huỷ tác vụ xử lý bất đồng bộ.
+  - name: Captures
+    description: Ảnh chụp theo Tuần; chỉ metadata và OCR text từ Apple Vision được gửi lên server.
+  - name: Cards
+    description: Thẻ ôn AI nháp, duyệt và lịch ôn.
+  - name: Reviews
+    description: Sự kiện ôn append-only đồng bộ từ thiết bị.
+  - name: AiProvider
+    description: Cấu hình AI provider của người dùng (BYOK, một cấu hình mỗi người).
+  - name: Health
+    description: Liveness và readiness.
   - name: Admin
-    description: Hàng đợi kiểm duyệt dành cho System Admin được cấu hình bằng allowlist email.
+    description: Trang quản trị server dành cho System Admin được cấu hình bằng allowlist email.
 paths:
   /auth/register:
     post:
@@ -114,7 +139,7 @@ paths:
     delete:
       tags: [Auth]
       operationId: deleteAccount
-      summary: Xóa tài khoản, nhóm sở hữu và toàn bộ dữ liệu server
+      summary: Xóa tài khoản và toàn bộ dữ liệu server của tài khoản
       security:
         - bearerAuth: []
       requestBody:
@@ -146,16 +171,16 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
 
-  /groups:
+  /courses:
     get:
-      tags: [Groups]
-      operationId: listGroups
-      summary: Danh sách nhóm của người dùng hiện tại
+      tags: [Courses]
+      operationId: listCourses
+      summary: Liệt kê các môn học chưa lưu trữ của người dùng
       security:
         - bearerAuth: []
       responses:
         "200":
-          description: Danh sách membership
+          description: Danh sách môn học, mới cập nhật trước
           content:
             application/json:
               schema:
@@ -166,13 +191,19 @@ paths:
                       data:
                         type: array
                         items:
-                          $ref: "#/components/schemas/Group"
+                          $ref: "#/components/schemas/Course"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
     post:
-      tags: [Groups]
-      operationId: createGroup
-      summary: Tạo nhóm và gán người tạo làm owner
+      tags: [Courses]
+      operationId: createCourse
+      summary: Tạo môn học và sinh các tuần học liên tiếp
+      description: >-
+        `mode` chọn lúc tạo và không đổi được. FULL (mặc định) sinh `totalWeeks` tuần từ `startDate`.
+        TUTOR_FREE và PHOTO_NOTES bỏ qua `totalWeeks`, `startDate` không bắt buộc (mặc định hôm nay theo
+        giờ Việt Nam) và có đúng một tuần ẩn (index 1, tiêu đề `Chung`) để các API theo tuần vẫn dùng được.
       security:
         - bearerAuth: []
       requestBody:
@@ -180,17 +211,10 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              required: [name]
-              properties:
-                name:
-                  type: string
-                  minLength: 1
-                  maxLength: 100
+              $ref: "#/components/schemas/CreateCourseRequest"
       responses:
         "201":
-          description: Đã tạo nhóm
+          description: Môn học và các tuần học đã được tạo
           content:
             application/json:
               schema:
@@ -199,19 +223,71 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: "#/components/schemas/Group"
+                        $ref: "#/components/schemas/Course"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "422":
           $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
 
-  /groups/join:
+  /courses/{courseId}/weeks:
     post:
-      tags: [Groups]
-      operationId: joinGroup
-      summary: Tham gia nhóm bằng mã mời
+      tags: [Courses]
+      operationId: addCourseChapter
+      summary: Thêm một chương vào cuối môn sắp xếp theo bài/chương
+      description: Chương không có ngày. Giới hạn MAX_COURSE_WEEKS như số tuần.
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WeekTitleRequest"
+      responses:
+        "201":
+          description: Môn học sau khi thêm chương
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/Course"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: COURSE_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: COURSE_ORGANIZATION_INVALID khi môn sắp xếp theo tuần
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          description: COURSE_WEEK_LIMIT_EXCEEDED hoặc tiêu đề không hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /courses/{courseId}/weeks/order:
+    put:
+      tags: [Courses]
+      operationId: reorderCourseChapters
+      summary: Sắp xếp lại các chương
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
       requestBody:
         required: true
         content:
@@ -219,82 +295,17 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [code]
+              required: [weekIds]
               properties:
-                code:
-                  type: string
-                  minLength: 8
-                  maxLength: 64
-      responses:
-        "201":
-          description: Đã tham gia hoặc đã là thành viên
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessEnvelope"
-                  - type: object
-                    properties:
-                      data:
-                        $ref: "#/components/schemas/Group"
-        "404":
-          description: Mã mời không hợp lệ hoặc hết hạn
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorEnvelope"
-        "409":
-          description: Nhóm đã đủ thành viên
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorEnvelope"
-
-  /groups/{groupId}/invites:
-    post:
-      tags: [Groups]
-      operationId: createGroupInvite
-      summary: Owner tạo mã mời có thời hạn
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/GroupId"
-      responses:
-        "201":
-          description: Mã mời chỉ được trả về một lần
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessEnvelope"
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        required: [code, expiresAt]
-                        properties:
-                          code:
-                            type: string
-                          expiresAt:
-                            type: string
-                            format: date-time
-        "403":
-          description: Chỉ owner được tạo mã mời
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorEnvelope"
-    delete:
-      tags: [Groups]
-      operationId: revokeGroupInvites
-      summary: Owner thu hồi mọi mã mời còn hiệu lực
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/GroupId"
+                weekIds:
+                  type: array
+                  minItems: 1
+                  maxItems: 52
+                  items: { type: string, format: uuid }
+                  description: Mọi chương của môn, mỗi chương đúng một lần, theo thứ tự mới.
       responses:
         "200":
-          description: Số mã mời đã thu hồi
+          description: Môn học sau khi sắp xếp
           content:
             application/json:
               schema:
@@ -303,178 +314,425 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: object
-                        required: [revoked]
-                        properties:
-                          revoked: { type: integer, minimum: 0 }
-        "403":
-          description: Chỉ owner được thu hồi mã mời
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorEnvelope"
-
-  /groups/{groupId}:
-    delete:
-      tags: [Groups]
-      operationId: deleteGroup
-      summary: Owner giải tán nhóm và xóa toàn bộ bản chia sẻ
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/GroupId"
-      responses:
-        "200":
-          description: Nhóm đã bị xóa
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/DeletedResponse"
-        "403":
-          description: Chỉ owner được giải tán nhóm
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorEnvelope"
-
-  /groups/{groupId}/members:
-    get:
-      tags: [Groups]
-      operationId: listGroupMembers
-      summary: Thành viên xem danh sách membership của nhóm
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/GroupId"
-      responses:
-        "200":
-          description: Danh sách thành viên
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessEnvelope"
-                  - type: object
-                    properties:
-                      data:
-                        type: array
-                        items:
-                          $ref: "#/components/schemas/GroupMember"
-        "403":
-          description: Không phải thành viên nhóm
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorEnvelope"
-
-  /groups/{groupId}/members/me:
-    delete:
-      tags: [Groups]
-      operationId: leaveGroup
-      summary: Thành viên rời nhóm và gỡ mọi ảnh đã chia sẻ trong nhóm
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/GroupId"
-      responses:
-        "200":
-          description: Đã rời nhóm
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessEnvelope"
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        required: [left]
-                        properties:
-                          left: { type: boolean, const: true }
-        "409":
-          description: Owner phải giải tán nhóm thay vì rời nhóm
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorEnvelope"
-
-  /groups/{groupId}/members/{memberId}:
-    delete:
-      tags: [Groups]
-      operationId: removeGroupMember
-      summary: Owner xóa thành viên và các ảnh họ đã chia sẻ
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/GroupId"
-        - $ref: "#/components/parameters/MemberId"
-      responses:
-        "200":
-          description: Thành viên đã bị xóa khỏi nhóm
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessEnvelope"
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        required: [removed]
-                        properties:
-                          removed: { type: boolean, const: true }
-        "403":
-          description: Chỉ owner được xóa thành viên
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorEnvelope"
-        "404":
-          description: Không tìm thấy thành viên
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorEnvelope"
-
-  /groups/{groupId}/shares:
-    get:
-      tags: [Shares]
-      operationId: listShares
-      summary: Lấy tối đa 50 ảnh chia sẻ mới nhất của nhóm
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/GroupId"
-      responses:
-        "200":
-          description: Feed với signed thumbnail URL ngắn hạn
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessEnvelope"
-                  - type: object
-                    properties:
-                      data:
-                        type: array
-                        items:
-                          $ref: "#/components/schemas/Share"
+                        $ref: "#/components/schemas/Course"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: Không phải thành viên nhóm
+        "404":
+          description: COURSE_NOT_FOUND
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
-    post:
-      tags: [Shares]
-      operationId: createShare
-      summary: Chia sẻ bản ảnh đã nén và xoá EXIF
+        "409":
+          description: COURSE_ORGANIZATION_INVALID khi môn sắp xếp theo tuần
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          description: WEEK_ORDER_INVALID khi danh sách không đúng là các chương của môn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /weeks/{weekId}:
+    patch:
+      tags: [Courses]
+      operationId: renameWeek
+      summary: Đổi tên một tuần hoặc chương của môn FULL
       security:
         - bearerAuth: []
       parameters:
-        - $ref: "#/components/parameters/GroupId"
+        - $ref: "#/components/parameters/WeekId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WeekTitleRequest"
+      responses:
+        "200":
+          description: Môn học sau khi đổi tên
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/Course"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
+        "409":
+          description: COURSE_MODE_UNSUPPORTED khi môn không phải FULL (nhóm ẩn không đổi tên)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+    delete:
+      tags: [Courses]
+      operationId: deleteChapter
+      summary: Xoá một chương rỗng
+      description: Chỉ môn sắp xếp theo bài/chương; chương không có deck, ảnh chụp, thẻ hay buổi gia sư; môn giữ ít nhất một chương. Các chương còn lại được đánh số lại.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WeekId"
+      responses:
+        "200":
+          description: Môn học sau khi xoá chương
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/Course"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
+        "409":
+          description: WEEK_NOT_EMPTY, WEEK_LAST_CHAPTER hoặc COURSE_ORGANIZATION_INVALID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /courses/{courseId}:
+    get:
+      tags: [Courses]
+      operationId: getCourse
+      summary: Lấy môn học và toàn bộ tuần học
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+      responses:
+        "200":
+          description: Chi tiết môn học
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/Course"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Không tìm thấy môn học chưa lưu trữ thuộc người dùng
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    patch:
+      tags: [Courses]
+      operationId: updateCourse
+      summary: Sửa tên/mã môn, bật/tắt chia sẻ với thành viên của server, hoặc đổi cách sắp xếp (tuần / bài-chương)
+      description: >-
+        Chỉ chủ môn; gửi ít nhất một trường. title được cắt khoảng trắng, không được rỗng; code rỗng thì xoá mã. sharedWithServer: môn TUTOR_FREE không có gì để chia sẻ nên trả
+        409 COURSE_MODE_UNSUPPORTED; cài đặt được giữ nguyên khi host tắt chia sẻ toàn server. organization: chỉ môn
+        FULL; tuần giữ tên và ngày khi thành chương; về WEEK chỉ được khi mọi nhóm đều có ngày, nếu không 409
+        COURSE_ORGANIZATION_INVALID. examDate: ngày YYYY-MM-DD, null để xoá.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                title: { type: string, minLength: 1, maxLength: 120, pattern: "\\S" }
+                code: { type: string, maxLength: 30, description: Chuỗi rỗng xoá mã môn. }
+                sharedWithServer: { type: boolean }
+                organization:
+                  $ref: "#/components/schemas/CourseOrganization"
+                examDate: { type: [string, "null"], format: date, description: Ngày thi; null xoá ngày thi. }
+      responses:
+        "200":
+          description: Môn học sau khi cập nhật
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/Course"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Không tìm thấy môn học chưa lưu trữ thuộc người dùng
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: COURSE_MODE_UNSUPPORTED (môn TUTOR_FREE khi chia sẻ; môn không phải FULL khi đổi organization), COURSE_ORGANIZATION_INVALID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    delete:
+      tags: [Courses]
+      operationId: archiveCourse
+      summary: Lưu trữ môn học
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+      responses:
+        "200":
+          description: Môn học đã được đánh dấu lưu trữ
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ArchivedResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Không tìm thấy môn học chưa lưu trữ thuộc người dùng
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /shared/courses:
+    get:
+      tags: [Shared]
+      operationId: listSharedCourses
+      summary: Liệt kê môn học các thành viên khác đã chia sẻ
+      description: >-
+        Chỉ môn đang chia sẻ, chưa lưu trữ, không phải TUTOR_FREE, của người khác. Rỗng khi host tắt chia sẻ. Không trả email của chủ môn; chưa đặt tên hiển thị thì `ownerName` là "Thành viên".
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/SharedCourse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /shared/courses/{courseId}:
+    get:
+      tags: [Shared]
+      operationId: getSharedCourse
+      summary: Lấy môn học được chia sẻ cùng các tuần
+      description: >-
+        Chỉ đọc. 404 COURSE_NOT_FOUND nếu môn không được chia sẻ, đã lưu trữ, TUTOR_FREE, của chính người gọi hoặc host tắt chia sẻ.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SharedCourseDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/CourseNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /shared/weeks/{weekId}/decks:
+    get:
+      tags: [Shared]
+      operationId: listSharedWeekDecks
+      summary: Liệt kê tài liệu READY của tuần trong môn được chia sẻ
+      description: >-
+        Chỉ tài liệu READY. Không có trạng thái xử lý, lỗi, job hay dung lượng. 404 WEEK_NOT_FOUND như `/shared/courses/{courseId}`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WeekId"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/SharedDeck"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /shared/weeks/{weekId}/slides:
+    get:
+      tags: [Shared]
+      operationId: listSharedWeekSlides
+      summary: Liệt kê slide (kèm thumbnail ký sẵn) của tuần trong môn được chia sẻ
+      description: >-
+        Slide của các tài liệu READY. `thumbnailUrl` là URL ký sẵn có thời hạn. 404 WEEK_NOT_FOUND như `/shared/courses/{courseId}`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WeekId"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/SharedSlide"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /shared/weeks/{weekId}/cards:
+    get:
+      tags: [Shared]
+      operationId: listSharedWeekCards
+      summary: Liệt kê thẻ đã duyệt của chủ môn trong tuần
+      description: >-
+        Chỉ thẻ ACCEPTED của chủ môn; không có lịch ôn, liên kết ảnh chụp hay trích dẫn nguồn. 404 WEEK_NOT_FOUND như `/shared/courses/{courseId}`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WeekId"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/SharedCard"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /weeks/{weekId}/decks:
+    get:
+      tags: [Decks]
+      operationId: listWeekDecks
+      summary: Liệt kê tài liệu của tuần học
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WeekId"
+      responses:
+        "200":
+          description: Danh sách tài liệu, mới tạo trước
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/DeckDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      tags: [Decks]
+      operationId: createDeck
+      summary: Tải PDF/PPTX lên và xếp tác vụ xử lý
+      description: Tải tối đa một file, giới hạn cấu hình mặc định 50 MiB. File được kiểm tra bằng nội dung; tài liệu xử lý tối đa 200 trang theo cấu hình mặc định. Cùng Idempotency-Key, tuần học và nội dung file trả lại kết quả hiện có.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WeekId"
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
@@ -482,30 +740,22 @@ paths:
           multipart/form-data:
             schema:
               type: object
-              required: [clientMediaId, capturedAt, width, height, image]
+              additionalProperties: false
+              required: [file]
               properties:
-                clientMediaId:
-                  type: string
-                  format: uuid
-                  description: UUID sinh trên client; không dùng đường dẫn file local.
-                capturedAt:
-                  type: string
-                  format: date-time
-                width:
-                  type: integer
-                  minimum: 1
-                  maximum: 1600
-                height:
-                  type: integer
-                  minimum: 1
-                  maximum: 1600
-                image:
+                file:
                   type: string
                   format: binary
-                  description: JPEG/WebP tối đa 10 MiB, cạnh dài tối đa 1600 px, không EXIF.
+                  maxLength: 52428800
+                  description: File PDF hoặc PPTX hợp lệ, tối đa 50 MiB theo cấu hình mặc định.
+                kind:
+                  $ref: "#/components/schemas/DeckKind"
+            encoding:
+              file:
+                contentType: application/pdf, application/vnd.openxmlformats-officedocument.presentationml.presentation
       responses:
         "201":
-          description: Đã tạo bản chia sẻ
+          description: Tài liệu đã tồn tại hoặc đã được tạo; tác vụ xử lý được trả về nếu có
           content:
             application/json:
               schema:
@@ -514,45 +764,90 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: "#/components/schemas/Share"
+                        $ref: "#/components/schemas/Deck"
         "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: Không phải thành viên nhóm
+          description: Thiếu file hoặc nội dung không phải PDF/PPTX hợp lệ
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
         "409":
-          description: Idempotency key đã dùng với payload khác hoặc clientMediaId đã bị gỡ
+          description: >-
+            Idempotency-Key đã được dùng với người dùng, loại tác vụ hoặc payload khác; hoặc
+            COURSE_MODE_UNSUPPORTED khi tuần thuộc môn không phải FULL.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
         "413":
-          description: Ảnh vượt giới hạn dung lượng
+          description: File vượt `MAX_DECK_UPLOAD_BYTES` (mặc định 50 MiB); mã lỗi `DECK_TOO_LARGE`.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
         "422":
           $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          description: Object storage hoặc hàng đợi xử lý không khả dụng
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
 
-  /groups/{groupId}/shares/{shareId}:
-    delete:
-      tags: [Shares]
-      operationId: deleteShare
-      summary: Gỡ ảnh do chính người dùng chia sẻ hoặc do owner quản trị
+  /decks/{deckId}:
+    get:
+      tags: [Decks]
+      operationId: getDeck
+      summary: Lấy trạng thái và số slide của tài liệu
       security:
         - bearerAuth: []
       parameters:
-        - $ref: "#/components/parameters/GroupId"
-        - $ref: "#/components/parameters/ShareId"
+        - $ref: "#/components/parameters/DeckId"
       responses:
         "200":
-          description: Ảnh đã được soft-delete và không còn xuất hiện trong feed
+          description: Chi tiết tài liệu
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/DeckDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Không tìm thấy tài liệu thuộc môn học chưa lưu trữ của người dùng
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    delete:
+      tags: [Decks]
+      operationId: deleteDeck
+      summary: Xoá tài liệu cùng slide và file của nó
+      description: >-
+        Chỉ deck READY hoặc FAILED; deck đang UPLOADED/PROCESSING trả 409 DECK_PROCESSING. Capture đã xác nhận
+        vào một slide của deck quay về PENDING; Card giữ nguyên nội dung, slideId thành null.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/DeckId"
+      responses:
+        "200":
+          description: Đã xoá
           content:
             application/json:
               schema:
@@ -564,71 +859,31 @@ paths:
                         type: object
                         required: [deleted]
                         properties:
-                          deleted:
-                            type: boolean
-                            const: true
+                          deleted: { const: true }
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: Không phải thành viên hoặc không có quyền gỡ ảnh
+        "404":
+          description: DECK_NOT_FOUND
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
-        "404":
-          $ref: "#/components/responses/MediaNotFound"
-
-  /groups/{groupId}/shares/{shareId}/media:
-    get:
-      tags: [Shares]
-      operationId: getShareMediaUrl
-      summary: Lấy URL ký ngắn hạn cho ảnh đầy đủ
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/GroupId"
-        - $ref: "#/components/parameters/ShareId"
-      responses:
-        "200":
-          description: URL chỉ dùng trong thời gian expiresIn
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/SuccessEnvelope"
-                  - type: object
-                    properties:
-                      data:
-                        type: object
-                        required: [url, expiresIn]
-                        properties:
-                          url:
-                            type: string
-                            format: uri
-                          expiresIn:
-                            type: integer
-                            minimum: 1
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: Không phải thành viên nhóm
+        "409":
+          description: DECK_PROCESSING
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
-        "404":
-          $ref: "#/components/responses/MediaNotFound"
-
-  /groups/{groupId}/shares/{shareId}/reports:
-    post:
-      tags: [Shares]
-      operationId: reportShare
-      summary: Thành viên báo cáo nội dung trong nhóm
+    patch:
+      tags: [Decks]
+      operationId: updateDeck
+      summary: Đổi nhãn tài liệu (slide giảng hoặc bài tập)
+      description: Chỉ là nhãn; khớp ảnh chụp coi hai loại như nhau, gia sư thấy tài liệu EXERCISE dưới tiêu đề "Bài tập".
+      x-implementation-status: implemented
       security:
         - bearerAuth: []
       parameters:
-        - $ref: "#/components/parameters/GroupId"
-        - $ref: "#/components/parameters/ShareId"
+        - $ref: "#/components/parameters/DeckId"
       requestBody:
         required: true
         content:
@@ -636,15 +891,13 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [reason]
+              required: [kind]
               properties:
-                reason:
-                  type: string
-                  minLength: 3
-                  maxLength: 500
+                kind:
+                  $ref: "#/components/schemas/DeckKind"
       responses:
-        "201":
-          description: Báo cáo đã được tạo hoặc cập nhật idempotent theo người báo cáo
+        "200":
+          description: Tài liệu sau khi đổi nhãn
           content:
             application/json:
               schema:
@@ -653,30 +906,80 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: "#/components/schemas/Report"
+                        $ref: "#/components/schemas/DeckDetail"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: Không phải thành viên nhóm
+        "404":
+          description: DECK_NOT_FOUND
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
-        "404":
-          $ref: "#/components/responses/MediaNotFound"
         "422":
           $ref: "#/components/responses/ValidationError"
 
-  /admin/reports:
-    get:
-      tags: [Admin]
-      operationId: listOpenReports
-      summary: Lấy tối đa 100 báo cáo đang mở theo thứ tự cũ nhất trước
+  /decks/{deckId}/retry:
+    post:
+      tags: [Decks]
+      operationId: retryDeck
+      summary: Xử lý lại tài liệu đang ở trạng thái FAILED
+      description: >
+        Vì ràng buộc duy nhất (weekId, fileHash), cùng một file không thể upload lại;
+        endpoint này đưa Deck về UPLOADED, tạo ProcessingJob DECK_INGEST mới và xếp hàng.
+        File gốc trên kho được giữ nguyên; slide dở dang của lần trước bị thay thế.
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/DeckId"
+      responses:
+        "202":
+          description: Đã xếp tài liệu vào hàng đợi xử lý lại
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/DeckDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Không tìm thấy tài liệu thuộc môn học chưa lưu trữ của người dùng
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: "`DECK_NOT_RETRYABLE`: tài liệu không ở trạng thái FAILED (hoặc đã được xử lý lại đồng thời)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          description: "`PROCESSING_QUEUE_UNAVAILABLE`: hàng đợi không khả dụng, tài liệu trở lại FAILED"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /weeks/{weekId}/slides:
+    get:
+      tags: [Slides]
+      operationId: listWeekSlides
+      summary: Liệt kê slide từ các tài liệu đã xử lý xong của tuần học
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WeekId"
       responses:
         "200":
-          description: Hàng đợi kiểm duyệt; thumbnail là signed URL ngắn hạn
+          description: Danh sách slide theo thứ tự tạo tài liệu rồi số trang; thumbnailUrl là signed URL ngắn hạn
           content:
             application/json:
               schema:
@@ -687,26 +990,312 @@ paths:
                       data:
                         type: array
                         items:
-                          $ref: "#/components/schemas/AdminReport"
+                          $ref: "#/components/schemas/SlideCandidate"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/AdminRequired"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
 
-  /admin/reports/{reportId}/media:
-    get:
-      tags: [Admin]
-      operationId: getReportedMediaUrl
-      summary: Cấp signed URL ảnh đầy đủ và ghi audit event truy cập media
+  /weeks/{weekId}/slides/match:
+    post:
+      tags: [Slides]
+      operationId: matchWeekSlides
+      summary: Xếp hạng slide theo văn bản OCR
+      description: Trả tối đa 4 ứng viên có score lớn hơn 0. Nếu văn bản sau khi trim ngắn hơn giới hạn cấu hình mặc định 15 ký tự, confidence là LOW và candidates rỗng.
       security:
         - bearerAuth: []
       parameters:
-        - $ref: "#/components/parameters/ReportId"
+        - $ref: "#/components/parameters/WeekId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MatchSlidesRequest"
+      responses:
+        "201":
+          description: Kết quả đối sánh slide
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SlideMatchResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /slides/{slideId}/image:
+    get:
+      tags: [Slides]
+      operationId: getSlideImageUrl
+      summary: Lấy liên kết ngắn hạn (GET /media) cho ảnh slide đầy đủ
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SlideId"
       responses:
         "200":
-          description: Signed URL ngắn hạn; client không được lưu bền vững
+          description: Signed URL ảnh slide và thời gian hiệu lực theo giây
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SignedUrl"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: Không tìm thấy slide thuộc môn học chưa lưu trữ của người dùng
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /media:
+    get:
+      tags: [Slides]
+      operationId: getMedia
+      summary: Ảnh đã lưu (trang slide, thumbnail) qua liên kết ký ngắn hạn
+      description: >-
+        Mọi URL ảnh API trả về (thumbnailUrl, SignedUrl.url) trỏ tới đây, trên đúng địa chỉ người gọi đã dùng
+        (IP, tên Tailscale hay domain HTTPS; tôn trọng X-Forwarded-Proto/Host của proxy tin cậy). Ngoài request
+        thì URL là đường dẫn tương đối /v1/media?…; app gắn lại phần gốc theo địa chỉ máy chủ của nó. Không cần
+        Authorization; k là key base64url, e là hạn (giây Unix), s là HMAC. Không tính rate limit. Từ Đợt 16,
+        thay cho presigned URL của MinIO nên không cần S3_PUBLIC_ENDPOINT/MEDIA_DOMAIN.
+      x-implementation-status: implemented
+      parameters:
+        - { name: k, in: query, required: true, schema: { type: string } }
+        - { name: e, in: query, required: true, schema: { type: string } }
+        - { name: s, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Nội dung ảnh, Content-Type theo file, Cache-Control private trong thời hạn liên kết
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        "403":
+          description: MEDIA_LINK_INVALID — liên kết sai chữ ký hoặc hết hạn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: MEDIA_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /jobs/{jobId}:
+    get:
+      tags: [Jobs]
+      operationId: getJob
+      summary: Lấy trạng thái tác vụ xử lý của người dùng
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "200":
+          description: Chi tiết tác vụ xử lý
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ProcessingJob"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/JobNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /jobs/{jobId}/cancel:
+    post:
+      tags: [Jobs]
+      operationId: cancelJob
+      summary: Huỷ tác vụ đang chờ
+      description: Chỉ tác vụ có trạng thái QUEUED và còn trong hàng đợi mới có thể huỷ.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "201":
+          description: Tác vụ đã được huỷ
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/CancelledResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/JobNotFound"
+        "409":
+          description: Tác vụ không còn ở trạng thái có thể huỷ hoặc đã rời hàng đợi
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /weeks/{weekId}/captures:
+    get:
+      tags: [Captures]
+      operationId: listWeekCaptures
+      summary: Liệt kê Capture của tuần học, mới nhất trước
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WeekId"
+      responses:
+        "200":
+          description: Danh sách Capture
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Capture"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      tags: [Captures]
+      operationId: createCapture
+      summary: Tạo Capture từ OCR text on-device và trả ứng viên slide
+      description: >-
+        Ảnh không được gửi lên server. Server chạy matcher trên các slide READY của tuần.
+        Nếu tuần chưa có Deck READY, matchStatus là PENDING và server match lại khi ingest xong.
+        Nếu có ứng viên, matchStatus là SUGGESTED; server không bao giờ tự CONFIRMED.
+        Trong môn PHOTO_NOTES không có slide: matchStatus là NONE ngay khi tạo, không có ứng viên và
+        server tạo thẻ luôn như sau khi xác nhận (OCR rỗng thì không có tác vụ tạo thẻ).
+        Môn TUTOR_FREE không nhận Capture (409 COURSE_MODE_UNSUPPORTED).
+        Gửi lại cùng Idempotency-Key (UUID, giữ 24 giờ) trả về Capture đã tạo kèm ứng viên tính lại.
+        Idempotency-Key thiếu hoặc không phải UUID trả 422 VALIDATION_FAILED.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WeekId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCaptureRequest"
+      responses:
+        "201":
+          description: Capture đã tạo kèm ứng viên slide
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/CaptureDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
+        "409":
+          description: >-
+            IDEMPOTENCY_KEY_REUSED khi key đã dùng với payload hoặc user khác;
+            IDEMPOTENCY_RESOURCE_MISSING khi Capture gốc của key không còn;
+            COURSE_MODE_UNSUPPORTED khi tuần thuộc môn TUTOR_FREE.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /captures/ocr:
+    post:
+      tags: [Captures]
+      operationId: recognizeCaptureText
+      summary: Nhận dạng chữ trong ảnh bằng Claude Agent (server)
+      description: >-
+        Tuỳ chọn người học bật trong Cài đặt thay cho Apple Vision. Ảnh chỉ giữ trong bộ nhớ trong một lượt
+        Claude CLI (model haiku, không có tool) rồi bị bỏ; máy chủ không lưu ảnh. Kết quả dùng làm `ocrText`
+        khi tạo Capture với `ocrSource: CLAUDE_CLI`. Cùng điều kiện truy cập với gia sư AI.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [image]
+              properties:
+                image:
+                  type: string
+                  format: binary
+                  maxLength: 5242880
+                  description: Ảnh JPEG hoặc PNG, tối đa 5 MiB.
+            encoding:
+              image:
+                contentType: image/jpeg, image/png
+      responses:
+        "200":
+          description: Chữ đọc được (có thể rỗng)
           content:
             application/json:
               schema:
@@ -716,38 +1305,63 @@ paths:
                     properties:
                       data:
                         type: object
-                        required: [url]
+                        additionalProperties: false
+                        required: [text, source]
                         properties:
-                          url:
+                          text:
                             type: string
-                            format: uri
+                            maxLength: 20000
+                          source:
+                            type: string
+                            enum: [CLAUDE_CLI]
+        "400":
+          description: OCR_IMAGE_INVALID khi thiếu ảnh hoặc ảnh không phải JPEG/PNG
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/AdminRequired"
-        "404":
-          $ref: "#/components/responses/ReportNotFound"
+          description: TUTOR_NOT_OFFERED khi host chưa mở Claude Agent (server) cho thành viên; không cần bật gia sư AI (Đợt 18)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: CLAUDE_AGENT_NOT_READY khi Claude CLI trên máy chủ tắt, chưa đăng nhập hoặc lỗi
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "413":
+          description: Ảnh vượt 5 MiB
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
         "429":
           $ref: "#/components/responses/RateLimited"
+        "502":
+          description: SERVER_OCR_FAILED khi Claude CLI không trả kết quả hoặc báo lỗi
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
 
-  /admin/reports/{reportId}/resolve:
-    post:
-      tags: [Admin]
-      operationId: resolveReport
-      summary: Gỡ share bị báo cáo hoặc bác bỏ một báo cáo
+  /captures/{captureId}:
+    get:
+      tags: [Captures]
+      operationId: getCapture
+      summary: Lấy Capture kèm ứng viên slide hiện tại
+      x-implementation-status: implemented
       security:
         - bearerAuth: []
       parameters:
-        - $ref: "#/components/parameters/ReportId"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ResolveReportRequest"
+        - $ref: "#/components/parameters/CaptureId"
       responses:
         "200":
-          description: Quyết định đã được áp dụng và ghi audit log
+          description: Chi tiết Capture
           content:
             application/json:
               schema:
@@ -756,15 +1370,2198 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: "#/components/schemas/ResolvedReport"
+                        $ref: "#/components/schemas/CaptureDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/CaptureNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /captures/{captureId}/confirm:
+    post:
+      tags: [Captures]
+      operationId: confirmCapture
+      summary: Người dùng xác nhận slide hoặc NONE
+      description: >-
+        slideId phải thuộc cùng môn với Capture (tuần/chương bất kỳ; Capture vẫn ở tuần của nó).
+        slideId null nghĩa là "Không thuộc slide" (matchStatus NONE). Gọi lại với cùng giá trị là
+        idempotent; đổi lựa chọn được phép khi Capture chưa có Card ACCEPTED. Slide phải thuộc Deck
+        READY của cùng môn, nếu không trả 422 CAPTURE_SLIDE_NOT_IN_WEEK (giữ tên mã cũ).
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmCaptureRequest"
+      responses:
+        "201":
+          description: Capture đã xác nhận
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/Capture"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/CaptureNotFound"
+        "409":
+          description: CAPTURE_HAS_ACCEPTED_CARDS — Capture đã có Card ACCEPTED nên không đổi slide được
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /captures/{captureId}/cards/generate:
+    post:
+      tags: [Cards]
+      operationId: generateCaptureCards
+      summary: Sinh lại 1–3 Card nháp cho Capture đã xác nhận
+      description: >-
+        Confirm Capture đã tự xếp hàng job sinh Card; endpoint này dùng để thử lại sau lỗi. Chỉ
+        chấp nhận Capture CONFIRMED hoặc NONE. Huỷ job cũ, xoá Card DRAFT của Capture rồi tạo
+        ProcessingJob CARD_GENERATION dùng provider của người dùng hoặc provider hệ thống. Chỉ
+        OCR text và slide text được gửi tới provider (không gửi ghi chú, không gửi ảnh). Đang có
+        job QUEUED/RUNNING thì trả 409 nên không cần Idempotency-Key. Nếu không xếp hàng được,
+        job trả về có status FAILED và errorCode CARD_ENQUEUE_FAILED. Với APPLE_ON_DEVICE hoặc
+        APPLE_PCC, job có runsOnDevice=true, không vào hàng đợi; iPhone sinh Card rồi gọi
+        POST /captures/{captureId}/cards/drafts.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+      responses:
+        "202":
+          description: Job sinh Card đã được xếp hàng
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/CardGeneration"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/CaptureNotFound"
+        "409":
+          description: >-
+            CAPTURE_NOT_CONFIRMED (Capture chưa xác nhận) hoặc CARD_GENERATION_IN_PROGRESS
+            (đang có job sinh Card)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          description: CARD_SOURCE_EMPTY — Capture không có OCR text và slide text để sinh Card
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /slides/{slideId}/cards/generate:
+    post:
+      tags: [Cards]
+      operationId: generateSlideCards
+      summary: Sinh 1–3 Card nháp từ một slide, không cần ảnh chụp
+      description: >-
+        Slide phải thuộc deck READY của môn chưa lưu trữ của người dùng và có chữ. Tạo
+        ProcessingJob CARD_GENERATION (refId là slideId) chạy bằng provider của người dùng hoặc
+        provider hệ thống; chỉ slide text được gửi. Card DRAFT trước đó sinh từ chính slide này
+        (captureId rỗng, promptVersion cards-v1) bị thay bằng lô mới; thẻ nháp của gia sư giữ nguyên.
+        Apple Intelligence (APPLE_ON_DEVICE, APPLE_PCC) chưa hỗ trợ: trả 409
+        CARD_SLIDE_ON_DEVICE_UNSUPPORTED. Không xếp hàng được thì job trả về FAILED với
+        CARD_ENQUEUE_FAILED.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SlideId"
+      responses:
+        "202":
+          description: Job sinh Card đã được xếp hàng
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/CardGeneration"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: SLIDE_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: CARD_GENERATION_IN_PROGRESS hoặc CARD_SLIDE_ON_DEVICE_UNSUPPORTED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          description: CARD_SOURCE_EMPTY — slide không có chữ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /weeks/{weekId}/cards:
+    post:
+      tags: [Cards]
+      operationId: createCard
+      summary: Người học tự viết một Card
+      description: >-
+        Card tạo ở trạng thái ACCEPTED (P-03 chỉ áp cho thẻ AI), reviewStep 0, nextReviewAt = now +
+        1 ngày, generator MANUAL, sourceQuote rỗng. slideId (tuỳ chọn) phải thuộc cùng môn.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WeekId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCardRequest"
+      responses:
+        "201":
+          description: Card vừa tạo
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/Card"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: WEEK_NOT_FOUND hoặc SLIDE_NOT_FOUND (slide không thuộc môn)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /captures/{captureId}/card-source:
+    get:
+      tags: [Cards]
+      operationId: getCaptureCardSource
+      summary: Nguồn để iPhone tự sinh Card bằng Apple Intelligence
+      description: >-
+        Dùng khi người dùng chọn APPLE_ON_DEVICE hoặc APPLE_PCC: job CARD_GENERATION có
+        runsOnDevice=true và không vào hàng đợi máy chủ. Trả slide text, OCR text, các mặt trước đã
+        có trong Week (để model tránh lặp), job đang mở (jobId null nếu không còn job nào chờ) và
+        runtime iPhone phải dùng (ON_DEVICE hoặc PCC, theo provider đang lưu).
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+      responses:
+        "200":
+          description: Nguồn sinh Card
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/CardSource"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/CaptureNotFound"
+
+  /captures/{captureId}/cards/drafts:
+    post:
+      tags: [Cards]
+      operationId: submitDeviceCardDrafts
+      summary: Gửi Card nháp do Apple Intelligence trên iPhone sinh ra
+      description: >-
+        Gửi cards (có thể rỗng) hoặc errorCode cho job runsOnDevice đang QUEUED/RUNNING. Máy chủ
+        vẫn kiểm sourceQuote có trong nguồn (không có thì flag SUSPECT), bỏ mặt trước trùng trong
+        Week, giữ tối đa 3 Card và thay Card DRAFT cũ của Capture. Với runtime ON_DEVICE (mặc định),
+        generator là APPLE_ON_DEVICE:apple-on-device và promptVersion cards-v1-device; với PCC là
+        APPLE_PCC:apple-pcc và cards-v1-pcc. runtime khác lựa chọn Apple đang lưu thì trả 409
+        CARD_GENERATION_STALE.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CaptureId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitDeviceDraftsRequest"
+      responses:
+        "200":
+          description: Kết quả đã được ghi nhận
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/DeviceDraftsResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/CaptureNotFound"
+        "409":
+          description: >-
+            CARD_GENERATION_STALE — job không tồn tại, không chạy trên máy, đã xong hoặc đã bị huỷ
+            bởi lần xác nhận/sinh lại mới hơn. Client tải lại danh sách và bỏ kết quả.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /cards:
+    get:
+      tags: [Cards]
+      operationId: listCards
+      summary: Liệt kê Card theo trạng thái, có thể lọc theo tuần
+      description: >-
+        Bỏ qua Card thuộc Course đã lưu trữ. Mỗi Card kèm thông tin Week và Course để client
+        nhóm Draft inbox theo tuần. Mỗi trang tối đa 500 Card, mới tạo trước (createdAt rồi id giảm
+        dần); trang đủ 500 thì gọi lại với cursor là id của Card cuối trang.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [DRAFT, ACCEPTED, REJECTED]
+        - name: weekId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: cursor
+          in: query
+          required: false
+          description: Id của Card cuối trang trước; trang sau bắt đầu ngay sau Card đó.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Danh sách Card
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Card"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /cards/generation:
+    get:
+      tags: [Cards]
+      operationId: listCardGenerations
+      summary: Job sinh Card đang chờ, đang chạy hoặc lỗi
+      description: >-
+        Với mỗi Capture chỉ xét job CARD_GENERATION mới nhất trong 7 ngày; trả về khi job đó
+        QUEUED, RUNNING hoặc FAILED. Client dùng để hiện trạng thái "đang tạo thẻ" và nút thử lại.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Danh sách job
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/CardGeneration"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /cards/{cardId}:
+    patch:
+      tags: [Cards]
+      operationId: updateCard
+      summary: Chấp nhận (có thể kèm sửa) hoặc loại/bỏ Card
+      description: >-
+        ACCEPT chuyển DRAFT sang ACCEPTED, đặt reviewStep 0 và nextReviewAt = now + 1 ngày;
+        front/back gửi kèm được áp dụng ("Sửa + Accept"). ACCEPT trên Card ACCEPTED chỉ sửa
+        nội dung, không đổi lịch ôn. REJECT áp dụng cho DRAFT (loại nháp) và ACCEPTED (bỏ khỏi lịch
+        ôn, lịch sử ôn được giữ). Lặp lại cùng hành động là idempotent. ACCEPT Card REJECTED trả 409
+        CARD_INVALID_TRANSITION.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CardId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCardRequest"
+      responses:
+        "200":
+          description: Card sau khi cập nhật
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/Card"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/CardNotFound"
+        "409":
+          description: Chuyển trạng thái không hợp lệ (CARD_INVALID_TRANSITION)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /cards/due:
+    get:
+      tags: [Cards]
+      operationId: listDueCards
+      summary: Card ACCEPTED đến hạn ôn
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10
+            default: 10
+      responses:
+        "200":
+          description: Tối đa 10 Card có nextReviewAt sớm nhất và không muộn hơn hiện tại
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        maxItems: 10
+                        items:
+                          $ref: "#/components/schemas/Card"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /reviews/sync:
+    post:
+      tags: [Reviews]
+      operationId: syncReviews
+      summary: Đồng bộ sự kiện ôn append-only từ thiết bị
+      description: >-
+        Mỗi sự kiện có deviceEventId duy nhất theo Card; gửi lại sự kiện đã có được bỏ qua
+        và tính vào duplicates. Server cập nhật reviewStep/nextReviewAt theo sự kiện có
+        reviewedAt mới nhất của mỗi Card; sự kiện cũ đến muộn chỉ lưu lịch sử. Sự kiện cho
+        Card không tồn tại, không thuộc người dùng hoặc không ở trạng thái ACCEPTED bị bỏ qua
+        (skipped) thay vì làm hỏng cả lô, để outbox trên máy không bị kẹt.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncReviewsRequest"
+      responses:
+        "201":
+          description: Kết quả đồng bộ
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SyncReviewsResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /me/ai-provider:
+    get:
+      tags: [AiProvider]
+      operationId: getAiProvider
+      summary: Cấu hình AI provider đang có hiệu lực (không bao giờ trả key)
+      description: >-
+        source USER khi người dùng đã lưu key, SYSTEM khi dùng provider hệ thống, NONE khi
+        chưa có provider nào (sinh Card sẽ lỗi AI_PROVIDER_NOT_CONFIGURED). keysEnabled false
+        nghĩa là máy chủ chưa đặt AI_KEY_ENCRYPTION_KEY nên không lưu được key.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Cấu hình hiện tại
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AiProviderConfig"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    put:
+      tags: [AiProvider]
+      operationId: putAiProvider
+      summary: Tạo hoặc thay cấu hình AI provider
+      description: >-
+        apiKey là write-only, được mã hoá AES-256-GCM và chỉ trả lại keyLast4. Bỏ trống apiKey
+        khi cập nhật để giữ key cũ (chỉ khi cùng provider), nếu không trả 422 AI_KEY_REQUIRED.
+        baseUrl chỉ dùng với OPENAI_COMPATIBLE và phải là HTTPS tới host công khai; host phân
+        giải ra IP private/loopback/link-local/metadata bị từ chối với 422 AI_BASE_URL_UNSAFE
+        (kiểm lại lúc kết nối để chống DNS rebinding).
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutAiProviderRequest"
+      responses:
+        "200":
+          description: Cấu hình đã lưu
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AiProviderConfig"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: TUTOR_NOT_OFFERED — chọn CLAUDE_AGENT khi host chưa mở cho thành viên
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          description: VALIDATION_FAILED, AI_KEY_REQUIRED hoặc AI_BASE_URL_UNSAFE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          description: AI_KEYS_DISABLED — máy chủ chưa cấu hình khoá mã hoá API key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+    delete:
+      tags: [AiProvider]
+      operationId: deleteAiProvider
+      summary: Xoá cấu hình và key; quay về provider hệ thống
+      description: Idempotent; xoá khi chưa có cấu hình vẫn trả 204.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Đã xoá
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /me/tutor:
+    get:
+      tags: [Tutor]
+      operationId: getTutorPreference
+      summary: Host có mở gia sư không và người gọi đã bật chưa
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Trạng thái gia sư của người gọi
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/TutorPreference"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    put:
+      tags: [Tutor]
+      operationId: setTutorPreference
+      summary: Bật hoặc tắt gia sư AI cho chính mình
+      description: >-
+        Mặc định tắt. Bật khi host chưa mở gia sư cho thành viên (và người gọi không phải admin)
+        trả 403 TUTOR_NOT_OFFERED; tắt luôn được phép.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        "200":
+          description: Đã lưu
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/TutorPreference"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: TUTOR_NOT_OFFERED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /me/ai-provider/test:
+    post:
+      tags: [AiProvider]
+      operationId: testAiProvider
+      summary: Kiểm tra kết nối và structured JSON bằng một lần sinh Card mẫu
+      description: >-
+        Body rỗng kiểm tra cấu hình đang có hiệu lực (USER hoặc SYSTEM). Gửi provider/model
+        (và apiKey, baseUrl) để kiểm tra bản nháp trước khi lưu; bỏ trống apiKey thì dùng key
+        đã lưu nếu cùng provider. Lỗi phía provider trả 200 với ok=false. Giới hạn 5 lần/phút
+        vì mỗi lần tốn quota của người dùng.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TestAiProviderRequest"
+      responses:
+        "200":
+          description: Kết quả kiểm tra
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AiProviderTestResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: AI_PROVIDER_NOT_CONFIGURED — body rỗng nhưng không có provider nào
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          description: VALIDATION_FAILED, AI_KEY_REQUIRED hoặc AI_BASE_URL_UNSAFE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /ai/runtimes:
+    get:
+      tags: [AiProvider]
+      operationId: listAiRuntimes
+      summary: Runtime AI chạy trên server mà người gọi được chọn
+      description: >-
+        Admin (ADMIN_EMAILS) luôn nhận claudeAgent; thành viên chỉ nhận khi host đã bật "Cho thành
+        viên dùng gia sư Claude" trong /admin, nếu không nhận object rỗng. claudeAgent.optedIn là lựa
+        chọn của chính người gọi (PUT /me/tutor). tutor là runtime gia sư mặc định của server
+        (CLAUDE_CLI hoặc CODEX_CLI, host chọn trong /admin tab "Gia sư AI"), kèm status và optedIn
+        của người gọi; app dùng tutor.status để quyết định hiện thẻ gia sư. refresh=1 kiểm tra lại
+        ngay (chạy CLI của runtime một lần), nếu không dùng kết quả cache 5 phút.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: refresh
+          in: query
+          required: false
+          schema: { type: string, enum: ["1"] }
+      responses:
+        "200":
+          description: Các runtime khả dụng
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AiRuntimes"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /tutor/sessions:
+    post:
+      tags: [Tutor]
+      operationId: createTutorSession
+      summary: Bắt đầu buổi học Probe → Prefs → Plan → Teach với Claude Agent (admin)
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTutorSessionRequest"
+      responses:
+        "201":
+          description: Buổi học đã tạo, Claude bắt đầu thăm dò
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/TutorSession"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: >-
+            TUTOR_NOT_OFFERED (host chưa mở gia sư cho thành viên) hoặc TUTOR_NOT_ENABLED (người dùng
+            chưa bật gia sư trong Cài đặt). Admin luôn được mở nhưng vẫn phải tự bật.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "404":
+          $ref: "#/components/responses/WeekNotFound"
+        "409":
+          description: >-
+            CLAUDE_AGENT_NOT_READY (runtime mặc định là CLAUDE_CLI), TUTOR_RUNTIME_NOT_READY (runtime
+            khác, ví dụ CODEX_CLI) hoặc TUTOR_SESSION_ACTIVE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          description: >-
+            Lỗi validate hoặc TUTOR_WEEK_EMPTY: môn FULL mà tuần chưa có slide hay ảnh đã xác nhận, hoặc
+            môn PHOTO_NOTES chưa có ảnh nào có chữ. Môn TUTOR_FREE không cần tài liệu: gia sư dạy theo mục tiêu.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+    get:
+      tags: [Tutor]
+      operationId: listTutorSessions
+      summary: Các buổi học của admin, mới nhất trước
+      description: >-
+        Lọc theo một tuần (weekId) hoặc theo mọi tuần của một môn (courseId). Mỗi dòng có runtime,
+        weekTitle và plan (tổng số node, số KNOWN, số CHECKED) để vẽ tiến độ lộ trình.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: weekId
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+        - name: courseId
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Danh sách buổi học
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/TutorSessionListItem"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /tutor/sessions/{id}:
+    get:
+      tags: [Tutor]
+      operationId: getTutorSession
+      summary: Buổi học, kế hoạch và tối đa 200 event gần nhất
+      description: Event tool_call của quiz không bao giờ chứa answerKey.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TutorSessionId"
+      responses:
+        "200":
+          description: Chi tiết buổi học
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/TutorSessionDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: TUTOR_SESSION_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /tutor/sessions/{id}/events:
+    get:
+      tags: [Tutor]
+      operationId: streamTutorEvents
+      summary: Server-sent events của buổi học
+      description: >-
+        `event: tutor` có `id` là seq và data là TutorEvent; gửi lại header Last-Event-ID để nhận
+        tiếp từ sau seq đó. `event: delta` (không có id) là chữ Claude đang soạn, không được lưu.
+        Comment `: ping` mỗi 15 giây.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TutorSessionId"
+        - name: Last-Event-ID
+          in: header
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: Luồng text/event-stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: TUTOR_SESSION_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /tutor/sessions/{id}/answers:
+    post:
+      tags: [Tutor]
+      operationId: answerTutorCall
+      summary: Trả lời câu hỏi probe hoặc quiz đang chờ
+      description: >-
+        Mỗi toolCallId chỉ có một câu trả lời: gửi lại đúng nội dung trả 200, nội dung khác trả 409
+        TUTOR_CALL_NOT_PENDING. Nếu tiến trình Claude đã dừng, server mở lại và phát lại lịch sử.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TutorSessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TutorAnswerRequest"
+      responses:
+        "200":
+          description: Đã nhận câu trả lời
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [accepted]
+                        properties:
+                          accepted: { type: boolean, enum: [true] }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: TUTOR_SESSION_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: TUTOR_CALL_NOT_PENDING hoặc TUTOR_SESSION_CLOSED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+  /tutor/sessions/{id}/resume:
+    post:
+      tags: [Tutor]
+      operationId: resumeTutorSession
+      summary: Tiếp tục buổi học IDLE không có câu hỏi đang chờ
+      description: >-
+        Dùng sau lỗi, quá thời gian hoặc server khởi động lại: mở lại tiến trình Claude và phát lại
+        lịch sử. Tiến trình còn chạy thì trả 200 mà không làm gì.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TutorSessionId"
+      responses:
+        "200":
+          description: Đã tiếp tục
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [accepted]
+                        properties:
+                          accepted: { type: boolean, enum: [true] }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: TUTOR_SESSION_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: TUTOR_SESSION_CLOSED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /tutor/sessions/{id}/end:
+    post:
+      tags: [Tutor]
+      operationId: endTutorSession
+      summary: Kết thúc buổi học; gia sư đang chạy được yêu cầu tổng kết và đánh giá trước
+      description: >-
+        Nếu tiến trình gia sư còn chạy, server trả lời câu hỏi đang chờ (hoặc gửi tin) yêu cầu gia sư gọi
+        finish với early: true và assessment, ghi event `ending`, rồi trả về phiên chưa ENDED. Phiên đóng khi
+        finish đến (event `ended` by learner kèm assessment), khi tiến trình thoát, hoặc sau TUTOR_END_GRACE_MS
+        (mặc định 90 giây; khi đó `ended` không có assessment). Tiến trình đã dừng thì đóng ngay.
+      x-implementation-status: implemented
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TutorSessionId"
+      responses:
+        "200":
+          description: Phiên đã ENDED, hoặc đang chờ gia sư tổng kết
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/TutorSession"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: TUTOR_SESSION_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /health/live:
+    get:
+      tags: [Health]
+      operationId: healthLive
+      summary: Process API còn sống
+      security: []
+      responses:
+        "200":
+          description: API đang chạy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessEnvelope"
+
+  /health/ready:
+    get:
+      tags: [Health]
+      operationId: healthReady
+      summary: API sẵn sàng phục vụ
+      description: Kiểm tra PostgreSQL, Redis (BullMQ) và MinIO, mỗi phụ thuộc timeout 2 giây. Lỗi trả 503 với mã `DEPENDENCY_UNAVAILABLE`.
+      security: []
+      responses:
+        "200":
+          description: Các phụ thuộc sẵn sàng
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessEnvelope"
+        "503":
+          description: Một phụ thuộc không sẵn sàng
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /admin/me:
+    get:
+      tags: [Admin]
+      operationId: getAdminMe
+      summary: Xác nhận tài khoản hiện tại là admin
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Là admin
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [email, admin]
+                        properties:
+                          email: { type: string, format: email }
+                          admin: { type: boolean, const: true }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+
+  /admin/overview:
+    get:
+      tags: [Admin]
+      operationId: getAdminOverview
+      summary: Cùng snapshot với /status.json nhưng gác bằng JWT admin thay cho STATUS_PAGE_TOKEN
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Snapshot trạng thái server
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data: { type: object }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+
+  /admin/runtimes:
+    get:
+      tags: [Admin]
+      operationId: getAdminRuntimes
+      summary: Mọi runtime gia sư của server (readiness, đăng nhập, model) và runtime mặc định
+      description: >-
+        Tab "Gia sư AI" trong /admin đọc route này. Các route /admin/claude* còn lại là alias của
+        runtime CLAUDE_CLI, giữ cho web admin cũ.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: refresh
+          in: query
+          required: false
+          schema: { type: string, enum: ["1"] }
+          description: "1 = chạy lại probe của mọi runtime"
+      responses:
+        "200":
+          description: Trạng thái các runtime
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AdminRuntimes"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /admin/runtimes/access:
+    put:
+      tags: [Admin]
+      operationId: setAdminRuntimesAccess
+      summary: Mở hoặc đóng gia sư AI cho thành viên
+      description: >-
+        Công tắc chung cho mọi runtime, áp cho runtime mặc định. Lưu trong DB (server_settings), ghi
+        audit CLAUDE_ACCESS_CHANGED. Đóng chỉ chặn buổi học mới; buổi đang dở vẫn xem, trả lời và kết
+        thúc được.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [tutorForMembers]
+              properties:
+                tutorForMembers: { type: boolean }
+      responses:
+        "200":
+          description: Đã lưu
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [tutorForMembers]
+                        properties:
+                          tutorForMembers: { type: boolean }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "422":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /admin/runtimes/default:
+    put:
+      tags: [Admin]
+      operationId: setAdminDefaultRuntime
+      summary: Chọn runtime gia sư mặc định cho cả server
+      description: >-
+        Chỉ nhận runtime đang ready (kiểm tra lại ngay khi lưu), nếu không trả 400 kèm lý do. Lưu
+        vào ServerSetting.tutorRuntime, ghi audit TUTOR_RUNTIME_DEFAULT_CHANGED. Buổi học đã tạo giữ
+        runtime cũ.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [runtime]
+              properties:
+                runtime: { type: string, enum: [CLAUDE_CLI, CODEX_CLI] }
+      responses:
+        "200":
+          description: Đã đặt mặc định
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [default]
+                        properties:
+                          default: { type: string, enum: [CLAUDE_CLI, CODEX_CLI] }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "422":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /admin/runtimes/{id}/login:
+    post:
+      tags: [Admin]
+      operationId: startRuntimeLogin
+      summary: Bắt đầu đăng nhập CLI của runtime trên server (dùng lại phiên đang chờ nếu có)
+      description: >-
+        CLAUDE_CLI: `claude auth login`, URL rồi mã dán lại qua route /code. CODEX_CLI: `codex login
+        --device-auth`, trả URL và userCode để host nhập trên thiết bị khác; không cần route /code.
+        Codex không đăng nhập được khi server đặt OPENAI_API_KEY (CODEX_LOGIN_NOT_NEEDED).
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, enum: [CLAUDE_CLI, CODEX_CLI] }
+      responses:
+        "201":
+          description: "Phiên đăng nhập, hết hạn sau 10 phút (Codex theo mã thiết bị của Codex, khoảng 15 phút)"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/RuntimeLoginTicket"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "409":
+          description: "`CODEX_LOGIN_NOT_NEEDED`: Codex đang dùng OPENAI_API_KEY"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          description: "`CLAUDE_LOGIN_FAILED` hoặc `CODEX_LOGIN_FAILED`: CLI không chạy được hoặc không đưa ra URL"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /admin/runtimes/{id}/login/{loginId}/code:
+    post:
+      tags: [Admin]
+      operationId: submitRuntimeLoginCode
+      summary: Gửi mã từ trang callback vào CLI đang chờ (chỉ runtime có needsLoginCode, tức CLAUDE_CLI)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, enum: [CLAUDE_CLI, CODEX_CLI] }
+        - name: loginId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code: { type: string, maxLength: 2048 }
+      responses:
+        "200":
+          description: CLI đã đăng nhập
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [auth]
+                        properties:
+                          auth:
+                            $ref: "#/components/schemas/RuntimeAuth"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/AdminRequired"
         "404":
-          $ref: "#/components/responses/ReportNotFound"
+          description: "`CLAUDE_LOGIN_NOT_FOUND`: phiên đăng nhập hết hạn hoặc không tồn tại"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: "`CLAUDE_LOGIN_BUSY`: mã đang được gửi"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
         "422":
-          $ref: "#/components/responses/ValidationError"
+          description: "`CLAUDE_LOGIN_CODE_INVALID` hoặc `VALIDATION_FAILED`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          description: "`CLAUDE_LOGIN_FAILED`: CLI từ chối mã; phiên đăng nhập bị huỷ, cần bắt đầu lại"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /admin/runtimes/{id}/login/{loginId}:
+    delete:
+      tags: [Admin]
+      operationId: cancelRuntimeLogin
+      summary: Huỷ phiên đăng nhập đang chờ
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, enum: [CLAUDE_CLI, CODEX_CLI] }
+        - name: loginId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Đã huỷ (không lỗi nếu phiên không còn)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+
+  /admin/runtimes/{id}/logout:
+    post:
+      tags: [Admin]
+      operationId: logoutRuntime
+      summary: Đăng xuất CLI của runtime trên server
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, enum: [CLAUDE_CLI, CODEX_CLI] }
+      responses:
+        "200":
+          description: Đã đăng xuất
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          description: "`CLAUDE_LOGIN_FAILED` hoặc `CODEX_LOGIN_FAILED`: CLI báo lỗi khi đăng xuất"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /admin/claude:
+    get:
+      tags: [Admin]
+      operationId: getAdminClaude
+      summary: Trạng thái Claude Agent, đăng nhập của CLI và phiên đăng nhập đang chờ mã
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: refresh
+          in: query
+          required: false
+          schema: { type: string, enum: ["1"] }
+          description: "1 = chạy lại probe (spawn CLI một lượt ngắn)"
+      responses:
+        "200":
+          description: Trạng thái
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AdminClaudeState"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /admin/claude/access:
+    put:
+      tags: [Admin]
+      operationId: setAdminClaudeAccess
+      summary: Mở hoặc đóng gia sư Claude cho thành viên
+      description: >-
+        Lưu trong DB (server_settings), mặc định đóng, ghi audit CLAUDE_ACCESS_CHANGED. Đóng chỉ chặn
+        buổi học mới; buổi đang dở vẫn xem, trả lời và kết thúc được. Khi mở mà authSource không phải
+        api-key, /admin chỉ cảnh báo, server không chặn.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [tutorForMembers]
+              properties:
+                tutorForMembers: { type: boolean }
+      responses:
+        "200":
+          description: Đã lưu
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [tutorForMembers]
+                        properties:
+                          tutorForMembers: { type: boolean }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "422":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /admin/sharing:
+    get:
+      tags: [Admin]
+      operationId: getAdminSharing
+      summary: Trạng thái chia sẻ môn học của server
+      description: >-
+        Công tắc tổng `courseSharing` và số môn đang được chia sẻ (chưa lưu trữ, không phải TUTOR_FREE).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [courseSharing, sharedCourses]
+                        properties:
+                          courseSharing: { type: boolean }
+                          sharedCourses: { type: integer, minimum: 0 }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+    put:
+      tags: [Admin]
+      operationId: setAdminSharing
+      summary: Bật hoặc tắt chia sẻ môn học trên toàn server
+      description: >-
+        Lưu trong DB (server_settings), mặc định bật, ghi audit COURSE_SHARING_CHANGED. Khi tắt, mọi `/shared/*` coi như không có gì được chia sẻ; cài đặt `sharedWithServer` của từng môn được giữ nguyên.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [courseSharing]
+              properties:
+                courseSharing: { type: boolean }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [courseSharing]
+                        properties:
+                          courseSharing: { type: boolean }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "422":
+          description: VALIDATION_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /admin/claude/login:
+    post:
+      tags: [Admin]
+      operationId: startClaudeLogin
+      summary: Chạy `claude auth login` trên server và trả URL đăng nhập (dùng lại phiên đang chờ nếu có)
+      security:
+        - bearerAuth: []
+      responses:
+        "201":
+          description: Phiên đăng nhập, hết hạn sau 10 phút
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/ClaudeLoginTicket"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          description: "`CLAUDE_LOGIN_FAILED`: CLI không chạy được hoặc không đưa ra URL"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /admin/claude/login/{loginId}/code:
+    post:
+      tags: [Admin]
+      operationId: submitClaudeLoginCode
+      summary: Gửi mã từ trang callback của Claude vào CLI đang chờ
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: loginId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code: { type: string, maxLength: 2048 }
+      responses:
+        "200":
+          description: CLI đã đăng nhập
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [auth]
+                        properties:
+                          auth:
+                            $ref: "#/components/schemas/ClaudeAuthStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "404":
+          description: "`CLAUDE_LOGIN_NOT_FOUND`: phiên đăng nhập hết hạn hoặc không tồn tại"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: "`CLAUDE_LOGIN_BUSY`: mã đang được gửi"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "422":
+          description: "`CLAUDE_LOGIN_CODE_INVALID` hoặc `VALIDATION_FAILED`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          description: "`CLAUDE_LOGIN_FAILED`: CLI từ chối mã; phiên đăng nhập bị huỷ, cần bắt đầu lại"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /admin/claude/login/{loginId}:
+    delete:
+      tags: [Admin]
+      operationId: cancelClaudeLogin
+      summary: Huỷ phiên đăng nhập đang chờ mã
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: loginId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Đã huỷ (không lỗi nếu phiên không còn)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+
+  /admin/claude/logout:
+    post:
+      tags: [Admin]
+      operationId: logoutClaude
+      summary: "`claude auth logout` trên server"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Đã đăng xuất
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          description: "`CLAUDE_LOGIN_FAILED`: CLI báo lỗi khi đăng xuất"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /admin/tutor/sessions:
+    get:
+      tags: [Admin]
+      operationId: listAdminTutorSessions
+      summary: Phiên gia sư của mọi người dùng, mới nhất trước, có phân trang (Đợt 21; trước đây trả mảng 50 phiên)
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { name: status, in: query, required: false, schema: { type: string, enum: [RUNNING, WAITING_LEARNER, IDLE, FAILED, ENDED] } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [rows, total, page, size]
+                        properties:
+                          rows:
+                            type: array
+                            items:
+                              $ref: "#/components/schemas/AdminTutorSession"
+                          total: { type: integer, minimum: 0 }
+                          page: { type: integer, minimum: 1 }
+                          size: { type: integer, minimum: 1, maximum: 100 }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+  /admin/users:
+    get:
+      tags: [Admin]
+      operationId: listAdminUsers
+      summary: Người dùng kèm hoạt động học và gia sư 30 ngày gần nhất
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { name: q, in: query, required: false, schema: { type: string, maxLength: 254 }, description: Tìm theo email hoặc tên hiển thị }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [rows, total, page, size]
+                        properties:
+                          rows:
+                            type: array
+                            items:
+                              $ref: "#/components/schemas/AdminUserActivity"
+                          total: { type: integer, minimum: 0 }
+                          page: { type: integer, minimum: 1 }
+                          size: { type: integer, minimum: 1, maximum: 100 }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+  /admin/usage:
+    get:
+      tags: [Admin]
+      operationId: getAdminUsage
+      summary: Số phiên, token và chi phí gia sư trong 1, 7 và 30 ngày, theo runtime
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AdminUsage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+  /admin/audit:
+    get:
+      tags: [Admin]
+      operationId: listAdminAudit
+      summary: Nhật ký thao tác quản trị, mới nhất trước
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { name: action, in: query, required: false, schema: { type: string, maxLength: 100 }, description: Lọc theo một phần tên hành động }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [rows, total, page, size]
+                        properties:
+                          rows:
+                            type: array
+                            items:
+                              $ref: "#/components/schemas/AdminAuditEntry"
+                          total: { type: integer, minimum: 0 }
+                          page: { type: integer, minimum: 1 }
+                          size: { type: integer, minimum: 1, maximum: 100 }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+  /admin/tutor/sessions/{id}:
+    get:
+      tags: [Admin]
+      operationId: getAdminTutorSession
+      summary: Một phiên gia sư kèm điều kiện học, node và bố cục sơ đồ (chỉ đọc)
+      description: >-
+        layout do server tính bằng cùng thuật toán với app (tầng, toạ độ từng node, cạnh). Trang /admin
+        vẽ sơ đồ từ layout này.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TutorSessionId"
+      responses:
+        "200":
+          description: Chi tiết phiên
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AdminTutorSessionDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "404":
+          description: Không tìm thấy phiên gia sư
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+  /admin/db/models:
+    get:
+      tags: [Admin]
+      operationId: listAdminDbModels
+      summary: Danh sách bảng của trình quản lý DB, số dòng, quyền và cột (chỉ đọc)
+      description: Lấy từ Prisma DMMF. Bảng không có trong chính sách thì readOnly = true.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Danh sách bảng
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/AdminDbModel"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+  /admin/db/schema:
+    get:
+      tags: [Admin]
+      operationId: getAdminDbSchema
+      summary: Sơ đồ quan hệ cơ sở dữ liệu (bảng, cột, khoá ngoại, bố cục)
+      description: >-
+        Đọc Prisma DMMF lúc chạy nên luôn khớp schema đã deploy. `links` là mọi khoá ngoại nhìn từ bảng giữ nó;
+        `layout` cùng định dạng với lộ trình gia sư (mỗi bảng một node, nằm dưới các bảng mà khoá ngoại của nó trỏ tới,
+        cạnh kèm `path` SVG).
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Sơ đồ quan hệ
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [models, links, layout]
+                        properties:
+                          models:
+                            type: array
+                            items:
+                              type: object
+                              required: [name, count, columns]
+                              properties:
+                                name: { type: string }
+                                count: { type: integer, minimum: 0 }
+                                columns:
+                                  type: array
+                                  items:
+                                    type: object
+                                    required: [name, type, isId, nullable, foreignKey]
+                                    properties:
+                                      name: { type: string }
+                                      type: { type: string }
+                                      isId: { type: boolean }
+                                      nullable: { type: boolean }
+                                      foreignKey: { type: boolean }
+                          links:
+                            type: array
+                            items:
+                              type: object
+                              required: [from, field, to, fields, references, onDelete, optional]
+                              properties:
+                                from: { type: string, description: Bảng giữ khoá ngoại }
+                                field: { type: string, description: Tên trường quan hệ trong Prisma }
+                                to: { type: string, description: Bảng được trỏ tới }
+                                fields: { type: array, items: { type: string } }
+                                references: { type: array, items: { type: string } }
+                                onDelete: { type: [string, "null"], description: "Cascade, SetNull, Restrict, NoAction, SetDefault" }
+                                optional: { type: boolean }
+                          layout:
+                            type: object
+                            additionalProperties: true
+                            description: "{ nodes[{key, layer, x, y}], edges[{from, to, path}], width, height }"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+  /admin/db/{model}:
+    get:
+      tags: [Admin]
+      operationId: listAdminDbRows
+      summary: Duyệt một bảng, có phân trang, sắp xếp và lọc (chỉ đọc)
+      description: >-
+        q lọc chứa, không phân biệt hoa thường, trên các cột chuỗi không bị che; nếu q là UUID hoặc số thì
+        khớp thêm cột khoá chính và khoá ngoại. Cột quan hệ không trả về; cột che trả "•••".
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: model
+          in: path
+          required: true
+          schema: { type: string }
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: size
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+        - name: sort
+          in: query
+          required: false
+          description: Tên cột; mặc định createdAt nếu bảng có, không thì khoá chính. Cột che không sắp xếp được.
+          schema: { type: string }
+        - name: dir
+          in: query
+          required: false
+          schema: { type: string, enum: [asc, desc] }
+        - name: q
+          in: query
+          required: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: Một trang bản ghi
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AdminDbPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "404":
+          description: Không có bảng này (model không khớp danh mục)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /admin/db/{model}/{id}:
+    get:
+      tags: [Admin]
+      operationId: getAdminDbRow
+      summary: Một bản ghi kèm số bản ghi con sẽ mất theo khi xoá (cascade)
+      description: >-
+        cascade liệt kê số bản ghi con trực tiếp theo từng quan hệ, để trang /admin hiện cảnh báo trước khi xoá.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/DbModel"
+        - $ref: "#/components/parameters/DbRowId"
+      responses:
+        "200":
+          description: Bản ghi và số bản ghi con
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [row, cascade]
+                        properties:
+                          row: { $ref: "#/components/schemas/AdminDbRow" }
+                          cascade:
+                            type: array
+                            items:
+                              type: object
+                              required: [relation, model, count]
+                              properties:
+                                relation: { type: string }
+                                model: { type: string }
+                                count: { type: integer, minimum: 0 }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "404":
+          description: Không có bảng hoặc bản ghi này
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+    patch:
+      tags: [Admin]
+      operationId: updateAdminDbRow
+      summary: Sửa các cột được phép của một bản ghi
+      description: >-
+        Chỉ nhận cột editable theo chính sách; cột lạ, cột không sửa được, cột che hoặc sai kiểu trả 400.
+        Kiểu được ép theo DMMF. Ghi AuditLog DB_ROW_UPDATED với giá trị trước và sau (cột che không ghi giá trị).
+        Giới hạn 30 lần/phút.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/DbModel"
+        - $ref: "#/components/parameters/DbRowId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [changes]
+              properties:
+                changes:
+                  type: object
+                  minProperties: 1
+                  additionalProperties: true
+      responses:
+        "200":
+          description: Bản ghi sau khi sửa
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [row]
+                        properties:
+                          row: { $ref: "#/components/schemas/AdminDbRow" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+        "404":
+          description: Không có bảng hoặc bản ghi này
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    delete:
+      tags: [Admin]
+      operationId: deleteAdminDbRow
+      summary: Xoá một bản ghi, dựa vào onDelete của schema
+      description: >-
+        Chỉ bảng có quyền xoá theo chính sách. Không xoá phiên gia sư còn chạy (endedAt rỗng) và không thu hồi
+        phiên đăng nhập của chính admin; các trường hợp này trả 403. Ghi AuditLog DB_ROW_DELETED. Giới hạn 30 lần/phút.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/DbModel"
+        - $ref: "#/components/parameters/DbRowId"
+      responses:
+        "200":
+          description: Đã xoá
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [deleted]
+                        properties:
+                          deleted: { type: boolean, const: true }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Bảng không cho xoá, phiên gia sư còn chạy, hoặc thu hồi phiên đăng nhập của chính admin
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+        "404":
+          description: Không có bảng hoặc bản ghi này
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
         "429":
           $ref: "#/components/responses/RateLimited"
 
@@ -775,29 +3572,67 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
-    GroupId:
-      name: groupId
+    TutorSessionId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    DbModel:
+      name: model
+      in: path
+      required: true
+      description: Tên model trong danh mục /admin/db/models
+      schema: { type: string }
+    DbRowId:
+      name: id
+      in: path
+      required: true
+      description: Khoá chính của bản ghi (uuid hoặc số, theo bảng)
+      schema: { type: string }
+    CourseId:
+      name: courseId
       in: path
       required: true
       schema:
         type: string
         format: uuid
-    ShareId:
-      name: shareId
+    WeekId:
+      name: weekId
       in: path
       required: true
       schema:
         type: string
         format: uuid
-    MemberId:
-      name: memberId
+    DeckId:
+      name: deckId
       in: path
       required: true
       schema:
         type: string
         format: uuid
-    ReportId:
-      name: reportId
+    SlideId:
+      name: slideId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    JobId:
+      name: jobId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CaptureId:
+      name: captureId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CardId:
+      name: cardId
       in: path
       required: true
       schema:
@@ -811,6 +3646,940 @@ components:
         type: string
         format: uuid
   schemas:
+    CreateCourseRequest:
+      type: object
+      additionalProperties: false
+      required: [title]
+      description: "`startDate` và `totalWeeks` bắt buộc khi `mode` là FULL (hoặc không gửi) và `organization` không phải CHAPTER."
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        code:
+          type: [string, "null"]
+          maxLength: 30
+        mode:
+          $ref: "#/components/schemas/CourseMode"
+        organization:
+          $ref: "#/components/schemas/CourseOrganization"
+        startDate:
+          type: string
+          format: date
+        totalWeeks:
+          type: integer
+          minimum: 1
+          maximum: 52
+          description: >-
+            Giới hạn triển khai do MAX_COURSE_WEEKS cấu hình (mặc định 20, tối đa 52).
+            Bị bỏ qua khi mode khác FULL.
+    CourseMode:
+      type: string
+      enum: [TUTOR_FREE, PHOTO_NOTES, FULL]
+      default: FULL
+      description: >-
+        TUTOR_FREE: chỉ gia sư theo mục tiêu, không tài liệu/ảnh/thẻ. PHOTO_NOTES: ảnh chụp ghi chú + OCR,
+        thẻ từ OCR, gia sư dựa trên ảnh, không slide. FULL: tuần, deck/slide, ảnh khớp slide, thẻ.
+    CourseOrganization:
+      type: string
+      enum: [WEEK, CHAPTER]
+      default: WEEK
+      description: >-
+        WEEK: tuần có ngày, tạo sẵn theo startDate/totalWeeks. CHAPTER: chương không ngày, người học thêm, đổi tên,
+        sắp xếp. Chỉ môn FULL; môn khác luôn WEEK với một nhóm ẩn.
+    WeekTitleRequest:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 120 }
+    Course:
+      type: object
+      required: [id, title, code, startDate, totalWeeks, mode, organization, sharedWithServer, examDate, currentWeekId, currentWeekIndex, weeks, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        code:
+          type: [string, "null"]
+        startDate:
+          type: string
+          format: date-time
+        totalWeeks:
+          type: integer
+          minimum: 1
+          description: Luôn là 1 khi mode khác FULL (tuần ẩn `Chung`); với CHAPTER là số chương.
+        mode:
+          $ref: "#/components/schemas/CourseMode"
+        organization:
+          $ref: "#/components/schemas/CourseOrganization"
+        sharedWithServer:
+          type: boolean
+          description: Các thành viên khác của server xem được (chỉ đọc) khi host cho phép chia sẻ. Luôn false với TUTOR_FREE.
+        examDate:
+          type: [string, "null"]
+          format: date
+          description: Ngày thi của môn do người học đặt (Đợt 15), YYYY-MM-DD; null khi chưa đặt.
+        currentWeekId:
+          type: [string, "null"]
+          format: uuid
+        currentWeekIndex:
+          type: [integer, "null"]
+          minimum: 1
+          description: Null với CHAPTER (chương không có tuần hiện tại; currentWeekId cũng null).
+        weeks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Week"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    SharedCourse:
+      type: object
+      required: [id, title, code, mode, organization, ownerName, weekCount]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        code: { type: [string, "null"] }
+        mode:
+          $ref: "#/components/schemas/CourseMode"
+        organization:
+          $ref: "#/components/schemas/CourseOrganization"
+        ownerName:
+          type: string
+          description: Tên hiển thị của chủ môn, hoặc "Thành viên" khi chưa đặt. Không bao giờ là email.
+        weekCount: { type: integer, minimum: 1 }
+    SharedCourseDetail:
+      type: object
+      required: [id, title, code, mode, organization, ownerName, weeks]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        code: { type: [string, "null"] }
+        mode:
+          $ref: "#/components/schemas/CourseMode"
+        organization:
+          $ref: "#/components/schemas/CourseOrganization"
+        ownerName: { type: string }
+        weeks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Week"
+    SharedDeck:
+      type: object
+      required: [id, weekId, fileName, pageCount, slideCount, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        weekId: { type: string, format: uuid }
+        fileName: { type: string }
+        pageCount: { type: [integer, "null"] }
+        slideCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+    SharedSlide:
+      type: object
+      required: [id, deckId, index, deckFileName, excerpt, thumbnailUrl]
+      properties:
+        id: { type: string, format: uuid }
+        deckId: { type: string, format: uuid }
+        index: { type: integer, minimum: 1 }
+        deckFileName: { type: string }
+        excerpt: { type: string, maxLength: 300 }
+        thumbnailUrl: { type: string, format: uri }
+    SharedCard:
+      type: object
+      required: [id, weekId, slideId, front, back]
+      properties:
+        id: { type: string, format: uuid }
+        weekId: { type: string, format: uuid }
+        slideId: { type: [string, "null"], format: uuid }
+        front: { type: string }
+        back: { type: string }
+    Week:
+      type: object
+      required: [id, index, title, startDate, endDate]
+      properties:
+        id:
+          type: string
+          format: uuid
+        index:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+        startDate:
+          type: [string, "null"]
+          format: date-time
+          description: Null với chương.
+        endDate:
+          type: [string, "null"]
+          format: date-time
+    ArchivedResult:
+      type: object
+      required: [archived]
+      properties:
+        archived:
+          type: boolean
+          const: true
+    Deck:
+      type: object
+      required: [id, weekId, fileName, mimeType, byteSize, status, kind, pageCount, error, jobId, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        weekId:
+          type: string
+          format: uuid
+        fileName:
+          type: string
+          maxLength: 255
+        mimeType:
+          type: string
+          enum:
+            - application/pdf
+            - application/vnd.openxmlformats-officedocument.presentationml.presentation
+        byteSize:
+          type: integer
+          minimum: 0
+        status:
+          type: string
+          enum: [UPLOADED, PROCESSING, READY, FAILED]
+        kind:
+          $ref: "#/components/schemas/DeckKind"
+        pageCount:
+          type: [integer, "null"]
+          minimum: 1
+        error:
+          oneOf:
+            - $ref: "#/components/schemas/ProcessingError"
+            - type: "null"
+        jobId:
+          type: [string, "null"]
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    DeckKind:
+      type: string
+      enum: [LECTURE, EXERCISE]
+      default: LECTURE
+      description: LECTURE là slide giảng, EXERCISE là file bài tập/đề bài.
+    DeckDetail:
+      allOf:
+        - $ref: "#/components/schemas/Deck"
+        - type: object
+          required: [slideCount]
+          properties:
+            slideCount:
+              type: integer
+              minimum: 0
+    ProcessingError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: [string, "null"]
+    MatchSlidesRequest:
+      type: object
+      additionalProperties: false
+      required: [ocrText]
+      properties:
+        ocrText:
+          type: string
+          minLength: 1
+          maxLength: 20000
+    SlideCandidate:
+      type: object
+      required: [id, deckId, index, deckFileName, deckKind, excerpt, score, thumbnailUrl]
+      properties:
+        id:
+          type: string
+          format: uuid
+        deckId:
+          type: string
+          format: uuid
+        index:
+          type: integer
+          minimum: 1
+        deckFileName:
+          type: string
+        deckKind:
+          $ref: "#/components/schemas/DeckKind"
+        excerpt:
+          type: string
+          maxLength: 300
+        score:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 1
+          description: null khi liệt kê slide; giá trị 0..1 khi trả về từ endpoint match.
+        thumbnailUrl:
+          type: string
+          format: uri
+          description: Liên kết ngắn hạn tới GET /media; client không được lưu bền vững.
+        outsideWeek:
+          type: boolean
+          description: >-
+            Chỉ có khi tuần/chương của ảnh chỉ cho điểm LOW và slide này lấy từ tuần/chương khác
+            của cùng môn.
+        weekId:
+          type: string
+          format: uuid
+          description: Tuần/chương chứa slide; chỉ có cùng outsideWeek.
+        weekTitle:
+          type: string
+          description: Tên tuần/chương chứa slide; chỉ có cùng outsideWeek.
+    SlideMatchResult:
+      type: object
+      required: [confidence, candidates]
+      properties:
+        confidence:
+          type: string
+          enum: [LOW, MEDIUM, HIGH]
+        candidates:
+          type: array
+          maxItems: 4
+          items:
+            $ref: "#/components/schemas/SlideCandidate"
+    SignedUrl:
+      type: object
+      required: [url, expiresIn]
+      properties:
+        url:
+          type: string
+          format: uri
+        expiresIn:
+          type: integer
+          minimum: 1
+          description: Thời gian hiệu lực theo giây; mặc định 300 giây.
+    ProcessingJob:
+      type: object
+      required: [id, ownerId, kind, refId, status, attempts, errorCode, errorMessage, createdAt, startedAt, finishedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        ownerId:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [DECK_INGEST, CAPTURE_OCR, SLIDE_MATCH, CARD_GENERATION]
+        refId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED]
+          description: Lần thử tạm thời thất bại nhưng còn lượt retry thì job trở lại `QUEUED` kèm `errorCode`; chỉ lần thử cuối mới `FAILED`.
+        attempts:
+          type: integer
+          minimum: 0
+        errorCode:
+          type: [string, "null"]
+        errorMessage:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+        startedAt:
+          type: [string, "null"]
+          format: date-time
+        finishedAt:
+          type: [string, "null"]
+          format: date-time
+    CreateCaptureRequest:
+      type: object
+      additionalProperties: false
+      required: [takenAt, ocrText, ocrSource]
+      properties:
+        takenAt:
+          type: string
+          format: date-time
+        ocrText:
+          type: string
+          maxLength: 20000
+          description: Có thể rỗng khi OCR không đọc được chữ; khi đó không có ứng viên.
+        ocrSource:
+          type: string
+          enum: [APPLE_VISION, CLAUDE_CLI, NONE]
+          description: APPLE_VISION đọc trên máy; CLAUDE_CLI là chữ trả về từ POST /captures/ocr.
+        ocrConfidence:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 1
+          description: Độ tin cậy trung bình của Vision; chỉ để chẩn đoán, MVP không lưu.
+        note:
+          type: [string, "null"]
+          maxLength: 500
+          description: Chỉ lưu; không gửi tới AI provider trong MVP.
+    Capture:
+      type: object
+      required: [id, weekId, slideId, takenAt, ocrText, ocrSource, matchScore, matchStatus, note, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        weekId:
+          type: string
+          format: uuid
+        slideId:
+          type: [string, "null"]
+          format: uuid
+        takenAt:
+          type: string
+          format: date-time
+        ocrText:
+          type: string
+        ocrSource:
+          type: [string, "null"]
+        matchScore:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 1
+          description: Điểm ứng viên tốt nhất lúc tạo hoặc lúc match lại sau khi Deck READY.
+        matchStatus:
+          type: string
+          enum: [PENDING, SUGGESTED, CONFIRMED, NONE]
+          description: >-
+            PENDING: chưa có ứng viên (tuần chưa có slide READY hoặc OCR rỗng). SUGGESTED: có ứng viên,
+            chờ người dùng. CONFIRMED/NONE chỉ do người dùng đặt qua confirm.
+        note:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CaptureDetail:
+      allOf:
+        - $ref: "#/components/schemas/Capture"
+        - type: object
+          required: [match]
+          properties:
+            match:
+              $ref: "#/components/schemas/SlideMatchResult"
+    ConfirmCaptureRequest:
+      type: object
+      additionalProperties: false
+      required: [slideId]
+      properties:
+        slideId:
+          type: [string, "null"]
+          format: uuid
+          description: null nghĩa là "Không thuộc slide" (NONE).
+    Card:
+      type: object
+      required: [id, weekId, captureId, slideId, front, back, sourceQuote, state, flag, promptVersion, generator, reviewStep, nextReviewAt, createdAt, updatedAt, week]
+      properties:
+        id:
+          type: string
+          format: uuid
+        weekId:
+          type: string
+          format: uuid
+        captureId:
+          type: [string, "null"]
+          format: uuid
+        slideId:
+          type: [string, "null"]
+          format: uuid
+        front:
+          type: string
+          maxLength: 300
+        back:
+          type: string
+          maxLength: 1000
+        sourceQuote:
+          type: string
+          maxLength: 500
+        state:
+          type: string
+          enum: [DRAFT, ACCEPTED, REJECTED]
+        flag:
+          type: string
+          enum: [OK, SUSPECT]
+          description: SUSPECT khi sourceQuote không tìm thấy trong OCR text hoặc slide text.
+        promptVersion:
+          type: [string, "null"]
+          description: Phiên bản prompt đã sinh Card, ví dụ cards-v1.
+        generator:
+          type: [string, "null"]
+          description: "PROVIDER:model đã sinh Card (ví dụ ANTHROPIC:claude-opus-5-5), TUTOR:<runtime> khi gia sư viết lúc kết thúc buổi học, MANUAL khi người học tự viết."
+        reviewStep:
+          type: integer
+          minimum: 0
+          maximum: 3
+          description: Chỉ số trong lịch 1/3/7/14 ngày.
+        nextReviewAt:
+          type: [string, "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        week:
+          $ref: "#/components/schemas/CardWeek"
+    CardWeek:
+      type: object
+      required: [id, index, title, course]
+      properties:
+        id:
+          type: string
+          format: uuid
+        index:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+        course:
+          type: object
+          required: [id, title, code, examDate]
+          properties:
+            id:
+              type: string
+              format: uuid
+            title:
+              type: string
+            code:
+              type: [string, "null"]
+            examDate:
+              type: [string, "null"]
+              format: date
+              description: Ngày thi của môn (YYYY-MM-DD) để màn ôn đếm thẻ chưa vững trước ngày thi.
+    CardGeneration:
+      type: object
+      required: [jobId, captureId, slideId, slideIndex, weekId, takenAt, status, attempts, errorCode, errorMessage, runsOnDevice, createdAt, week]
+      description: Job sinh Card từ một Capture (captureId) hoặc từ một slide (slideId, Đợt 14); đúng một trong hai khác null.
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        captureId:
+          type: [string, "null"]
+          format: uuid
+        slideId:
+          type: [string, "null"]
+          format: uuid
+        slideIndex:
+          type: [integer, "null"]
+          description: Số thứ tự slide trong deck khi job sinh từ slide.
+        takenAt:
+          type: string
+          format: date-time
+          description: Lúc chụp Capture; với job sinh từ slide là lúc tạo job.
+        weekId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED]
+        attempts:
+          type: integer
+          minimum: 0
+        errorCode:
+          type: [string, "null"]
+          description: >-
+            Ví dụ AI_PROVIDER_NOT_CONFIGURED, AI_PROVIDER_AUTH_FAILED, AI_PROVIDER_RATE_LIMITED,
+            AI_OUTPUT_INVALID, AI_KEY_UNREADABLE, CARD_SOURCE_EMPTY, CARD_ENQUEUE_FAILED, hoặc mã
+            do iPhone báo (APPLE_AI_*).
+        errorMessage:
+          type: [string, "null"]
+          description: Thông báo tiếng Việt, không bao giờ chứa API key.
+        runsOnDevice:
+          type: boolean
+          description: true khi iPhone tự sinh Card bằng Apple Intelligence (không vào hàng đợi máy chủ).
+        createdAt:
+          type: string
+          format: date-time
+        week:
+          $ref: "#/components/schemas/CardWeek"
+    CardSource:
+      type: object
+      required: [captureId, jobId, slideText, ocrText, existingFronts, maxCards, runtime, promptVersion]
+      properties:
+        captureId:
+          type: string
+          format: uuid
+        jobId:
+          type: [string, "null"]
+          format: uuid
+          description: Job runsOnDevice đang QUEUED/RUNNING mới nhất của Capture.
+        slideText:
+          type: string
+        ocrText:
+          type: string
+        existingFronts:
+          type: array
+          items:
+            type: string
+          description: Mặt trước của Card DRAFT ở Capture khác và Card ACCEPTED trong cùng Week.
+        maxCards:
+          type: integer
+          const: 3
+        runtime:
+          $ref: "#/components/schemas/AppleRuntime"
+        promptVersion:
+          type: string
+          enum: [cards-v1-device, cards-v1-pcc]
+    DeviceCard:
+      type: object
+      additionalProperties: false
+      required: [front, back, sourceQuote]
+      properties:
+        front:
+          type: string
+          minLength: 1
+          maxLength: 300
+        back:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        sourceQuote:
+          type: string
+          maxLength: 500
+    SubmitDeviceDraftsRequest:
+      type: object
+      additionalProperties: false
+      required: [jobId]
+      description: Có cards (thành công, có thể rỗng) hoặc errorCode (thất bại).
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        runtime:
+          $ref: "#/components/schemas/AppleRuntime"
+        cards:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/DeviceCard"
+        errorCode:
+          type: string
+          enum:
+            - APPLE_AI_UNAVAILABLE
+            - APPLE_AI_UNSUPPORTED_LANGUAGE
+            - APPLE_AI_CONTEXT_EXCEEDED
+            - APPLE_AI_GUARDRAIL
+            - APPLE_AI_FAILED
+            - APPLE_PCC_QUOTA
+            - APPLE_PCC_UNAVAILABLE
+        message:
+          type: string
+          maxLength: 500
+    DeviceDraftsResult:
+      type: object
+      required: [status, cards]
+      properties:
+        status:
+          type: string
+          enum: [SUCCEEDED, FAILED]
+        cards:
+          type: array
+          description: Card DRAFT hiện có của Capture sau khi ghi.
+          items:
+            $ref: "#/components/schemas/Card"
+    CreateCardRequest:
+      type: object
+      additionalProperties: false
+      required: [front, back]
+      properties:
+        front: { type: string, minLength: 1, maxLength: 300 }
+        back: { type: string, minLength: 1, maxLength: 1000 }
+        slideId: { type: string, format: uuid }
+    UpdateCardRequest:
+      type: object
+      additionalProperties: false
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [ACCEPT, REJECT]
+        front:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: Chỉ áp dụng với ACCEPT.
+        back:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: Chỉ áp dụng với ACCEPT.
+    ReviewEvent:
+      type: object
+      additionalProperties: false
+      required: [cardId, deviceEventId, reviewedAt, confidence, grade, stepBefore, stepAfter, nextReviewAt]
+      properties:
+        cardId:
+          type: string
+          format: uuid
+        deviceEventId:
+          type: string
+          format: uuid
+        reviewedAt:
+          type: string
+          format: date-time
+        confidence:
+          type: integer
+          minimum: 1
+          maximum: 5
+        grade:
+          type: string
+          enum: [remembered, blurred, forgot]
+          description: Cùng giá trị với ReviewRating của scheduler client.
+        stepBefore:
+          type: integer
+          minimum: 0
+          maximum: 10
+        stepAfter:
+          type: integer
+          minimum: 0
+          maximum: 10
+          description: >-
+            forgot luôn về 0. Bước 0–3 dùng bốn khoảng ngày của người học; từ Đợt 15 nhớ ở bước cuối thì
+            bước tăng tiếp và khoảng ngày nhân đôi, tối đa 365 ngày (bước 10).
+        nextReviewAt:
+          type: string
+          format: date-time
+          description: >-
+            Máy tính theo khoảng ôn người dùng đặt (mặc định 1/3/7/14 ngày); phải sau
+            reviewedAt và không quá 366 ngày. reviewedAt không được ở tương lai quá 5 phút.
+    SyncReviewsRequest:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/ReviewEvent"
+    SyncReviewsResult:
+      type: object
+      required: [accepted, duplicates, skipped, cards]
+      properties:
+        accepted:
+          type: integer
+          minimum: 0
+        duplicates:
+          type: integer
+          minimum: 0
+        skipped:
+          type: integer
+          minimum: 0
+          description: Sự kiện cho Card đã xoá, không thuộc người dùng hoặc chưa ACCEPTED.
+        cards:
+          type: array
+          description: Lịch mới của các Card vừa đổi theo lô này.
+          items:
+            type: object
+            required: [id, reviewStep, nextReviewAt]
+            properties:
+              id:
+                type: string
+                format: uuid
+              reviewStep:
+                type: integer
+                minimum: 0
+                maximum: 3
+              nextReviewAt:
+                type: string
+                format: date-time
+    AppleRuntime:
+      type: string
+      enum: [ON_DEVICE, PCC]
+      default: ON_DEVICE
+      description: Nơi Apple Intelligence chạy - trên iPhone hoặc Private Cloud Compute.
+    AiProviderType:
+      type: string
+      enum: [ANTHROPIC, OPENAI, OPENAI_COMPATIBLE, GEMINI, DEEPSEEK]
+      description: DEEPSEEK gọi https://api.deepseek.com (định dạng OpenAI, JSON mode, tắt thinking).
+    StoredAiProviderType:
+      type: string
+      enum: [ANTHROPIC, OPENAI, OPENAI_COMPATIBLE, GEMINI, DEEPSEEK, APPLE_ON_DEVICE, APPLE_PCC, CLAUDE_AGENT]
+      description: >-
+        CLAUDE_AGENT chọn được (admin, hoặc thành viên khi host đã mở) khi GET /ai/runtimes báo ready; chạy `claude` CLI của owner
+        trên server, model sonnet, opus hoặc haiku (mặc định sonnet), không có key; Card vẫn sinh
+        bằng provider hệ thống.
+        APPLE_ON_DEVICE là Apple Intelligence trên iPhone (FoundationModels, iOS 26+), model cố định
+        apple-on-device. APPLE_PCC là Apple Intelligence trên Private Cloud Compute (iOS 27+, cần
+        entitlement PCC của Apple), model cố định apple-pcc. Cả hai không có key, máy chủ không
+        kiểm tra được (POST /me/ai-provider/test trả 409 AI_PROVIDER_ON_DEVICE). Client chỉ cho
+        chọn khi máy hỗ trợ.
+    PutAiProviderRequest:
+      type: object
+      additionalProperties: false
+      required: [provider]
+      properties:
+        provider:
+          $ref: "#/components/schemas/StoredAiProviderType"
+        model:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Bắt buộc trừ APPLE_ON_DEVICE, APPLE_PCC và CLAUDE_AGENT (tuỳ chọn, sonnet|opus|haiku).
+        baseUrl:
+          type: [string, "null"]
+          format: uri
+          maxLength: 300
+          description: Bắt buộc với OPENAI_COMPATIBLE, bị bỏ qua với các provider khác.
+        apiKey:
+          type: string
+          minLength: 8
+          maxLength: 400
+          writeOnly: true
+          description: Bắt buộc khi tạo mới hoặc đổi provider.
+    TestAiProviderRequest:
+      type: object
+      additionalProperties: false
+      description: Bỏ trống để kiểm tra cấu hình đang có hiệu lực; có provider thì bắt buộc model.
+      properties:
+        provider:
+          $ref: "#/components/schemas/AiProviderType"
+        model:
+          type: string
+          minLength: 1
+          maxLength: 100
+        baseUrl:
+          type: [string, "null"]
+          format: uri
+          maxLength: 300
+        apiKey:
+          type: string
+          minLength: 8
+          maxLength: 400
+          writeOnly: true
+    AiProviderConfig:
+      type: object
+      required: [source, provider, model, baseUrl, keyLast4, updatedAt, keysEnabled, systemAvailable]
+      properties:
+        source:
+          type: string
+          enum: [USER, SYSTEM, NONE]
+        provider:
+          oneOf:
+            - $ref: "#/components/schemas/StoredAiProviderType"
+            - type: string
+              const: FAKE
+              description: Provider giả của môi trường dev/test.
+            - type: "null"
+        model:
+          type: [string, "null"]
+        baseUrl:
+          type: [string, "null"]
+          format: uri
+        keyLast4:
+          type: [string, "null"]
+          minLength: 4
+          maxLength: 4
+          description: Chỉ có khi source USER và provider dùng key (null với APPLE_ON_DEVICE và APPLE_PCC).
+        updatedAt:
+          type: [string, "null"]
+          format: date-time
+        keysEnabled:
+          type: boolean
+        systemAvailable:
+          type: boolean
+          description: Máy chủ có provider hệ thống (AI_SYSTEM_PROVIDER), kể cả khi người dùng đang dùng provider riêng.
+    AdminUserActivity:
+      type: object
+      required: [id, email, displayName, createdAt, tutorOptIn, courses, acceptedCards, reviews7d, reviews30d, tutorSessions30d, tutorCostUsd30d, lastActiveAt]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        displayName: { type: [string, "null"] }
+        createdAt: { type: string, format: date-time }
+        tutorOptIn: { type: boolean }
+        courses: { type: integer, minimum: 0 }
+        acceptedCards: { type: integer, minimum: 0 }
+        reviews7d: { type: integer, minimum: 0 }
+        reviews30d: { type: integer, minimum: 0 }
+        tutorSessions30d: { type: integer, minimum: 0 }
+        tutorCostUsd30d: { type: number, minimum: 0 }
+        lastActiveAt:
+          type: [string, "null"]
+          format: date-time
+          description: Lượt ôn, phiên gia sư hoặc ảnh chụp gần nhất; null nếu không có trong 30 ngày (ảnh chụp tính mọi lúc).
+    AdminUsageWindow:
+      type: object
+      required: [sessions, inputTokens, outputTokens, costUsd]
+      properties:
+        sessions: { type: integer, minimum: 0 }
+        inputTokens: { type: integer, minimum: 0 }
+        outputTokens: { type: integer, minimum: 0 }
+        costUsd: { type: number, minimum: 0 }
+    AdminUsage:
+      type: object
+      required: [day, week, month, byRuntime]
+      properties:
+        day: { $ref: "#/components/schemas/AdminUsageWindow" }
+        week: { $ref: "#/components/schemas/AdminUsageWindow" }
+        month: { $ref: "#/components/schemas/AdminUsageWindow" }
+        byRuntime:
+          type: array
+          items:
+            type: object
+            required: [runtime, sessions, costUsd]
+            properties:
+              runtime: { type: string }
+              sessions: { type: integer, minimum: 0 }
+              costUsd: { type: number, minimum: 0 }
+    AdminAuditEntry:
+      type: object
+      required: [id, action, resourceType, resourceId, metadata, createdAt, actor]
+      properties:
+        id: { type: string }
+        action: { type: string }
+        resourceType: { type: string }
+        resourceId: { type: [string, "null"] }
+        metadata: {}
+        createdAt: { type: string, format: date-time }
+        actor: { type: [string, "null"], format: email }
+    AiProviderTestResult:
+      type: object
+      required: [ok, provider, model, latencyMs, cardCount, errorCode, message]
+      properties:
+        ok:
+          type: boolean
+        provider:
+          type: string
+        model:
+          type: string
+        latencyMs:
+          type: integer
+          minimum: 0
+        cardCount:
+          type: integer
+          minimum: 0
+        errorCode:
+          type: [string, "null"]
+          description: >-
+            Ví dụ AI_PROVIDER_AUTH_FAILED, AI_PROVIDER_RATE_LIMITED, AI_MODEL_NOT_FOUND,
+            AI_OUTPUT_INVALID, AI_BASE_URL_UNSAFE, AI_PROVIDER_UNAVAILABLE (gồm cả timeout).
+        message:
+          type: [string, "null"]
+          description: Không bao giờ chứa API key.
+    CancelledResult:
+      type: object
+      required: [cancelled]
+      properties:
+        cancelled:
+          type: boolean
+          const: true
     RegisterRequest:
       type: object
       additionalProperties: false
@@ -878,143 +4647,6 @@ components:
           format: email
         displayName:
           type: [string, "null"]
-    Group:
-      type: object
-      required: [id, name, role, memberCount, createdAt]
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-        role:
-          type: string
-          enum: [OWNER, MEMBER]
-        memberCount:
-          type: integer
-          minimum: 1
-        createdAt:
-          type: string
-          format: date-time
-    GroupMember:
-      type: object
-      required: [id, email, displayName, role, joinedAt]
-      properties:
-        id:
-          type: string
-          format: uuid
-        email:
-          type: string
-          format: email
-        displayName:
-          type: [string, "null"]
-        role:
-          type: string
-          enum: [OWNER, MEMBER]
-        joinedAt:
-          type: string
-          format: date-time
-    Share:
-      type: object
-      required: [id, groupId, ownerId, clientMediaId, status, width, height, thumbnailUrl, createdAt]
-      properties:
-        id:
-          type: string
-          format: uuid
-        groupId:
-          type: string
-          format: uuid
-        ownerId:
-          type: string
-          format: uuid
-        clientMediaId:
-          type: string
-          format: uuid
-        status:
-          type: string
-          const: ready
-        width:
-          type: integer
-          minimum: 1
-        height:
-          type: integer
-          minimum: 1
-        thumbnailUrl:
-          type: string
-          format: uri
-          description: URL ký tạm thời; client không được lưu bền vững.
-        createdAt:
-          type: string
-          format: date-time
-    Report:
-      type: object
-      required: [id, status, createdAt]
-      properties:
-        id:
-          type: string
-          format: uuid
-        status:
-          type: string
-          const: OPEN
-        createdAt:
-          type: string
-          format: date-time
-    AdminReport:
-      type: object
-      required: [id, reason, status, createdAt, reporter, share]
-      properties:
-        id:
-          type: string
-          format: uuid
-        reason:
-          type: string
-        status:
-          type: string
-          const: OPEN
-        createdAt:
-          type: string
-          format: date-time
-        reporter:
-          $ref: "#/components/schemas/UserSummary"
-        share:
-          type: object
-          required: [id, group, owner, thumbnailUrl]
-          properties:
-            id:
-              type: string
-              format: uuid
-            group:
-              type: object
-              required: [id, name]
-              properties:
-                id:
-                  type: string
-                  format: uuid
-                name:
-                  type: string
-            owner:
-              $ref: "#/components/schemas/UserSummary"
-            thumbnailUrl:
-              type: [string, "null"]
-              format: uri
-    ResolveReportRequest:
-      type: object
-      additionalProperties: false
-      required: [action]
-      properties:
-        action:
-          type: string
-          enum: [REMOVE, DISMISS]
-    ResolvedReport:
-      type: object
-      required: [resolved, action]
-      properties:
-        resolved:
-          type: boolean
-          const: true
-        action:
-          type: string
-          enum: [REMOVE, DISMISS]
     DeletedResponse:
       allOf:
         - $ref: "#/components/schemas/SuccessEnvelope"
@@ -1037,6 +4669,346 @@ components:
           additionalProperties: true
         traceId:
           type: string
+    AiRuntimes:
+      type: object
+      additionalProperties: false
+      properties:
+        claudeAgent:
+          allOf:
+            - $ref: "#/components/schemas/ClaudeAgentReadiness"
+            - type: object
+              required: [optedIn]
+              properties:
+                optedIn: { type: boolean, description: "Người gọi đã bật gia sư trong Cài đặt (User.tutorOptIn)" }
+        tutor:
+          type: object
+          additionalProperties: false
+          required: [runtime, label, status, optedIn]
+          description: Runtime gia sư mặc định của server, áp cho buổi học mới; buổi đang dở giữ runtime lúc bắt đầu.
+          properties:
+            runtime: { type: string, enum: [CLAUDE_CLI, CODEX_CLI] }
+            label: { type: string }
+            status: { type: string, enum: [disabled, not-installed, update-required, not-authenticated, error, ready] }
+            optedIn: { type: boolean, description: "Người gọi đã bật gia sư trong Cài đặt (User.tutorOptIn)" }
+    TutorPreference:
+      type: object
+      additionalProperties: false
+      required: [offered, optedIn]
+      properties:
+        offered: { type: boolean, description: "Admin, hoặc host đã bật công tắc cho thành viên" }
+        optedIn: { type: boolean }
+    ClaudeAgentReadiness:
+      type: object
+      additionalProperties: false
+      required: [status, version, minVersion, authSource, checkedAt, message]
+      properties:
+        status:
+          type: string
+          enum: [disabled, not-installed, update-required, not-authenticated, error, ready]
+        version: { type: [string, "null"] }
+        minVersion: { type: string }
+        authSource: { type: string, enum: [api-key, oauth-token, cli-login] }
+        checkedAt: { type: string, format: date-time }
+        message: { type: [string, "null"] }
+    ClaudeAuthStatus:
+      type: object
+      required: [loggedIn]
+      properties:
+        loggedIn: { type: boolean }
+        authMethod: { type: string }
+        email: { type: string }
+        orgName: { type: string }
+        subscriptionType: { type: string }
+    ClaudeLoginTicket:
+      type: object
+      required: [loginId, url, expiresAt]
+      properties:
+        loginId: { type: string }
+        url: { type: string, format: uri }
+        expiresAt: { type: string, format: date-time }
+    RuntimeAuth:
+      type: object
+      required: [loggedIn]
+      properties:
+        loggedIn: { type: boolean }
+        email: { type: string }
+    RuntimeLoginTicket:
+      type: object
+      required: [loginId, url, expiresAt]
+      properties:
+        loginId: { type: string }
+        url: { type: string, format: uri }
+        userCode:
+          type: string
+          description: Chỉ có với luồng mã thiết bị (CODEX_CLI); host nhập mã này trên trang của nhà cung cấp.
+        expiresAt: { type: string, format: date-time }
+    AdminRuntime:
+      type: object
+      required: [id, label, enabled, isDefault, model, models, authSource, canLogin, needsLoginCode, readiness, auth, login]
+      properties:
+        id: { type: string, enum: [CLAUDE_CLI, CODEX_CLI] }
+        label: { type: string }
+        enabled: { type: boolean }
+        isDefault: { type: boolean, description: "Runtime đang là mặc định của server" }
+        model: { type: string }
+        models: { type: array, items: { type: string } }
+        authSource: { type: [string, "null"] }
+        canLogin: { type: boolean, description: "Runtime có luồng đăng nhập trong /admin" }
+        needsLoginCode: { type: boolean, description: "Đăng nhập cần dán mã qua route /code (CLAUDE_CLI)" }
+        readiness:
+          $ref: "#/components/schemas/ClaudeAgentReadiness"
+        auth:
+          oneOf:
+            - $ref: "#/components/schemas/RuntimeAuth"
+            - type: "null"
+        login:
+          oneOf:
+            - $ref: "#/components/schemas/RuntimeLoginTicket"
+            - type: "null"
+    AdminRuntimes:
+      type: object
+      required: [default, tutorForMembers, tutorOptInCount, runtimes]
+      properties:
+        default: { type: string, enum: [CLAUDE_CLI, CODEX_CLI], description: "Runtime mặc định của server" }
+        tutorForMembers: { type: boolean, description: "Host cho thành viên dùng gia sư (server_settings)" }
+        tutorOptInCount: { type: integer, minimum: 0, description: "Số người dùng đã tự bật gia sư" }
+        runtimes:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminRuntime"
+    AdminClaudeState:
+      type: object
+      required: [enabled, model, authSource, tutorForMembers, tutorOptInCount, readiness, auth, login]
+      properties:
+        enabled: { type: boolean }
+        tutorForMembers: { type: boolean, description: "Host cho thành viên dùng gia sư (server_settings)" }
+        tutorOptInCount: { type: integer, minimum: 0, description: "Số người dùng đã tự bật gia sư" }
+        model: { type: string, enum: [sonnet, opus, haiku] }
+        authSource: { type: string, enum: [api-key, oauth-token, cli-login] }
+        readiness:
+          $ref: "#/components/schemas/ClaudeAgentReadiness"
+        auth:
+          description: null khi không chạy được `claude auth status`
+          oneOf:
+            - $ref: "#/components/schemas/ClaudeAuthStatus"
+            - type: "null"
+        login:
+          oneOf:
+            - $ref: "#/components/schemas/ClaudeLoginTicket"
+            - type: "null"
+    AdminTutorSession:
+      type: object
+      required: [id, owner, week, goal, phase, status, model, inputTokens, outputTokens, costUsd, lastError, createdAt, endedAt]
+      properties:
+        id: { type: string, format: uuid }
+        owner: { type: string, format: email }
+        week: { type: string }
+        goal: { type: string }
+        phase: { type: string }
+        status: { type: string, enum: [RUNNING, WAITING_LEARNER, IDLE, FAILED, ENDED] }
+        model: { type: string }
+        inputTokens: { type: integer }
+        outputTokens: { type: integer }
+        costUsd: { type: [number, "null"] }
+        lastError: { type: [string, "null"] }
+        createdAt: { type: string, format: date-time }
+        endedAt: { type: [string, "null"], format: date-time }
+    AdminTutorSessionDetail:
+      type: object
+      required: [session, preferences, nodes, layout]
+      properties:
+        session:
+          $ref: "#/components/schemas/AdminTutorSession"
+        preferences:
+          type: [object, "null"]
+          additionalProperties: true
+          description: Cùng nội dung với TutorSession.preferences
+        nodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/TutorPlanNode"
+        layout:
+          type: object
+          required: [nodes, edges, width, height]
+          properties:
+            nodes:
+              type: array
+              items:
+                type: object
+                required: [key, layer, x, y]
+                properties:
+                  key: { type: string }
+                  layer: { type: integer, minimum: 0 }
+                  x: { type: number }
+                  y: { type: number }
+            edges:
+              type: array
+              items:
+                type: object
+                required: [from, to]
+                properties:
+                  from: { type: string }
+                  to: { type: string }
+            width: { type: number }
+            height: { type: number }
+    AdminDbModel:
+      type: object
+      required: [name, count, readOnly, deletable, columns]
+      properties:
+        name: { type: string }
+        count: { type: integer, minimum: 0 }
+        readOnly: { type: boolean }
+        deletable: { type: boolean }
+        columns:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminDbColumn"
+    AdminDbColumn:
+      type: object
+      required: [name, type, isId, nullable, editable, masked]
+      properties:
+        name: { type: string }
+        type: { type: string }
+        isId: { type: boolean }
+        nullable: { type: boolean }
+        editable: { type: boolean }
+        masked: { type: boolean, description: Giá trị trả về là "•••" và không bao giờ sửa được }
+        enumValues: { type: array, items: { type: string } }
+    AdminDbRow:
+      type: object
+      description: >-
+        Các cột của bảng. BigInt và Decimal là chuỗi, DateTime là ISO, Json giữ nguyên, Bytes luôn bị che.
+        Không có cột quan hệ.
+      additionalProperties: true
+    AdminDbPage:
+      type: object
+      required: [rows, total, page, size]
+      properties:
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminDbRow"
+        total: { type: integer, minimum: 0 }
+        page: { type: integer, minimum: 1 }
+        size: { type: integer, minimum: 1, maximum: 100 }
+    CreateTutorSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [weekId, goal]
+      properties:
+        weekId: { type: string, format: uuid }
+        goal: { type: string, minLength: 1, maxLength: 500 }
+    TutorAnswerRequest:
+      type: object
+      additionalProperties: false
+      required: [toolCallId, answer]
+      properties:
+        toolCallId: { type: string, minLength: 1, maxLength: 100 }
+        answer: { type: string, minLength: 1, maxLength: 4000 }
+        confidence: { type: integer, minimum: 1, maximum: 4 }
+        thinking: { type: string, maxLength: 4000 }
+    TutorSession:
+      type: object
+      required: [id, weekId, goal, phase, preferences, status, model, runtime, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        weekId: { type: string, format: uuid }
+        goal: { type: string }
+        phase: { type: string, enum: [PROBE, PREFS, PLAN, TEACH, DONE] }
+        preferences:
+          type: [object, "null"]
+          additionalProperties: true
+          description: >-
+            Điều kiện học từ prefs_done: summary, minutes (tuỳ chọn), depth (overview | standard | deep),
+            quizStyle (choice | free | mixed), notes (tuỳ chọn). Null khi phiên chưa qua pha PREFS.
+        assessment:
+          oneOf:
+            - $ref: "#/components/schemas/TutorAssessment"
+            - type: "null"
+          description: Đánh giá của gia sư khi finish; null khi phiên chưa kết thúc hoặc đóng mà không có đánh giá.
+        status: { type: string, enum: [RUNNING, WAITING_LEARNER, IDLE, FAILED, ENDED] }
+        model: { type: string }
+        cliVersion: { type: [string, "null"] }
+        runtime:
+          type: string
+          enum: [CLAUDE_CLI, CODEX_CLI]
+          description: Runtime lúc phiên bắt đầu; phiên cũ giữ runtime này khi được tiếp tục, không đổi theo mặc định mới.
+        inputTokens: { type: integer }
+        outputTokens: { type: integer }
+        costUsd: { type: [number, "null"] }
+        lastError: { type: [string, "null"] }
+        createdAt: { type: string, format: date-time }
+        endedAt: { type: [string, "null"], format: date-time }
+    TutorAssessment:
+      type: object
+      additionalProperties: false
+      required: [understanding, strengths, weaknesses]
+      properties:
+        understanding: { type: integer, minimum: 1, maximum: 5, description: "1 chưa nắm, 3 nắm ý chính còn lung lay, 5 vận dụng được" }
+        strengths: { type: array, maxItems: 5, items: { type: string, maxLength: 300 } }
+        weaknesses: { type: array, maxItems: 5, items: { type: string, maxLength: 300 } }
+        reviewed:
+          type: object
+          additionalProperties: false
+          required: [recalled, forgotten]
+          description: Kết quả phần ôn bài cũ ở đầu phiên, nếu có.
+          properties:
+            recalled: { type: array, maxItems: 5, items: { type: string, maxLength: 300 } }
+            forgotten: { type: array, maxItems: 5, items: { type: string, maxLength: 300 } }
+    TutorSessionListItem:
+      allOf:
+        - $ref: "#/components/schemas/TutorSession"
+        - type: object
+          required: [weekTitle, plan]
+          properties:
+            weekTitle: { type: string }
+            plan:
+              type: object
+              additionalProperties: false
+              required: [total, known, checked]
+              properties:
+                total: { type: integer, minimum: 0 }
+                known: { type: integer, minimum: 0, description: "Số node có status KNOWN" }
+                checked: { type: integer, minimum: 0, description: "Số node có status CHECKED" }
+    TutorPlanNode:
+      type: object
+      required: [key, title, summary, dependsOn, status, quizTarget, quizAsked]
+      properties:
+        key: { type: string }
+        title: { type: string }
+        summary: { type: [string, "null"], maxLength: 300, description: Một câu mô tả node, hiện khi chạm node trên app }
+        dependsOn: { type: array, items: { type: string } }
+        status: { type: string, enum: [UNKNOWN, SHAKY, KNOWN, TAUGHT, CHECKED] }
+        note: { type: [string, "null"] }
+        quizTarget: { type: integer, minimum: 1, maximum: 3, description: Số câu check dự kiến cho node }
+        quizAsked: { type: integer, minimum: 0, description: Số câu check đã được chấp nhận; câu predict không tính }
+    TutorEvent:
+      type: object
+      required: [seq, kind, payload]
+      description: >-
+        kind: goal (payload.refs ánh xạ slide:N/capture:N sang slideId/deckId/index/captureId),
+        assistant_text, tool_call ({toolCallId, name, args, waits}; waits=true là câu hỏi chờ trả lời),
+        tool_result, learner_answer, phase_change, error, ending (người học bấm kết thúc, đang chờ gia sư tổng kết),
+        ended ({by: tutor | learner, recap?, nextSteps?, assessment?, cards?}; assessment theo TutorAssessment; cards là số thẻ nháp gia sư đã viết lúc finish, lưu vào Draft inbox của tuần).
+      properties:
+        seq: { type: integer, minimum: 1 }
+        kind: { type: string }
+        payload: {}
+        createdAt: { type: string, format: date-time }
+    TutorSessionDetail:
+      type: object
+      required: [session, nodes, events]
+      properties:
+        session:
+          $ref: "#/components/schemas/TutorSession"
+        nodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/TutorPlanNode"
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/TutorEvent"
     ErrorEnvelope:
       type: object
       additionalProperties: false
@@ -1065,6 +5037,36 @@ components:
         traceId:
           type: string
   responses:
+    CaptureNotFound:
+      description: Không tìm thấy Capture thuộc người dùng
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    CardNotFound:
+      description: Không tìm thấy Card thuộc người dùng
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    WeekNotFound:
+      description: Không tìm thấy tuần học thuộc môn học chưa lưu trữ của người dùng
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    CourseNotFound:
+      description: Không tìm thấy môn học (hoặc môn không được chia sẻ cho người gọi)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    JobNotFound:
+      description: Không tìm thấy tác vụ xử lý thuộc người dùng
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
     BadRequest:
       description: Request không hợp lệ
       content:
@@ -1083,20 +5085,8 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorEnvelope"
-    MediaNotFound:
-      description: Không tìm thấy ảnh hoặc ảnh đã bị gỡ
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorEnvelope"
     AdminRequired:
       description: Tài khoản không thuộc allowlist System Admin
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorEnvelope"
-    ReportNotFound:
-      description: Báo cáo không tồn tại, đã xử lý hoặc share đã bị gỡ
       content:
         application/json:
           schema:

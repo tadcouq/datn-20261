@@ -13,7 +13,7 @@ it('switches language and date locale, retaining source text for unknown message
     assert.equal(t('Cài đặt'), 'Settings');
     assert.equal(getLocale(), 'en-US');
     assert.equal(t('not in catalog'), 'not in catalog');
-    assert.equal(t('Ảnh đã được gửi vào {0}.', { 0: 'My $& class {1}' }), 'The photo was sent to My $& class {1}.');
+    assert.equal(t('Lần nhắc tiếp theo: {0}', { 0: 'My $& class {1}' }), 'Next reminder: My $& class {1}');
     setLanguageValue('vi');
     assert.equal(t('Cài đặt'), 'Cài đặt');
     assert.equal(getLocale(), 'vi-VN');

@@ -4,7 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAppTheme } from '../theme/theme';
 
-export function SettingsBackButton({ fallback }: { fallback: '/(tabs)/capture' | '/settings' }) {
+export function SettingsBackButton({ fallback }: { fallback: '/(tabs)/today' | '/settings' | '/login' | '/ai' }) {
   useLanguage();
   const router = useRouter();
   const { colors } = useAppTheme();

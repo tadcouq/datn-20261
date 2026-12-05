@@ -2,7 +2,7 @@ import { refreshReviewWidget } from '../widgets/publish';
 import { getReviewIntervals } from '../settings/review-settings';
 import { getDatabase } from './database';
 import { nextReview, type ReviewRating } from '../domain/review';
-import { calculateCalibrationPercent, calculateSoftStreak, toLocalDate } from '../domain/progress';
+import { summarizeProgress, toLocalDate, type ProgressSnapshot } from '../domain/progress';
 
 export interface PhotoRecord {
   id: string;
@@ -49,41 +49,6 @@ function mapPhoto(row: PhotoRow): PhotoRecord {
     nextReviewAt: row.next_review_at,
     lastReviewAt: row.last_review_at
   };
-}
-
-export interface CreatePhotoInput {
-  id: string;
-  uri: string;
-  width: number;
-  height: number;
-  subjectName: string;
-  note?: string;
-  capturedAt: string;
-  capturedLocalDate: string;
-  deviceTimezone: string;
-  nextReviewAt: string;
-}
-
-export async function createPhoto(input: CreatePhotoInput): Promise<void> {
-  const database = await getDatabase();
-  await database.runAsync(
-    `INSERT INTO photos (
-      id, uri, width, height, subject_name, note, captured_at,
-      captured_local_date, device_timezone, next_review_at, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    input.id,
-    input.uri,
-    input.width,
-    input.height,
-    input.subjectName.trim() || 'Chưa phân loại',
-    input.note?.trim() || null,
-    input.capturedAt,
-    input.capturedLocalDate,
-    input.deviceTimezone,
-    input.nextReviewAt,
-    new Date().toISOString()
-  );
-  void refreshReviewWidget().catch(() => undefined);
 }
 
 export async function listPhotos(): Promise<PhotoRecord[]> {
@@ -168,20 +133,7 @@ export async function recordReview(input: {
   void refreshReviewWidget().catch(() => undefined);
 }
 
-export interface ProgressDay {
-  localDate: string;
-  captureCount: number;
-  processed: boolean;
-}
-
-export interface ProgressSnapshot {
-  days: ProgressDay[];
-  dueCount: number;
-  weeklyReviewCount: number;
-  weeklyRecallPercent: number | null;
-  weeklyCalibrationPercent: number | null;
-  softStreakDays: number;
-}
+export type { ProgressDay, ProgressSnapshot } from '../domain/progress';
 
 interface ProgressPhotoRow {
   captured_local_date: string;
@@ -200,12 +152,9 @@ export async function getProgressSnapshot(now = new Date()): Promise<ProgressSna
   const rangeStart = new Date(now);
   rangeStart.setHours(0, 0, 0, 0);
   rangeStart.setDate(rangeStart.getDate() - 62);
-  const weekStart = new Date(now);
-  weekStart.setHours(0, 0, 0, 0);
-  const mondayOffset = (weekStart.getDay() + 6) % 7;
-  weekStart.setDate(weekStart.getDate() - mondayOffset);
+  const since = rangeStart.toISOString();
 
-  const [photoRows, reviewRows, dueRow] = await Promise.all([
+  const [photoRows, photoReviewRows, cardReviewRows, dueRow, captureRows] = await Promise.all([
     database.getAllAsync<ProgressPhotoRow>(
       `SELECT captured_local_date,
               COUNT(*) AS capture_count,
@@ -217,33 +166,31 @@ export async function getProgressSnapshot(now = new Date()): Promise<ProgressSna
       toLocalDate(rangeStart)
     ),
     database.getAllAsync<ProgressReviewRow>(
-      `SELECT confidence, rating, reviewed_at
-       FROM review_logs
-       WHERE reviewed_at >= ?
-       ORDER BY reviewed_at ASC`,
-      rangeStart.toISOString()
+      'SELECT confidence, rating, reviewed_at FROM review_logs WHERE reviewed_at >= ?',
+      since
+    ),
+    database.getAllAsync<ProgressReviewRow>(
+      'SELECT confidence, grade AS rating, reviewed_at FROM card_review_log WHERE reviewed_at >= ?',
+      since
     ),
     database.getFirstAsync<{ count: number }>(
-      'SELECT COUNT(*) AS count FROM photos WHERE deleted_at IS NULL AND next_review_at <= ?',
-      now.toISOString()
-    )
+      `SELECT (SELECT COUNT(*) FROM photos WHERE deleted_at IS NULL AND next_review_at <= ?)
+            + (SELECT COUNT(*) FROM card_cache WHERE next_review_at <= ?) AS count`,
+      now.toISOString(), now.toISOString()
+    ),
+    database.getAllAsync<{ taken_at: string }>('SELECT taken_at FROM capture_jobs WHERE taken_at >= ?', since)
   ]);
 
-  const weeklyReviews = reviewRows.filter((row) => new Date(row.reviewed_at) >= weekStart);
-  const remembered = weeklyReviews.filter((row) => row.rating === 'remembered').length;
-  const activityDates = new Set(photoRows.map((row) => row.captured_local_date));
-  for (const row of reviewRows) activityDates.add(toLocalDate(new Date(row.reviewed_at)));
-
-  return {
-    days: photoRows.map((row) => ({
+  const toReview = (row: ProgressReviewRow) => ({ confidence: row.confidence, rating: row.rating, reviewedAt: row.reviewed_at });
+  return summarizeProgress({
+    photoDays: photoRows.map((row) => ({
       localDate: row.captured_local_date,
       captureCount: row.capture_count,
       processed: row.processed === 1
     })),
-    dueCount: dueRow?.count ?? 0,
-    weeklyReviewCount: weeklyReviews.length,
-    weeklyRecallPercent: weeklyReviews.length ? Math.round((remembered / weeklyReviews.length) * 100) : null,
-    weeklyCalibrationPercent: calculateCalibrationPercent(weeklyReviews),
-    softStreakDays: calculateSoftStreak(activityDates, now)
-  };
+    photoReviews: photoReviewRows.map(toReview),
+    cardReviews: cardReviewRows.map(toReview),
+    captureDates: captureRows.map((row) => toLocalDate(new Date(row.taken_at))),
+    dueCount: dueRow?.count ?? 0
+  }, now);
 }

@@ -1,9 +1,18 @@
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import { withTimeout } from '../common/with-timeout';
+import { ProcessingQueueService } from '../jobs/processing-queue.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { StorageService } from '../storage/storage.service';
+
+type ReadyChecks = { database: 'up'; redis: 'up'; storage: 'up' };
 
 @Controller('health')
 export class HealthController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly queue: ProcessingQueueService,
+    private readonly storage: StorageService
+  ) {}
 
   @Get('live')
   live(): { status: 'ok'; timestamp: string } {
@@ -11,12 +20,23 @@ export class HealthController {
   }
 
   @Get('ready')
-  async ready(): Promise<{ status: 'ready'; checks: { database: 'up' } }> {
-    try {
-      await this.prisma.$queryRaw`SELECT 1`;
-      return { status: 'ready', checks: { database: 'up' } };
-    } catch {
-      throw new ServiceUnavailableException('Database is not ready');
+  async ready(): Promise<{ status: 'ready'; checks: ReadyChecks }> {
+    const probes = {
+      database: () => this.prisma.$queryRaw`SELECT 1`,
+      redis: () => this.queue.ping(),
+      storage: () => this.storage.ping()
+    };
+    const results = await Promise.allSettled(
+      Object.values(probes).map((probe) => withTimeout(probe(), 2_000))
+    );
+    const failed = Object.keys(probes).filter((_, index) => results[index]!.status === 'rejected');
+    if (failed.length > 0) {
+      throw new ServiceUnavailableException({
+        code: 'DEPENDENCY_UNAVAILABLE',
+        message: `Dependencies not ready: ${failed.join(', ')}`,
+        details: failed.map((name) => ({ field: name, reason: 'down' }))
+      });
     }
+    return { status: 'ready', checks: { database: 'up', redis: 'up', storage: 'up' } };
   }
 }

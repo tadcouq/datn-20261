@@ -10,8 +10,11 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { getDatabase } from '@/db/database';
 import { getSession } from '@/auth/session';
-import { processUploadQueue } from '@/queue/upload-queue';
-import { processRemoteDeleteQueue } from '@/queue/delete-queue';
+import { subscribeAuthState } from '@/auth/auth-state';
+import { processDeckUploadQueue } from '@/queue/deck-upload-queue';
+import { processCaptureQueue } from '@/queue/capture-queue';
+import { syncCardReviews } from '@/queue/card-review-sync';
+import { processDeviceCardGenerations } from '@/queue/device-card-generation';
 import { AppThemeProvider, useAppTheme, useThemedStyles } from '@/theme/theme';
 import type { ThemeColors } from '@/theme/colors';
 import { refreshReviewReminder, supportsReviewNotifications } from '@/reminders/review-reminder';
@@ -25,11 +28,23 @@ function RootContent() {
   const { colors, dark } = useAppTheme();
   const styles = useThemedStyles(createStyles);
   const router = useRouter();
-  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [state, setState] = useState<'loading' | 'authenticated' | 'unauthenticated' | 'error'>('loading');
 
   useEffect(() => {
+    const unsubscribeAuth = subscribeAuthState((authenticated) => {
+      setState(authenticated ? 'authenticated' : 'unauthenticated');
+      if (authenticated) {
+        // Sign-in made paused (401) jobs due again; flush them without waiting for a screen poll.
+        void processDeckUploadQueue().catch(() => undefined);
+        void processCaptureQueue().catch(() => undefined);
+        void syncCardReviews().catch(() => undefined);
+        void processDeviceCardGenerations().catch(() => undefined);
+      }
+    });
     const appStateSubscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
+        void syncCardReviews().then(() => refreshReviewReminder()).catch(() => undefined);
+        void processDeviceCardGenerations().catch(() => undefined);
         void refreshReviewReminder().catch(() => undefined);
         void refreshReviewWidget().catch(() => undefined);
       }
@@ -39,24 +54,27 @@ function RootContent() {
     }) : undefined;
     getDatabase().then(
       async () => {
-        setState('ready');
-        void refreshReviewWidget().catch(() => undefined);
-        void refreshReviewReminder().catch(() => undefined);
         try {
-          if (await getSession()) {
-            void processUploadQueue().catch(() => undefined);
-            void processRemoteDeleteQueue().catch(() => undefined);
+          const session = await getSession();
+          setState(session ? 'authenticated' : 'unauthenticated');
+          if (session) {
+            void refreshReviewWidget().catch(() => undefined);
+            void refreshReviewReminder().catch(() => undefined);
+            void processDeckUploadQueue().catch(() => undefined);
+            void processCaptureQueue().catch(() => undefined);
+            void syncCardReviews().then(() => refreshReviewReminder()).catch(() => undefined);
+            void processDeviceCardGenerations().catch(() => undefined);
           }
         } catch {
-          // Local capture/review remains usable when session storage is unavailable.
+          setState('unauthenticated');
         }
       },
       () => setState('error')
     );
-    return () => { notificationSubscription?.remove(); appStateSubscription.remove(); };
+    return () => { unsubscribeAuth(); notificationSubscription?.remove(); appStateSubscription.remove(); };
   }, [router]);
 
-  if (state !== 'ready') {
+  if (state === 'loading' || state === 'error') {
     return (
       <SafeAreaProvider>
         <View style={styles.center}>
@@ -73,7 +91,30 @@ function RootContent() {
     <SafeAreaProvider>
       <ThemeProvider value={{ ...(dark ? DarkTheme : DefaultTheme), colors: { ...(dark ? DarkTheme : DefaultTheme).colors, background: colors.background, card: colors.surface, text: colors.text, border: colors.border, primary: colors.primary } }}>
         <StatusBar style={dark ? 'light' : 'dark'} />
-        <Stack screenOptions={{ headerShown: false, headerStyle: { backgroundColor: colors.surface }, headerTintColor: colors.text, contentStyle: { backgroundColor: colors.background } }} />
+        <Stack screenOptions={{ headerShown: false, headerBackTitle: t('Quay lại'), headerStyle: { backgroundColor: colors.surface }, headerTintColor: colors.text, contentStyle: { backgroundColor: colors.background } }}>
+          <Stack.Protected guard={state === 'authenticated'}>
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="settings" />
+            <Stack.Screen name="library" />
+            <Stack.Screen name="performance" />
+            <Stack.Screen name="setup-ai" />
+            <Stack.Screen name="developer-settings" />
+            <Stack.Screen name="ai" />
+            <Stack.Screen name="ai-provider" />
+            <Stack.Screen name="courses/new" />
+            <Stack.Screen name="courses/[courseId]" />
+            <Stack.Screen name="shared/[courseId]" />
+            <Stack.Screen name="captures/new" />
+            <Stack.Screen name="captures/[captureId]" />
+            <Stack.Screen name="tutor/[sessionId]" />
+            <Stack.Screen name="tutor/plan/[sessionId]" />
+          </Stack.Protected>
+          <Stack.Protected guard={state === 'unauthenticated'}>
+            <Stack.Screen name="welcome" />
+            <Stack.Screen name="login" />
+            <Stack.Screen name="auth-settings" />
+          </Stack.Protected>
+        </Stack>
       </ThemeProvider>
     </SafeAreaProvider>
   );

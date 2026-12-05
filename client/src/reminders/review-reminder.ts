@@ -93,10 +93,12 @@ async function scheduleReviewReminders(): Promise<Date | null> {
   await ensureReminderChannel();
 
   const database = await getDatabase();
+  // Earliest of Photo v1 and accepted Card schedules (ISO strings compare chronologically).
   const row = await database.getFirstAsync<{ next_review_at: string }>(
-    `SELECT next_review_at FROM photos
-     WHERE deleted_at IS NULL
-     ORDER BY next_review_at ASC LIMIT 1`
+    `SELECT next_review_at FROM (
+       SELECT next_review_at FROM photos WHERE deleted_at IS NULL
+       UNION ALL SELECT next_review_at FROM card_cache
+     ) ORDER BY next_review_at ASC LIMIT 1`
   );
   if (!row) return null;
 
@@ -107,7 +109,7 @@ async function scheduleReviewReminders(): Promise<Date | null> {
       await Notifications.scheduleNotificationAsync({
         content: {
           title: t('Đến giờ ôn lại bài'),
-          body: t('Bạn có ảnh bài giảng đang đến hạn. Một phiên ngắn là đủ.'),
+          body: t('Bạn có thẻ hoặc ảnh bài giảng đang đến hạn. Một phiên ngắn là đủ.'),
           data: { route: '/(tabs)/review', studySnapReview: true }
         },
         trigger: {

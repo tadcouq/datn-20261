@@ -3,6 +3,7 @@ node_modules/
 .env
 .env.*
 !.env.example
+!.env.*.example
 .expo/
 client/android/
 client/ios/
@@ -10,3 +11,13 @@ dist/
 coverage/
 *.log
 .DS_Store
+*.tsbuildinfo
+
+# Claude Code (worktree, settings, quyền cá nhân)
+.claude/
+
+# Dữ liệu chạy local
+*.sqlite
+*.db
+graphify-out/
+archify/

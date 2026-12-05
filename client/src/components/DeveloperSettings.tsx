@@ -1,4 +1,5 @@
 import { Alert } from '@/platform/alert';
+import { Icon } from '@/components/ui';
 import { t, getLocale } from '@/i18n/core';
 import { useLanguage } from '@/i18n/language';
 import { useEffect, useState } from 'react';
@@ -42,7 +43,7 @@ export function DeveloperSettings() {
       setUrl(persisted.apiUrl);
       setActiveUrl(persisted.enabled ? persisted.apiUrl : DEFAULT_API_URL);
       setChecks([]);
-      setNotice(changed ? "Đã áp dụng máy chủ mới. Đăng nhập lại để dùng tính năng nhóm." : "Đã lưu cấu hình.");
+      setNotice(changed ? "Đã áp dụng máy chủ mới. Hãy đăng nhập lại." : "Đã lưu cấu hình.");
     } catch (error) { setError(error instanceof Error ? error.message : "Không lưu được cấu hình."); }
     finally { setBusy(false); }
   }
@@ -50,7 +51,7 @@ export function DeveloperSettings() {
     try {
       const target = enabled ? normalizeApiUrl(url) : DEFAULT_API_URL;
       if (target === activeUrl) { void save(); return; }
-      Alert.alert(t("Đổi máy chủ?"), t("Bạn sẽ đăng xuất, hủy các tác vụ chia sẻ/xóa đang chờ và bỏ liên kết bản chia sẻ trên máy. Ảnh và lịch ôn cục bộ vẫn giữ lại. Bản chia sẻ đã có trên server cũ vẫn tồn tại; quản lý chúng trong nhóm khi đăng nhập lại server đó."), [
+      Alert.alert(t("Đổi máy chủ?"), t("Bạn sẽ đăng xuất khỏi máy chủ hiện tại. Ảnh và lịch ôn cục bộ vẫn giữ lại."), [
         { text: t("Hủy"), style: 'cancel' },
         { text: t("Đổi máy chủ"), style: 'destructive', onPress: () => void save() }
       ]);
@@ -64,16 +65,16 @@ export function DeveloperSettings() {
   }
   return <View style={styles.card}>
     <View style={styles.row}>
-      <Text style={styles.title}>Dev mode</Text>
-      <Switch accessibilityLabel={t("Bật Dev mode")} disabled={busy || !loaded} value={enabled} onValueChange={(value) => { setEnabled(value); setChecks([]); setNotice(''); }} />
+      <Text style={styles.title}>{t("Dùng máy chủ khác")}</Text>
+      <Switch accessibilityLabel={t("Dùng máy chủ khác")} disabled={busy || !loaded} value={enabled} onValueChange={(value) => { setEnabled(value); setChecks([]); setNotice(''); }} />
     </View>
-    <Text style={styles.description}>{t("Thử API Docker hoặc server khác ngay trong bản đã cài. Cấu hình chỉ lưu trên thiết bị này. Sửa URL sẽ bật Dev mode; bấm Lưu và áp dụng để đổi máy chủ.")}</Text>
+    <Text style={styles.description}>{t("Dùng máy chủ của bạn (LAN, Tailscale hoặc HTTPS) ngay trong bản đã cài. Cấu hình chỉ lưu trên thiết bị này. Sửa địa chỉ sẽ bật tuỳ chọn này; bấm Lưu và áp dụng để đổi máy chủ.")}</Text>
     <Text selectable style={styles.description}>{t("Đang dùng: {0}", { 0: activeUrl })}</Text>
     <>
       <Text style={styles.label}>{t("URL API đầy đủ (bao gồm /v1)")}</Text>
       <TextInput accessibilityLabel="URL API" editable={!busy && loaded} style={styles.input} value={url} onChangeText={(value) => { setUrl(value); setEnabled(true); setChecks([]); setNotice(''); }} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="http://192.168.1.10:3000/v1" placeholderTextColor={colors.muted} />
       <Text style={styles.description}>{t("Dùng IP/tên miền của máy chạy Docker và cổng đã publish. localhost trên điện thoại là chính điện thoại. Chỉ nhập server bạn tin cậy; tài khoản đăng nhập sau đó sẽ được gửi tới URL này.")}</Text>
-      <Text style={styles.description}>{t("HTTPS dùng được trên bản live. HTTP có thể bị hệ điều hành chặn; Dev mode không thay đổi chính sách mạng của bản build.")}</Text>
+      <Text style={styles.description}>{t("HTTPS dùng được trên bản live. HTTP có thể bị hệ điều hành chặn; tuỳ chọn này không thay đổi chính sách mạng của bản build.")}</Text>
     </>
     <View style={styles.row}>
       <Pressable accessibilityRole="button" disabled={busy || !dirty} style={[styles.button, (busy || !dirty) && styles.disabled]} onPress={confirmSave}><Text style={styles.buttonText}>{busy ? t("Đang xử lý…") : dirty ? t("Lưu và áp dụng") : t("Đã lưu")}</Text></Pressable>
@@ -86,7 +87,7 @@ export function DeveloperSettings() {
       <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={() => void check()}><Text style={styles.buttonText}>{busy ? t("Đang xử lý…") : t("Kiểm tra kết nối")}</Text></Pressable>
       {!checks.length && <Text style={styles.description}>{t("Chưa kiểm tra. Kiểm tra không đăng nhập và không lưu URL.")}</Text>}
       {checks.map((check) => <View key={t(check.name)} style={styles.result}>
-        <Text style={styles.label}>{t(check.name)}: {check.ok ? t("✓ Đã kết nối") : t("✕ Thất bại")}</Text>
+        <View style={styles.checkRow}><Icon name={check.ok ? 'checkmark.circle.fill' : 'xmark.circle.fill'} size={18} color={check.ok ? colors.primary : colors.danger} /><Text style={styles.label}>{t(check.name)}: {check.ok ? t("Đã kết nối") : t("Thất bại")}</Text></View>
         <Text selectable style={styles.description}>{check.url}</Text>
         <Text style={styles.description}>{t(check.message)} · {check.latencyMs} ms · {new Date(check.checkedAt).toLocaleTimeString(getLocale())}</Text>
       </View>)}
@@ -105,6 +106,7 @@ const createStyles = (colors: ThemeColors) => StyleSheet.create({
   button: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1, borderColor: colors.primary, borderRadius: 10 },
   buttonText: { color: colors.primary, fontWeight: '800' },
   result: { gap: 4, borderTopWidth: 1, borderColor: colors.border, paddingTop: 12 },
+  checkRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   disabled: { opacity: 0.45 },
   error: { color: colors.danger }
 });

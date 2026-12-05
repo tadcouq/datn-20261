@@ -1,0 +1,3 @@
+-- AlterEnum
+ALTER TYPE "AiProviderKind" ADD VALUE 'DEEPSEEK';
+ALTER TYPE "AiProviderKind" ADD VALUE 'APPLE_PCC';

@@ -64,7 +64,80 @@ services:
       "
     restart: "no"
 
+  # API + Deck worker cho test trên iPhone thật: `docker compose --profile app up -d --build`.
+  # Ảnh đi qua API (GET /v1/media), nên iPhone chỉ cần tới được API: IP LAN, Tailscale hoặc HTTPS.
+  api:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    environment: &app-env
+      NODE_ENV: development
+      PORT: 3000
+      API_PREFIX: v1
+      LOG_LEVEL: info
+      DATABASE_URL: postgresql://studysnap:studysnap_dev@postgres:5432/studysnap?schema=public
+      REDIS_URL: redis://redis:6379/0
+      # Chỉ dùng cho môi trường local.
+      JWT_ACCESS_SECRET: local-dev-access-secret-not-for-production-000000
+      JWT_REFRESH_SECRET: local-dev-refresh-secret-not-for-production-11111
+      ADMIN_EMAILS: owner@studysnap.local
+      S3_ENDPOINT: http://minio:9000
+      S3_BUCKET: studysnap-media
+      S3_ACCESS_KEY: studysnap
+      S3_SECRET_KEY: studysnap_minio_dev_only
+      S3_FORCE_PATH_STYLE: "true"
+      # Khoá mã hoá API key BYOK, chỉ dùng cho local. FAKE tạo card không cần mạng;
+      # đặt AI_SYSTEM_PROVIDER/MODEL/API_KEY trong shell để thử provider thật.
+      AI_KEY_ENCRYPTION_KEY: lwkmghmoQrdVI8vAWiosqnll+sKTMyW6A+HDXIbKKoc=
+      AI_SYSTEM_PROVIDER: ${AI_SYSTEM_PROVIDER:-FAKE}
+      AI_SYSTEM_MODEL: ${AI_SYSTEM_MODEL:-}
+      AI_SYSTEM_API_KEY: ${AI_SYSTEM_API_KEY:-}
+      AI_SYSTEM_BASE_URL: ${AI_SYSTEM_BASE_URL:-}
+      # Claude Agent (server): bật để admin dùng gia sư qua `claude` CLI trong container.
+      # Đăng nhập một lần ở http://localhost:3000/admin (tab Claude Agent), hoặc đặt CLAUDE_CODE_OAUTH_TOKEN.
+      CLAUDE_AGENT_ENABLED: ${CLAUDE_AGENT_ENABLED:-false}
+      CLAUDE_CLI_MODEL: ${CLAUDE_CLI_MODEL:-sonnet}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      # Trang PDF scan mà Tesseract đọc không ra: deck-worker nhờ Claude CLI đọc (chủ deck phải được mở gia sư). NONE để tắt.
+      DECK_OCR_FALLBACK: ${DECK_OCR_FALLBACK:-CLAUDE_CLI}
+      # Codex (server): runtime thay thế cho gia sư. Đăng nhập ở /admin (device code), hoặc đặt OPENAI_API_KEY.
+      CODEX_AGENT_ENABLED: ${CODEX_AGENT_ENABLED:-false}
+      CODEX_MODEL: ${CODEX_MODEL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - claude_home:/home/node/.claude
+      - codex_home:/home/node/.codex
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    restart: unless-stopped
+
+  deck-worker:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    command: ["node", "server/dist/worker.js"]
+    environment: *app-env
+    volumes:
+      # Same Claude login as api, for the scanned-page OCR fallback.
+      - claude_home:/home/node/.claude
+    depends_on:
+      api:
+        condition: service_started
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   redis_data:
   minio_data:
+  claude_home:
+  codex_home:

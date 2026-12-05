@@ -7,22 +7,61 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-enum GroupRole {
-  OWNER
-  MEMBER
-}
-
-enum ShareStatus {
+enum DeckStatus {
+  UPLOADED
   PROCESSING
   READY
   FAILED
-  DELETED
 }
 
-enum ReportStatus {
-  OPEN
-  RESOLVED
-  DISMISSED
+enum DeckKind {
+  LECTURE
+  EXERCISE
+}
+
+enum CaptureMatchStatus {
+  PENDING
+  SUGGESTED
+  CONFIRMED
+  NONE
+}
+
+enum CourseMode {
+  TUTOR_FREE
+  PHOTO_NOTES
+  FULL
+}
+
+/// How a FULL course groups its material: calendar weeks, or chapters the learner names and orders.
+enum CourseOrganization {
+  WEEK
+  CHAPTER
+}
+
+enum CardState {
+  DRAFT
+  ACCEPTED
+  REJECTED
+}
+
+enum CardFlag {
+  OK
+  SUSPECT
+}
+
+enum ProcessingJobKind {
+  DECK_INGEST
+  CAPTURE_OCR
+  SLIDE_MATCH
+  CARD_GENERATION
+}
+
+enum ProcessingJobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
 }
 
 model User {
@@ -33,14 +72,211 @@ model User {
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
   deletedAt    DateTime?     @map("deleted_at") @db.Timestamptz(3)
+  tutorOptIn   Boolean       @default(false) @map("tutor_opt_in")
   sessions     Session[]
-  memberships  GroupMember[]
-  ownedGroups  Group[]       @relation("GroupOwner")
-  shares       Share[]
-  reports      Report[]      @relation("ReportAuthor")
   auditLogs    AuditLog[]    @relation("AuditActor")
+  courses      Course[]
+  captures     Capture[]
+  cards        Card[]
+  processingJobs ProcessingJob[]
+  aiProvider   UserAiProvider?
+  tutorSessions TutorSession[]
 
   @@map("users")
+}
+
+/// Host-level switches: a single row (id = 1), read with upsert.
+model ServerSetting {
+  id              Int      @id @default(1)
+  tutorForMembers Boolean  @default(false) @map("tutor_for_members")
+  /// Host switch for read-only course sharing; each course keeps its own flag.
+  courseSharing   Boolean  @default(true) @map("course_sharing")
+  /// Default tutor runtime for new sessions (CLAUDE_CLI, CODEX_CLI, ...); changed only through the admin runtime tab.
+  tutorRuntime    String   @default("CLAUDE_CLI") @map("tutor_runtime") @db.VarChar(30)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("server_settings")
+}
+
+model Course {
+  id         String     @id @default(uuid()) @db.Uuid
+  ownerId    String     @map("owner_id") @db.Uuid
+  title      String     @db.VarChar(120)
+  code       String?    @db.VarChar(30)
+  startDate  DateTime   @map("start_date") @db.Date
+  totalWeeks Int        @map("total_weeks")
+  /// Chosen at creation and never changed; non-FULL courses have one hidden week.
+  mode       CourseMode @default(FULL)
+  /// Weeks (dated, generated at creation) or chapters (undated, added by the learner); a FULL course can switch.
+  organization CourseOrganization @default(WEEK)
+  /// Readable (read-only) by every other member of the server while the host allows sharing.
+  sharedWithServer Boolean @default(false) @map("shared_with_server")
+  /// The learner's exam day for the course (Đợt 15); the review screen counts what is still shaky before it.
+  examDate   DateTime?  @map("exam_date") @db.Date
+  archivedAt DateTime?  @map("archived_at") @db.Timestamptz(3)
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  owner      User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  weeks      Week[]
+
+  @@index([ownerId, archivedAt])
+  @@map("courses")
+}
+
+model Week {
+  id        String   @id @default(uuid()) @db.Uuid
+  courseId  String   @map("course_id") @db.Uuid
+  index     Int
+  title     String   @db.VarChar(120)
+  /// Null for a chapter: chapters have an order, not dates.
+  startDate DateTime? @map("start_date") @db.Date
+  endDate   DateTime? @map("end_date") @db.Date
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  decks     Deck[]
+  captures  Capture[]
+  cards     Card[]
+  tutorSessions TutorSession[]
+
+  @@unique([courseId, index])
+  @@index([courseId, startDate])
+  @@map("weeks")
+}
+
+model Deck {
+  id           String     @id @default(uuid()) @db.Uuid
+  weekId       String     @map("week_id") @db.Uuid
+  fileName     String     @map("file_name") @db.VarChar(255)
+  fileHash     String     @map("file_hash") @db.VarChar(64)
+  sourceKey    String     @map("source_key")
+  mimeType     String     @map("mime_type") @db.VarChar(100)
+  byteSize     Int        @map("byte_size")
+  status       DeckStatus @default(UPLOADED)
+  kind         DeckKind   @default(LECTURE)
+  pageCount    Int?       @map("page_count")
+  errorCode    String?    @map("error_code") @db.VarChar(100)
+  errorMessage String?    @map("error_message") @db.VarChar(500)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  week         Week       @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  slides       Slide[]
+
+  @@unique([weekId, fileHash])
+  @@index([weekId, status])
+  @@map("decks")
+}
+
+model Slide {
+  id        String   @id @default(uuid()) @db.Uuid
+  deckId    String   @map("deck_id") @db.Uuid
+  index     Int
+  text      String   @default("") @db.Text
+  /// PDF_TEXT (text layer), TESSERACT or CLAUDE_CLI (OCR of a scanned page at ingest).
+  textSource String  @default("PDF_TEXT") @map("text_source") @db.VarChar(20)
+  textHash  String   @map("text_hash") @db.VarChar(64)
+  imageKey  String   @map("image_key")
+  thumbKey  String   @map("thumb_key")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deck      Deck     @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  captures  Capture[]
+  cards     Card[]
+
+  @@unique([deckId, index])
+  @@index([deckId, textHash])
+  @@map("slides")
+}
+
+model Capture {
+  id          String             @id @default(uuid()) @db.Uuid
+  ownerId     String             @map("owner_id") @db.Uuid
+  weekId      String             @map("week_id") @db.Uuid
+  slideId     String?            @map("slide_id") @db.Uuid
+  takenAt     DateTime           @map("taken_at") @db.Timestamptz(3)
+  ocrText     String             @default("") @map("ocr_text") @db.Text
+  ocrSource   String?            @map("ocr_source") @db.VarChar(30)
+  matchScore  Float?             @map("match_score")
+  matchStatus CaptureMatchStatus @default(PENDING) @map("match_status")
+  note        String?            @db.VarChar(500)
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  owner       User               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  week        Week               @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  slide       Slide?             @relation(fields: [slideId], references: [id], onDelete: SetNull)
+  cards       Card[]
+
+  @@index([ownerId, weekId, takenAt(sort: Desc)])
+  @@index([weekId, matchStatus])
+  @@map("captures")
+}
+
+model Card {
+  id          String    @id @default(uuid()) @db.Uuid
+  ownerId     String    @map("owner_id") @db.Uuid
+  weekId      String    @map("week_id") @db.Uuid
+  captureId   String?   @map("capture_id") @db.Uuid
+  slideId     String?   @map("slide_id") @db.Uuid
+  front       String    @db.Text
+  back        String    @db.Text
+  sourceQuote String    @map("source_quote") @db.Text
+  state       CardState @default(DRAFT)
+  flag        CardFlag  @default(OK)
+  promptVersion String? @map("prompt_version") @db.VarChar(40)
+  generator   String?   @db.VarChar(140)
+  reviewStep  Int       @default(0) @map("review_step")
+  nextReviewAt DateTime? @map("next_review_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  owner       User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  week        Week      @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  capture     Capture?  @relation(fields: [captureId], references: [id], onDelete: SetNull)
+  slide       Slide?    @relation(fields: [slideId], references: [id], onDelete: SetNull)
+  reviews     CardReview[]
+
+  @@index([ownerId, state, nextReviewAt])
+  @@index([weekId, state])
+  @@map("cards")
+}
+
+model CardReview {
+  id            String   @id @default(uuid()) @db.Uuid
+  cardId        String   @map("card_id") @db.Uuid
+  deviceEventId String   @map("device_event_id") @db.Uuid
+  reviewedAt    DateTime @map("reviewed_at") @db.Timestamptz(3)
+  confidence    Int
+  grade         String   @db.VarChar(20)
+  stepBefore    Int      @map("step_before")
+  stepAfter     Int      @map("step_after")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  card          Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@unique([cardId, deviceEventId])
+  @@index([cardId, reviewedAt(sort: Desc)])
+  @@map("card_reviews")
+}
+
+model ProcessingJob {
+  id             String              @id @default(uuid()) @db.Uuid
+  ownerId        String              @map("owner_id") @db.Uuid
+  kind           ProcessingJobKind
+  refId          String              @map("ref_id") @db.Uuid
+  idempotencyKey String              @unique @map("idempotency_key") @db.Uuid
+  status         ProcessingJobStatus @default(QUEUED)
+  attempts       Int                 @default(0)
+  errorCode      String?             @map("error_code") @db.VarChar(100)
+  errorMessage   String?             @map("error_message") @db.VarChar(500)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  startedAt      DateTime?           @map("started_at") @db.Timestamptz(3)
+  finishedAt     DateTime?           @map("finished_at") @db.Timestamptz(3)
+  usage          Json?
+  // CARD_GENERATION handled by the client (Apple on-device model): never enqueued in BullMQ.
+  runsOnDevice   Boolean             @default(false) @map("runs_on_device")
+  owner          User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, status, createdAt])
+  @@index([kind, refId])
+  @@map("processing_jobs")
 }
 
 model Session {
@@ -57,88 +293,6 @@ model Session {
   @@index([userId, expiresAt])
   @@index([familyId])
   @@map("sessions")
-}
-
-model Group {
-  id        String        @id @default(uuid()) @db.Uuid
-  name      String        @db.VarChar(100)
-  ownerId   String        @map("owner_id") @db.Uuid
-  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
-  owner     User          @relation("GroupOwner", fields: [ownerId], references: [id], onDelete: Restrict)
-  members   GroupMember[]
-  invites   Invite[]
-  shares    Share[]
-
-  @@index([ownerId])
-  @@map("groups")
-}
-
-model GroupMember {
-  groupId  String    @map("group_id") @db.Uuid
-  userId   String    @map("user_id") @db.Uuid
-  role     GroupRole @default(MEMBER)
-  joinedAt DateTime  @default(now()) @map("joined_at") @db.Timestamptz(3)
-  group    Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@id([groupId, userId])
-  @@index([userId])
-  @@map("group_members")
-}
-
-model Invite {
-  id        String    @id @default(uuid()) @db.Uuid
-  groupId   String    @map("group_id") @db.Uuid
-  codeHash  String    @unique @map("code_hash")
-  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
-  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  group     Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
-
-  @@index([groupId, expiresAt])
-  @@map("invites")
-}
-
-model Share {
-  id             String      @id @default(uuid()) @db.Uuid
-  groupId        String      @map("group_id") @db.Uuid
-  ownerId        String      @map("owner_id") @db.Uuid
-  clientMediaId  String      @map("client_media_id") @db.Uuid
-  objectKey      String?     @map("object_key")
-  thumbnailKey   String?     @map("thumbnail_key")
-  mimeType       String      @map("mime_type") @db.VarChar(100)
-  byteSize       Int         @map("byte_size")
-  width          Int
-  height         Int
-  capturedAt     DateTime    @map("captured_at") @db.Timestamptz(3)
-  status         ShareStatus @default(PROCESSING)
-  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
-  deletedAt      DateTime?   @map("deleted_at") @db.Timestamptz(3)
-  group          Group       @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  owner          User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  reports        Report[]
-
-  @@unique([ownerId, clientMediaId, groupId])
-  @@index([groupId, createdAt(sort: Desc)])
-  @@index([ownerId])
-  @@map("shares")
-}
-
-model Report {
-  id         String       @id @default(uuid()) @db.Uuid
-  shareId    String       @map("share_id") @db.Uuid
-  reporterId String       @map("reporter_id") @db.Uuid
-  reason     String       @db.VarChar(500)
-  status     ReportStatus @default(OPEN)
-  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  resolvedAt DateTime?    @map("resolved_at") @db.Timestamptz(3)
-  share      Share        @relation(fields: [shareId], references: [id], onDelete: Cascade)
-  reporter   User         @relation("ReportAuthor", fields: [reporterId], references: [id], onDelete: Cascade)
-
-  @@unique([shareId, reporterId])
-  @@index([status, createdAt])
-  @@map("reports")
 }
 
 model IdempotencyRecord {
@@ -167,4 +321,124 @@ model AuditLog {
   @@index([actorId, createdAt])
   @@index([resourceType, resourceId])
   @@map("audit_logs")
+}
+
+enum AiProviderKind {
+  ANTHROPIC
+  OPENAI
+  OPENAI_COMPATIBLE
+  GEMINI
+  // DeepSeek API (OpenAI-format, fixed host api.deepseek.com).
+  DEEPSEEK
+  // Apple Intelligence on the user's iPhone: no key, the client generates and posts the drafts.
+  APPLE_ON_DEVICE
+  // Apple Intelligence on Private Cloud Compute, started by the iPhone like APPLE_ON_DEVICE.
+  APPLE_PCC
+  // The owner's `claude` CLI on the server (admin-only tutor runtime, no stored key).
+  CLAUDE_AGENT
+}
+
+enum TutorPhase {
+  PROBE
+  PREFS
+  PLAN
+  TEACH
+  DONE
+}
+
+enum TutorStatus {
+  RUNNING
+  WAITING_LEARNER
+  IDLE
+  FAILED
+  ENDED
+}
+
+enum TutorNodeStatus {
+  UNKNOWN
+  SHAKY
+  KNOWN
+  TAUGHT
+  CHECKED
+}
+
+model TutorSession {
+  id           String       @id @default(uuid()) @db.Uuid
+  ownerId      String       @map("owner_id") @db.Uuid
+  weekId       String       @map("week_id") @db.Uuid
+  goal         String       @db.VarChar(500)
+  phase        TutorPhase   @default(PROBE)
+  status       TutorStatus  @default(RUNNING)
+  runtime      String       @default("CLAUDE_CLI") @db.VarChar(30)
+  model        String       @db.VarChar(40)
+  cliVersion   String?      @map("cli_version") @db.VarChar(40)
+  inputTokens  Int          @default(0) @map("input_tokens")
+  outputTokens Int          @default(0) @map("output_tokens")
+  costUsd      Decimal?     @map("cost_usd") @db.Decimal(10, 4)
+  lastError    String?      @map("last_error") @db.VarChar(500)
+  preferences  Json?
+  /// The tutor's end-of-session rating: understanding 1–5, strengths, weaknesses, reviewed earlier points.
+  assessment   Json?
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  endedAt      DateTime?    @map("ended_at") @db.Timestamptz(3)
+  owner        User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  week         Week        @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  events       TutorEvent[]
+  nodes        TutorPlanNode[]
+
+  @@index([ownerId, createdAt])
+  @@index([weekId])
+  @@map("tutor_sessions")
+}
+
+model TutorEvent {
+  id        BigInt       @id @default(autoincrement())
+  sessionId String       @map("session_id") @db.Uuid
+  seq       Int
+  kind      String       @db.VarChar(30)
+  payload   Json
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  session   TutorSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, seq])
+  @@map("tutor_events")
+}
+
+model TutorPlanNode {
+  id        String          @id @default(uuid()) @db.Uuid
+  sessionId String          @map("session_id") @db.Uuid
+  key       String          @db.VarChar(40)
+  title     String          @db.VarChar(200)
+  dependsOn String[]        @map("depends_on")
+  status    TutorNodeStatus @default(UNKNOWN)
+  note      String?         @db.VarChar(500)
+  summary   String?         @db.VarChar(300)
+  quizTarget Int            @default(1) @map("quiz_target")
+  quizAsked  Int            @default(0) @map("quiz_asked")
+  updatedAt DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  session   TutorSession   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, key])
+  @@map("tutor_plan_nodes")
+}
+
+// One BYOK configuration per user. The API key is write-only: stored as
+// AES-256-GCM ciphertext and only its last 4 characters are ever returned.
+// APPLE_ON_DEVICE and APPLE_PCC rows have no key: the key columns are null.
+model UserAiProvider {
+  id            String         @id @default(uuid()) @db.Uuid
+  ownerId       String         @unique @map("owner_id") @db.Uuid
+  provider      AiProviderKind
+  model         String         @db.VarChar(100)
+  baseUrl       String?        @map("base_url") @db.VarChar(500)
+  keyCiphertext Bytes?         @map("key_ciphertext")
+  keyIv         Bytes?         @map("key_iv")
+  keyTag        Bytes?         @map("key_tag")
+  keyLast4      String?        @map("key_last4") @db.VarChar(4)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  owner         User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@map("user_ai_providers")
 }

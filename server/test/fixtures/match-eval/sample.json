@@ -1,0 +1,18 @@
+{
+  "slides": [
+    { "id": "L1-p3", "text": "Hồi quy tuyến tính. Mô hình y = w x + b. Hàm mất mát MSE là trung bình bình phương sai số giữa giá trị dự đoán và giá trị thật." },
+    { "id": "L1-p4", "text": "Gradient descent: cập nhật w theo hướng ngược gradient, w := w - α ∂L/∂w. Tốc độ học α quá lớn làm thuật toán phân kỳ." },
+    { "id": "L1-p5", "text": "Quá khớp (overfitting) xảy ra khi mô hình học cả nhiễu của tập huấn luyện. Khắc phục bằng chính quy hóa L2 hoặc thêm dữ liệu." },
+    { "id": "L2-p2", "text": "Hồi quy logistic dùng hàm sigmoid để đưa đầu ra về khoảng (0, 1) và hàm mất mát cross-entropy cho bài toán phân loại nhị phân." },
+    { "id": "BT1-p1", "text": "Bài tập 1. Cho tập dữ liệu gồm 5 điểm (1,2), (2,3), (3,5), (4,4), (5,6). a) Tính hệ số w, b của đường hồi quy tuyến tính bằng bình phương tối thiểu. b) Tính MSE trên tập dữ liệu." },
+    { "id": "BT1-p2", "text": "Bài tập 2. Chứng minh rằng đạo hàm của hàm sigmoid σ(z) bằng σ(z)(1 - σ(z)). Áp dụng để tính gradient của hàm mất mát cross-entropy." },
+    { "id": "scan-p1", "text": "" }
+  ],
+  "cases": [
+    { "name": "slide chụp rõ", "ocr": "Gradient descent cập nhật w theo hướng ngược gradient tốc độ học quá lớn làm thuật toán phân kỳ", "expected": "L1-p4" },
+    { "name": "slide chụp một phần", "ocr": "quá khớp khi mô hình học cả nhiễu", "expected": "L1-p5" },
+    { "name": "đề bài in", "ocr": "Bai tap 1. Cho tap du lieu gom 5 diem. Tinh he so w, b cua duong hoi quy tuyen tinh", "expected": "BT1-p1" },
+    { "name": "OCR mất dấu", "ocr": "chung minh dao ham cua ham sigmoid bang sigma z nhan 1 tru sigma z", "expected": "BT1-p2" },
+    { "name": "trang scan không có lớp chữ", "ocr": "Bài tập 3. Vẽ đồ thị hàm mất mát theo w và chỉ ra điểm cực tiểu.", "expected": "scan-p1" }
+  ]
+}

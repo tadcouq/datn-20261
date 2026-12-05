@@ -2,96 +2,61 @@
 
 # StudySnap
 
-Ứng dụng chụp, tổ chức và ôn tập nội dung giảng đường theo lịch, ưu tiên dữ
-liệu trên thiết bị và hỗ trợ chia sẻ chủ động trong nhóm học.
+Ứng dụng iPhone-first để chụp, tổ chức và ôn tập nội dung giảng đường, chạy trên máy chủ tự host. Monorepo pnpm:
 
-- [Giới thiệu ứng dụng và chức năng hiện có](docs/studysnap-overview.md)
-- [Trạng thái và checklist sau MVP](docs/post-mvp-backlog.md)
-- [Widget iPhone và hướng dẫn kiểm thử](docs/widget-iphone.md)
-- [Hướng dẫn kiến trúc và triển khai](docs/studysnap-implementation-guide.md)
-- [Hướng dẫn Developer: chạy Server, Client và iPhone Simulator](docs/developer-local-setup.md)
-- [OpenAPI contract mẫu](contracts/openapi.yaml)
-- [Biến môi trường client](client/.env.example)
-- [Biến môi trường server](server/.env.example)
+- `server/`: NestJS + Prisma/PostgreSQL (Redis, MinIO, BullMQ, deck-worker).
+- `client/`: Expo 57 / React Native 0.86 (development build, không dùng Expo Go).
+- `contracts/openapi.yaml`: hợp đồng API; `deploy/` và `scripts/setup-server.sh`: triển khai.
 
-Khởi động hạ tầng local:
+## Chức năng hiện có
 
-```bash
-docker compose up -d
-docker compose ps
-```
+- **Thiết lập lần đầu** 5 bước (máy chủ LAN/Tailscale/HTTPS có kiểm tra kết nối, đăng nhập, cách AI soạn thẻ,
+  môn đầu tiên) và tab **Hôm nay** (việc tiếp theo, danh sách bắt đầu, lịch tháng).
+- **Môn học theo ba loại** (`FULL`, `PHOTO_NOTES`, `TUTOR_FREE`), theo tuần hoặc theo chương, ngày thi; tải
+  PDF/PPTX (server ingest bằng LibreOffice + Poppler, trang scan OCR bằng Tesseract), trình xem slide.
+- **Chụp luôn gắn môn học**: Apple Vision OCR trên máy (hoặc Claude trên máy chủ), khớp slide không phân biệt
+  dấu, người học xác nhận slide (hoặc `NONE`), thẻ AI nháp có trích dẫn.
+- **Thẻ ôn** từ ảnh chụp, từ slide, từ gia sư hoặc tự viết; duyệt/bỏ trong tab Thẻ ôn. **Ôn tập** 1/3/7/14 ngày
+  theo độ tự tin, offline-first (SQLite + outbox), ôn theo môn, ôn trước hạn để luyện thi.
+- **Màn AI** gộp: soạn thẻ (Apple Intelligence trên máy, AI của máy chủ, khoá API riêng: Anthropic, OpenAI,
+  OpenAI-compatible, Gemini, DeepSeek; khoá mã hoá), đọc chữ trong ảnh, gia sư.
+- **Gia sư AI (self-host)**: CLI Claude hoặc Codex trên máy chủ; thăm dò, điều kiện học, lộ trình dạng sơ đồ
+  node, giảng và kiểm tra, tự đánh giá và nhớ điểm yếu theo môn, viết thẻ nháp cho chỗ hổng. Quyền hai tầng.
+- **Hiệu suất học**: độ thuộc, tỉ lệ nhớ 8 tuần, thẻ hay quên, sẵn sàng thi, tóm tắt gia sư theo môn.
+- **Chia sẻ môn học** chỉ đọc cho thành viên cùng máy chủ.
+- **Trang `/admin`** (HTML tĩnh): Tổng quan (quyền thành viên, chi phí gia sư), Người dùng, Gia sư AI, Phiên
+  gia sư, Nhật ký, Dữ liệu. Trang `/status` cho vận hành.
+- Auth JWT + refresh rotation, xoá tài khoản, rate limit, ảnh qua `GET /v1/media` (liên kết ký), bộ deploy
+  production (Caddy HTTPS, backup/restore), HTTPS qua Tailscale (`scripts/tailscale-https.sh`).
 
-## Trạng thái implementation
+## Bắt đầu nhanh
 
-Các chức năng nền tảng đã có code (chi tiết trạng thái mới nhất tại
-[giới thiệu ứng dụng](docs/studysnap-overview.md) và [backlog sau MVP](docs/post-mvp-backlog.md)):
-
-- Expo mobile: camera, preview, lưu ảnh app-private, SQLite library.
-- Phiên ôn local với confidence, thời gian nhớ lại tối thiểu 3 giây và lịch
-  1/3/7/14 ngày.
-- Thư viện theo ngày/môn, tìm kiếm, xem chi tiết, sửa ghi chú và xóa ảnh cùng
-  lịch ôn liên quan.
-- Progress 8 tuần, số thẻ đến hạn, tỉ lệ nhớ, độ hiệu chỉnh và chuỗi ngày mềm.
-- Nhắc ôn cục bộ theo giờ chọn, xuất metadata JSON và xóa dữ liệu cá nhân trên
-  thiết bị.
-- NestJS: env validation, CORS allowlist, trace ID, response envelope và health.
-- PostgreSQL schema + migration cho account, group, session, share và report.
-- JWT access token + opaque refresh token rotation/reuse detection.
-- Tạo nhóm, mã mời, tham gia nhóm và membership authorization.
-- Upload queue bền vững trên SQLite; client nén/strip metadata trước khi gửi.
-- Server xác minh lại ảnh, tạo thumbnail, lưu MinIO private và phát signed URL.
-- Bảng tin nhóm trên mobile với pull-to-refresh, thumbnail và viewer dùng signed
-  URL ngắn hạn; ảnh nhóm không được lưu vào thư viện cá nhân.
-- Thành viên có thể báo cáo nội dung; người đăng hoặc owner có thể soft-delete
-  ảnh, với RBAC phía server và audit log cho thao tác gỡ.
-- Hoàn chỉnh vòng đời Social: thu hồi mã mời, xem/xóa thành viên, rời/giải tán
-  nhóm và xóa tài khoản server có xác nhận mật khẩu.
-- Một ảnh có thể chia sẻ độc lập vào nhiều nhóm; client lưu mapping share và
-  dùng hàng đợi bền vững để gỡ bản server khi ảnh local bị xóa.
-- System Admin có hàng đợi report, xem media có audit và quyết định
-  `REMOVE`/`DISMISS`; email admin được allowlist qua `ADMIN_EMAILS`.
-- API có rate limit toàn cục cấu hình được và trả mã ổn định `RATE_LIMITED`.
-- Bộ deploy production gồm server image, PostgreSQL/Redis/MinIO, Caddy HTTPS và
-  script backup/restore có bước xác nhận an toàn.
-
-Đánh giá mức sẵn sàng và checklist pilot nằm tại
-[docs/mvp-readiness.md](docs/mvp-readiness.md).
-
-Thiết lập lần đầu trên máy có Node.js 22 và pnpm:
+Yêu cầu Node.js 22, pnpm 10.19.0 (Corepack), Docker.
 
 ```bash
 cp server/.env.example server/.env
 cp client/.env.example client/.env
 pnpm install
-docker compose up -d
+docker compose up -d                                   # postgres, redis, minio
 pnpm --filter @studysnap/server prisma:migrate
-pnpm --filter @studysnap/server db:seed
-pnpm dev:server
+pnpm --filter @studysnap/server db:seed                # owner@ / member@studysnap.local, StudySnapDev123!
+pnpm dev:server                                        # terminal 1
+pnpm dev:client                                        # terminal 2 (cần development build: pnpm dev:client:ios)
+pnpm typecheck && pnpm test                            # kiểm tra
 ```
 
-Tài khoản seed dành riêng cho local development:
-
-```text
-owner@studysnap.local  / StudySnapDev123!
-member@studysnap.local / StudySnapDev123!
-```
-
-Terminal khác chạy mobile development build:
+Chạy cả stack bằng Docker (API + deck-worker) cho iPhone cùng LAN hoặc production:
 
 ```bash
-pnpm dev:client
+docker compose --profile app up -d --build             # project studysnap-local
+scripts/setup-server.sh local|production
 ```
 
-Triển khai production sau khi DNS của `API_DOMAIN` và `MEDIA_DOMAIN` cùng trỏ về
-máy chủ:
+## Tài liệu
 
-```bash
-cp deploy/.env.production.example deploy/.env.production
-# Điền secret thật và allowlist ADMIN_EMAILS, sau đó:
-docker compose --env-file deploy/.env.production \
-  -f deploy/docker-compose.production.yml up -d --build
-curl -fsS "https://$(sed -n 's/^API_DOMAIN=//p' deploy/.env.production)/v1/health/ready"
-```
-
-Chi tiết backup, restore và checklist sau deploy nằm trong
-[runbook triển khai](docs/studysnap-implementation-guide.md#7-triển-khai-production).
+- [AGENTS.md](AGENTS.md) (bản sao: [docs/agent-rules.md](docs/agent-rules.md)): quy tắc lập kế hoạch, kiểm tra và sửa lỗi cho agent/model tiếp tục dự án.
+- [docs/product-brief.md](docs/product-brief.md): hồ sơ sản phẩm (chức năng, use case, điểm mạnh, điểm yếu) cho báo cáo.
+- [docs/status.md](docs/status.md): trạng thái triển khai, kiểm chứng, giả định chờ duyệt, lịch sử theo đợt, lỗi đã biết.
+- [docs/architecture.md](docs/architecture.md): kiến trúc, quyết định sản phẩm, truy vết yêu cầu, widget.
+- [docs/development.md](docs/development.md): chạy Server, Client, Simulator và build iOS.
+- [docs/deployment.md](docs/deployment.md): triển khai production, `/admin`, `/status`, gia sư Claude/Codex.
