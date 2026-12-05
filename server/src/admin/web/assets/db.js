@@ -49,8 +49,9 @@ async function renderDb() {
     drawSide();
     drawList();
   };
-  const drawSide = () => side.replaceChildren(...models.map((model) => el('li', { class: model.name === dbState.model ? 'active' : '', onclick: () => select(model.name) },
-    el('span', { text: model.name }), el('span', { class: 'muted', text: String(model.count) }))));
+  const drawSide = () => side.replaceChildren(...models.map((model) => el('li', { class: model.name === dbState.model ? 'active' : '' },
+    el('button', { type: 'button', class: 'model-btn', 'aria-current': model.name === dbState.model ? 'true' : null, onclick: () => select(model.name) },
+      el('span', { text: model.name }), el('span', { class: 'muted', text: String(model.count) })))));
 
   async function drawList() {
     const model = models.find((m) => m.name === dbState.model);
@@ -63,17 +64,19 @@ async function renderDb() {
     try { result = await api('GET', `/admin/db/${encodeURIComponent(model.name)}?${params}`); } catch (error) { main.replaceChildren(); fail(error); return; }
     flash('');
     const pages = Math.max(1, Math.ceil(result.total / result.size));
-    const search = el('input', { type: 'search', placeholder: 'Lọc (chứa, không phân biệt hoa thường; hoặc UUID/số của khoá)', value: dbState.q });
+    const search = el('input', { type: 'search', 'aria-label': `Lọc bảng ${model.name}`, placeholder: 'Lọc (chứa, không phân biệt hoa thường; hoặc UUID/số của khoá)', value: dbState.q });
     const columns = model.columns;
-    const head = el('tr', {}, columns.map((column) => el('th', { class: column.masked ? '' : 'sortable', onclick: column.masked ? null : () => {
-      dbState.dir = dbState.sort === column.name && dbState.dir === 'desc' ? 'asc' : 'desc';
-      dbState.sort = column.name;
-      dbState.page = 1;
-      drawList();
-    }, text: column.name + (dbState.sort === column.name ? (dbState.dir === 'asc' ? ' ▲' : ' ▼') : '') })));
+    const sortedBy = (column) => dbState.sort === column.name ? (dbState.dir === 'asc' ? 'ascending' : 'descending') : null;
+    const head = el('tr', {}, columns.map((column) => el('th', { scope: 'col', 'aria-sort': sortedBy(column) },
+      column.masked ? column.name : el('button', { type: 'button', class: 'th-btn', onclick: () => {
+        dbState.dir = dbState.sort === column.name && dbState.dir === 'desc' ? 'asc' : 'desc';
+        dbState.sort = column.name;
+        dbState.page = 1;
+        drawList();
+      }, text: column.name + (dbState.sort === column.name ? (dbState.dir === 'asc' ? ' ▲' : ' ▼') : '') }))));
     const idName = columns.find((column) => column.isId)?.name;
     const body = result.rows.length
-      ? result.rows.map((row) => el('tr', { class: 'click', onclick: () => drawDetail(model, String(row[idName])) },
+      ? result.rows.map((row) => el('tr', { class: 'click', ...rowAction(() => drawDetail(model, String(row[idName])), `Mở ${model.name} ${row[idName]}`) },
         columns.map((column) => el('td', { class: 'cell' }, dbCell(column, row[column.name])))))
       : el('tr', {}, el('td', { class: 'muted', colspan: columns.length, text: 'Không có dữ liệu.' }));
     main.replaceChildren(el('div', { class: 'card' },
@@ -99,7 +102,7 @@ async function renderDb() {
       const value = row[column.name];
       let input = null;
       if (column.editable) input = dbInput(column, value);
-      if (input) inputs.set(column.name, { column, ...input });
+      if (input) { inputs.set(column.name, { column, ...input }); input.node.setAttribute('aria-label', column.name); }
       const shown = input ? input.node : column.type === 'Json' && value !== null && !column.masked
         ? el('pre', { class: 'json', text: JSON.stringify(value, null, 2) })
         : el('div', { class: column.masked ? 'muted mono' : 'mono', text: dbText(column, value) });

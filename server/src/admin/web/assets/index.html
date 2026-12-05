@@ -24,18 +24,20 @@
         <label>Email <input name="email" type="email" autocomplete="username" required></label>
         <label>Mật khẩu <input name="password" type="password" autocomplete="current-password" required></label>
         <button type="submit">Đăng nhập</button>
-        <p id="login-error" class="error" hidden></p>
+        <p id="login-error" class="error" role="alert" hidden></p>
       </form>
     </section>
 
     <section id="app-view" hidden>
-      <nav class="tabs">
-        <button data-tab="overview" class="active">Tổng quan</button>
-        <button data-tab="claude">Gia sư AI</button>
-        <button data-tab="tutor">Phiên gia sư</button>
-        <button data-tab="db">Dữ liệu</button>
+      <nav class="tabs" role="tablist" aria-label="Mục quản trị">
+        <button role="tab" data-tab="overview" class="active" aria-selected="true">Tổng quan</button>
+        <button role="tab" data-tab="users" aria-selected="false">Người dùng</button>
+        <button role="tab" data-tab="claude" aria-selected="false">Gia sư AI</button>
+        <button role="tab" data-tab="tutor" aria-selected="false">Phiên gia sư</button>
+        <button role="tab" data-tab="audit" aria-selected="false">Nhật ký</button>
+        <button role="tab" data-tab="db" aria-selected="false">Dữ liệu</button>
       </nav>
-      <p id="flash" class="flash" hidden></p>
+      <p id="flash" class="flash" role="status" aria-live="polite" hidden></p>
       <div id="panel"></div>
     </section>
   </main>
