@@ -3106,12 +3106,16 @@ paths:
     get:
       tags: [Admin]
       operationId: listAdminTutorSessions
-      summary: 50 phiên gia sư gần nhất của mọi người dùng (chỉ đọc)
+      summary: Phiên gia sư của mọi người dùng, mới nhất trước, có phân trang (Đợt 21; trước đây trả mảng 50 phiên)
       security:
         - bearerAuth: []
+      parameters:
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { name: status, in: query, required: false, schema: { type: string, enum: [RUNNING, WAITING_LEARNER, IDLE, FAILED, ENDED] } }
       responses:
         "200":
-          description: Danh sách phiên
+          description: OK
           content:
             application/json:
               schema:
@@ -3120,9 +3124,111 @@ paths:
                   - type: object
                     properties:
                       data:
-                        type: array
-                        items:
-                          $ref: "#/components/schemas/AdminTutorSession"
+                        type: object
+                        required: [rows, total, page, size]
+                        properties:
+                          rows:
+                            type: array
+                            items:
+                              $ref: "#/components/schemas/AdminTutorSession"
+                          total: { type: integer, minimum: 0 }
+                          page: { type: integer, minimum: 1 }
+                          size: { type: integer, minimum: 1, maximum: 100 }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+  /admin/users:
+    get:
+      tags: [Admin]
+      operationId: listAdminUsers
+      summary: Người dùng kèm hoạt động học và gia sư 30 ngày gần nhất
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { name: q, in: query, required: false, schema: { type: string, maxLength: 254 }, description: Tìm theo email hoặc tên hiển thị }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [rows, total, page, size]
+                        properties:
+                          rows:
+                            type: array
+                            items:
+                              $ref: "#/components/schemas/AdminUserActivity"
+                          total: { type: integer, minimum: 0 }
+                          page: { type: integer, minimum: 1 }
+                          size: { type: integer, minimum: 1, maximum: 100 }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+  /admin/usage:
+    get:
+      tags: [Admin]
+      operationId: getAdminUsage
+      summary: Số phiên, token và chi phí gia sư trong 1, 7 và 30 ngày, theo runtime
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/AdminUsage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/AdminRequired"
+  /admin/audit:
+    get:
+      tags: [Admin]
+      operationId: listAdminAudit
+      summary: Nhật ký thao tác quản trị, mới nhất trước
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+        - { name: action, in: query, required: false, schema: { type: string, maxLength: 100 }, description: Lọc theo một phần tên hành động }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [rows, total, page, size]
+                        properties:
+                          rows:
+                            type: array
+                            items:
+                              $ref: "#/components/schemas/AdminAuditEntry"
+                          total: { type: integer, minimum: 0 }
+                          page: { type: integer, minimum: 1 }
+                          size: { type: integer, minimum: 1, maximum: 100 }
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -4389,6 +4495,60 @@ components:
         systemAvailable:
           type: boolean
           description: Máy chủ có provider hệ thống (AI_SYSTEM_PROVIDER), kể cả khi người dùng đang dùng provider riêng.
+    AdminUserActivity:
+      type: object
+      required: [id, email, displayName, createdAt, tutorOptIn, courses, acceptedCards, reviews7d, reviews30d, tutorSessions30d, tutorCostUsd30d, lastActiveAt]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        displayName: { type: [string, "null"] }
+        createdAt: { type: string, format: date-time }
+        tutorOptIn: { type: boolean }
+        courses: { type: integer, minimum: 0 }
+        acceptedCards: { type: integer, minimum: 0 }
+        reviews7d: { type: integer, minimum: 0 }
+        reviews30d: { type: integer, minimum: 0 }
+        tutorSessions30d: { type: integer, minimum: 0 }
+        tutorCostUsd30d: { type: number, minimum: 0 }
+        lastActiveAt:
+          type: [string, "null"]
+          format: date-time
+          description: Lượt ôn, phiên gia sư hoặc ảnh chụp gần nhất; null nếu không có trong 30 ngày (ảnh chụp tính mọi lúc).
+    AdminUsageWindow:
+      type: object
+      required: [sessions, inputTokens, outputTokens, costUsd]
+      properties:
+        sessions: { type: integer, minimum: 0 }
+        inputTokens: { type: integer, minimum: 0 }
+        outputTokens: { type: integer, minimum: 0 }
+        costUsd: { type: number, minimum: 0 }
+    AdminUsage:
+      type: object
+      required: [day, week, month, byRuntime]
+      properties:
+        day: { $ref: "#/components/schemas/AdminUsageWindow" }
+        week: { $ref: "#/components/schemas/AdminUsageWindow" }
+        month: { $ref: "#/components/schemas/AdminUsageWindow" }
+        byRuntime:
+          type: array
+          items:
+            type: object
+            required: [runtime, sessions, costUsd]
+            properties:
+              runtime: { type: string }
+              sessions: { type: integer, minimum: 0 }
+              costUsd: { type: number, minimum: 0 }
+    AdminAuditEntry:
+      type: object
+      required: [id, action, resourceType, resourceId, metadata, createdAt, actor]
+      properties:
+        id: { type: string }
+        action: { type: string }
+        resourceType: { type: string }
+        resourceId: { type: [string, "null"] }
+        metadata: {}
+        createdAt: { type: string, format: date-time }
+        actor: { type: [string, "null"], format: email }
     AiProviderTestResult:
       type: object
       required: [ok, provider, model, latencyMs, cardCount, errorCode, message]

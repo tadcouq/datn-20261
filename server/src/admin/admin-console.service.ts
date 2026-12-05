@@ -158,13 +158,21 @@ export class AdminConsoleService {
     return { loggedOut: true };
   }
 
-  async tutorSessions() {
-    const rows = await this.prisma.tutorSession.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-      include: { owner: { select: { email: true } }, week: { select: { title: true } } }
-    });
-    return rows.map((row) => sessionRow(row));
+  async tutorSessions(query: { page?: string | number; size?: string | number; status?: string } = {}) {
+    const size = Math.min(100, Math.max(1, Math.floor(Number(query.size)) || 50));
+    const page = Math.max(1, Math.floor(Number(query.page)) || 1);
+    const where = query.status ? { status: query.status as never } : {};
+    const [total, rows] = await Promise.all([
+      this.prisma.tutorSession.count({ where }),
+      this.prisma.tutorSession.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * size,
+        take: size,
+        include: { owner: { select: { email: true } }, week: { select: { title: true } } }
+      })
+    ]);
+    return { rows: rows.map((row) => sessionRow(row)), total, page, size };
   }
 
   /** One tutor session with its preferences, plan nodes and the graph layout the web draws. */
