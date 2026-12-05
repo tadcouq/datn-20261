@@ -1,5 +1,5 @@
 /** A card is steady once it has reached the third interval (7 days by default): remembered twice in a row. */
-const STEADY_STEP = 2;
+export const STEADY_STEP = 2;
 const DAY_MS = 86_400_000;
 
 /** Days from today (local) to the exam day, and how many of the course's cards are not yet steady. */

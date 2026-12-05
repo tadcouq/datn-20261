@@ -284,6 +284,7 @@ export default function CourseDetailScreen() {
         </Pressable>
         {course.code ? <Text style={styles.code}>{course.code}</Text> : null}
       </View>
+      <Button label={t('Hiệu suất môn này')} icon="chart.bar" variant="outline" onPress={() => router.push(('/performance?courseId=' + course.id) as never)} />
       {course.mode !== 'TUTOR_FREE' ? <View style={styles.shareRow}>
         <View style={styles.flex}>
           <Text style={styles.deckTitle}>{t('Chia sẻ với thành viên trong server')}</Text>
