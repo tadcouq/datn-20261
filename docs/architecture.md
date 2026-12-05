@@ -1,6 +1,6 @@
 # StudySnap v2 — kiến trúc
 
-Tài liệu kiến trúc, quyết định sản phẩm và truy vết yêu cầu (đồng bộ code đến Đợt 10, 13/11/2026). Trạng thái nghiệm thu, số test và lỗi đã biết: [status](status.md). Chạy local: [development](development.md). Vận hành server: [deployment](deployment.md). API: `contracts/openapi.yaml` (v0.3.0, nguồn chân lý). Lịch sử và quyết định từng đợt: [status](status.md#lịch-sử-theo-đợt).
+Tài liệu kiến trúc, quyết định sản phẩm và truy vết yêu cầu (đồng bộ code đến Đợt 21, 05/12/2026; tổng quan sản phẩm cho người đọc ngoài: [product-brief](product-brief.md)). Trạng thái nghiệm thu, số test và lỗi đã biết: [status](status.md). Chạy local: [development](development.md). Vận hành server: [deployment](deployment.md). API: `contracts/openapi.yaml` (v0.3.0, nguồn chân lý). Lịch sử và quyết định từng đợt: [status](status.md#lịch-sử-theo-đợt).
 
 ## 1. Tổng quan
 
@@ -18,11 +18,11 @@ Ngoài phạm vi: AI chạy hoàn toàn trên thiết bị cho mọi tác vụ, 
 |---|---|---|
 | Server | NestJS + Prisma/PostgreSQL | API, auth, ownership, AI, gia sư; nguồn chân lý của Course/Week/Deck/Slide/Capture/Card |
 | Hàng đợi | Redis + BullMQ | `ProcessingJob`: ingest deck, khớp slide, sinh thẻ; worker riêng (`server/src/worker.ts`) |
-| Object store | MinIO | Deck gốc, ảnh trang, thumbnail (private, signed URL) |
+| Object store | MinIO | Deck gốc, ảnh trang, thumbnail (private); app tải ảnh qua `GET /v1/media` (liên kết ký HMAC trên địa chỉ máy chủ app đang gọi) |
 | Ingest | LibreOffice headless + Poppler + Sharp | PPTX → PDF → trang, text, ảnh |
 | Client | Expo / React Native, iPhone-first | UI, SQLite cache, outbox, ảnh gốc app-private, Apple Vision OCR, nhắc cục bộ |
-| `/admin` | Web tĩnh, không build, phục vụ bởi server | Tổng quan, người dùng, runtime gia sư, quản lý DB, đồ thị lộ trình |
-| Widget | iOS (`expo-widgets`) | Đếm ảnh đến hạn, mở Ôn tập |
+| `/admin` | Web tĩnh, không build, phục vụ bởi server | Tổng quan (quyền thành viên, chi phí gia sư), Người dùng, Gia sư AI (runtime), Phiên gia sư (đồ thị lộ trình), Nhật ký, Dữ liệu (quản lý DB) |
+| Widget | iOS (`expo-widgets`) | Đếm thẻ và ảnh v1 đến hạn, mở Ôn tập |
 | Triển khai | Caddy (HTTPS) trước API | Xem [deployment](deployment.md) |
 
 ```mermaid
@@ -103,7 +103,7 @@ Chưa có: Highlight, StudyNote, AiUsage, CoursePack (Post-MVP). `fileHash` nh�
 
 1. Upload object private, Deck `UPLOADED` (Idempotency-Key, replay 24h).
 2. Worker đổi PPTX sang PDF bằng LibreOffice headless (profile riêng).
-3. Poppler tách trang và text. Trang có dưới `MATCH_MIN_OCR_CHARACTERS` ký tự lớp chữ (scan) được Tesseract (`vie+eng`) đọc từ ảnh trang đã render; `Slide.textSource` ghi `PDF_TEXT` hoặc `TESSERACT`. Tesseract vẫn dưới ngưỡng ký tự hoặc có độ tin cậy trung bình dưới 50 (đọc từ output `tsv`) và `DECK_OCR_FALLBACK=CLAUDE_CLI` thì Claude CLI (`haiku`, `ServerOcrService.readImage`) đọc ảnh trang, theo cổng quyền gia sư của chủ deck (`textSource: CLAUDE_CLI`). OCR lỗi hay bị từ chối thì giữ text tốt nhất đã có, deck vẫn `READY`. OCR chạy một lần lúc ingest; khớp ảnh chụp chỉ đọc `Slide.text` trong DB, không mở lại file.
+3. Poppler tách trang và text. Trang có dưới `MATCH_MIN_OCR_CHARACTERS` ký tự lớp chữ (scan) được Tesseract (`vie+eng`) đọc từ ảnh trang đã render; `Slide.textSource` ghi `PDF_TEXT` hoặc `TESSERACT`. Tesseract vẫn dưới ngưỡng ký tự hoặc có độ tin cậy trung bình dưới 50 (đọc từ output `tsv`) và `DECK_OCR_FALLBACK=CLAUDE_CLI` thì Claude CLI (`haiku`, `ServerOcrService.readImage`) đọc ảnh trang khi máy chủ đã mở Claude Agent cho chủ deck (`textSource: CLAUDE_CLI`). OCR lỗi hay bị từ chối thì giữ text tốt nhất đã có, deck vẫn `READY`. OCR chạy một lần lúc ingest; khớp ảnh chụp chỉ đọc `Slide.text` trong DB, không mở lại file.
 4. Sinh ảnh trang, thumbnail, `fileHash`, `textHash`; Deck `READY`.
 5. File lỗi, có mật khẩu hoặc vượt giới hạn thành `FAILED` kèm error code; `POST /decks/{id}/retry` chạy lại. Chỉ đánh `FAILED` ở lần thử cuối; job `RUNNING` quá hạn được reconcile khi worker khởi động.
 
@@ -111,7 +111,7 @@ Chưa có: Highlight, StudyNote, AiUsage, CoursePack (Post-MVP). `fileHash` nh�
 
 1. Client lưu ảnh gốc ở `documentDirectory/slide-captures/` và outbox; Capture luôn có Course/Week.
 2. Apple Vision (`VNRecognizeTextRequest`) chạy on-device. OCR lỗi hoặc rỗng thì Capture vẫn lưu; người học chọn slide tay hoặc `NONE`.
-   Nếu người học chọn OCR server (cài đặt `ocrMode` trên máy), app thu ảnh về cạnh dài 2048 px rồi gửi `POST /captures/ocr`. Server dùng cùng cổng quyền với gia sư (`TUTOR_NOT_OFFERED`/`TUTOR_NOT_ENABLED`), `CLAUDE_AGENT_NOT_READY` khi CLI chưa sẵn sàng, `SERVER_OCR_FAILED` khi CLI lỗi, ảnh tối đa 5 MiB, 20 lần/phút. Lỗi hoặc offline thì app lùi về Apple Vision và báo cho người học.
+   Nếu người học chọn OCR server (cài đặt `ocrMode` trên máy), app thu ảnh về cạnh dài 2048 px rồi gửi `POST /captures/ocr`. Server cần host đã mở Claude Agent cho người dùng (`TUTOR_NOT_OFFERED`; từ Đợt 18 không cần tự bật gia sư), `CLAUDE_AGENT_NOT_READY` khi CLI chưa sẵn sàng, `SERVER_OCR_FAILED` khi CLI lỗi, ảnh tối đa 5 MiB, 20 lần/phút. Lỗi hoặc offline thì app lùi về Apple Vision và báo cho người học.
 3. Client gửi metadata và OCR text với Idempotency-Key; tạo Capture không bao giờ kèm ảnh.
 4. Matching (`server/src/slides/slides.service.ts`, `text-matching.ts`) so OCR text với slide `READY` trong Tuần: token cosine + coverage + bigram, lấy điểm cao hơn giữa token có dấu và token bỏ dấu, tối đa 4 ứng viên. Nếu điểm tốt nhất trong Tuần là `LOW`, xếp thêm slide của các tuần/chương khác cùng môn; ứng viên ngoài Tuần có `outsideWeek`, `weekId`, `weekTitle`. Mỗi ứng viên có `deckKind` (`LECTURE`/`EXERCISE`). Ngưỡng: `HIGH` khi score ≥ 0,75, `MEDIUM` khi ≥ 0,40, còn lại `LOW`; OCR dưới 15 ký tự trả `LOW` không ứng viên. `confidence` chỉ để hiển thị. Deck chưa `READY` thì Capture `PENDING` và được match lại khi ingest xong.
 5. Người học xác nhận slide hoặc `NONE` (`POST /captures/{id}/confirm`, nhận slide của cùng môn, chặn slide môn khác bằng `CAPTURE_SLIDE_NOT_IN_WEEK`; Capture vẫn ở Tuần của nó, chặn khi đã có Card `ACCEPTED`). Sau đó worker `CARD_GENERATION` gửi OCR text và slide text tới provider của người học qua `LlmPort`.
@@ -121,13 +121,13 @@ Retry job tối đa 3 lần, exponential backoff, mọi job có idempotency key.
 
 ### 2.5 Ôn tập
 
-Lịch mặc định 1/3/7/14 ngày: Nhớ tăng bậc, Quên về đầu, Mơ hồ giữ bậc (`client/src/domain/review.ts`). Phiên ôn: thẻ `ACCEPTED` trước, ảnh v1 sau, tối đa 10 mục; confidence 1–5, chờ tối thiểu 3 giây, lật thẻ, xem nguồn. Ôn offline; `reviewCard` tính lịch trên máy, `syncCardReviews` đẩy outbox theo batch 100 rồi làm mới cache (`POST /reviews/sync`, `GET /cards/due?limit=10`; server bỏ qua thẻ không thuộc user hoặc không `ACCEPTED`). Nhắc cục bộ: đặt trước tối đa 7 notification, làm mới theo sự kiện (`refreshReviewReminder`).
+Lịch mặc định 1/3/7/14 ngày rồi nhân đôi tới tối đa 365 ngày (bước 10): Nhớ tăng bậc, Quên về đầu, Mơ hồ giữ bậc; tự tin 4–5 làm quên hẹn lại sau 12 giờ, mơ hồ lùi một bước (`client/src/domain/review.ts`, `cardInterval`). Phiên ôn: thẻ `ACCEPTED` trước, ảnh v1 sau, 10 mục mỗi lượt rồi mời "Ôn tiếp", thẻ quên được luyện lại cuối phiên; confidence 1–5, chờ tối thiểu 3 giây, lật thẻ, xem nguồn. Ôn offline; `reviewCard` tính lịch trên máy, `syncCardReviews` đẩy outbox theo batch 100 rồi làm mới cache (`POST /reviews/sync`, `GET /cards/due?limit=10`; server bỏ qua thẻ không thuộc user hoặc không `ACCEPTED`). Nhắc cục bộ: đặt trước tối đa 7 notification, làm mới theo sự kiện (`refreshReviewReminder`).
 
 ### 2.5a Lần mở đầu và tab Hôm nay (Đợt 17, chỉ client)
 
 - **Cổng mở app** (`client/app/index.tsx`, `client/src/settings/onboarding-gate.ts`): cờ thiết bị `onboarding.completed` trong bảng `settings` (không bị xoá khi đổi tài khoản). Chưa có cờ và chưa đăng nhập → `/welcome`; đã có phiên hoặc có môn trong cache → tự đặt cờ, vào thẳng app.
 - **Thiết lập 5 bước:** `/welcome` (chọn "Máy chủ của tôi" / "Được bạn bè mời", nhập địa chỉ, kiểm tra `health/live` + `health/ready`, lời khuyên theo `connectionAdvice`: Tailscale `100.64/10` và `.ts.net`, HTTP bị iOS chặn, DB chưa sẵn sàng, cùng Wi-Fi) → `/login` → `/setup-ai` (Apple trên máy nếu có, khoá API riêng, AI hệ thống nếu server có) → `/courses/new?onboarding=1` → tab Hôm nay. Đăng nhập bắt buộc; bước AI và môn đầu bỏ qua được. Cài đặt → "Xem lại hướng dẫn bắt đầu" mở lại bước 4–5.
-- **Tab Hôm nay** (`client/app/(tabs)/today.tsx`, tab đầu; Tiến độ cũ thành route `/progress`): một "Việc tiếp theo" theo thứ tự thẻ đến hạn → thẻ nháp → ảnh chưa gắn slide → chưa có môn → môn FULL chưa có tài liệu → buổi gia sư đang dở → chụp bài (`client/src/domain/today.ts`); danh sách "Bắt đầu" 5 bước tự tích; lịch tháng (ngày học = có lượt ôn Card/v1 hoặc có ảnh, theo giờ máy); 4 số liệu. Số liệu trên máy đọc trước (`client/src/db/today.repository.ts`), thẻ nháp và phiên gia sư lấy từ API sau, lỗi mạng bỏ qua (`features/today/load-today.ts`).
+- **Tab Hôm nay** (`client/app/(tabs)/today.tsx`, tab đầu, thay tab Tiến độ cũ): một "Việc tiếp theo" theo thứ tự thẻ đến hạn → thẻ nháp → ảnh chưa gắn slide → chưa có môn → môn FULL chưa có tài liệu → buổi gia sư đang dở → chụp bài (`client/src/domain/today.ts`); danh sách "Bắt đầu" 5 bước tự tích; lịch tháng (ngày học = có lượt ôn Card/v1 hoặc có ảnh, theo giờ máy); 4 số liệu. Số liệu trên máy đọc trước (`client/src/db/today.repository.ts`), thẻ nháp và phiên gia sư lấy từ API sau, lỗi mạng bỏ qua (`features/today/load-today.ts`).
 - **Token giao diện** cho màn mới: `client/src/theme/tokens.ts` (khoảng cách, cỡ chữ 13/16/20/34, bo góc, chạm tối thiểu 44).
 
 ### 2.5b Hiệu suất học (Đợt 20, chỉ client)
@@ -184,25 +184,25 @@ Thử lại khi `agy` >= 1.5.8 (changelog nhắc `--json-schema`, `--settings`, 
 
 ## 4. Widget iPhone
 
-Widget iOS hiện có đếm ảnh Photo v1 đến hạn (chưa tính Card); widget v2 là hậu kỳ. Đã build Release cho iOS Simulator; chưa xác nhận trên iPhone thật.
+Widget iOS đếm thẻ (`card_cache`) và ảnh Photo v1 đến hạn (`client/src/widgets/review-snapshot.repository.ts`), ghi "thẻ đến hạn". Đã build Release cho iOS Simulator; chưa xác nhận trên iPhone thật.
 
 ### 4.1 Phạm vi và trạng thái hiển thị
 
-Small và Medium: StudySnap, số ảnh đến hạn, mở Ôn tập; Medium thêm thời điểm tạo dữ liệu. Không hiện ảnh, tên môn, ghi chú, ID, tài khoản, token hay URL máy chủ; không sửa dữ liệu từ widget; không Live Activity/push.
+Small và Medium: StudySnap, số thẻ đến hạn, mở Ôn tập; Medium thêm thời điểm tạo dữ liệu. Không hiện ảnh, tên môn, ghi chú, ID, tài khoản, token hay URL máy chủ; không sửa dữ liệu từ widget; không Live Activity/push.
 
 | Trạng thái | Nội dung | Thao tác |
 |---|---|---|
 | Chưa nhận snapshot | Mở StudySnap để cập nhật | Mở ứng dụng |
 | `totalCount = 0` | Chụp bài đầu tiên | `studysnap:///capture` |
-| `dueCount = 0`, có ảnh | Chưa có ảnh đến hạn | `studysnap:///review` |
-| `dueCount > 0` | Số ảnh đến hạn | `studysnap:///review` |
+| `dueCount = 0`, có dữ liệu | Chưa có thẻ đến hạn | `studysnap:///review` |
+| `dueCount > 0` | Số thẻ đến hạn | `studysnap:///review` |
 | Quá `validUntil` | Dữ liệu cũ, mở app để cập nhật | Mở Ôn tập |
 
-Không dùng câu “Đã ôn xong hôm nay” vì cuối ngày vẫn có thể có ảnh đến hạn.
+Không dùng câu “Đã ôn xong hôm nay” vì cuối ngày vẫn có thể có thẻ đến hạn.
 
 ### 4.2 Dữ liệu và publisher (`client/src/widgets/`)
 
-- `review-snapshot.ts`: snapshot `schemaVersion` 1 gồm `generatedAt`, `validUntil`, `totalCount`, `nextDueAt`, `entries` (date, dueCount). `review-snapshot.repository.ts` chỉ đọc `next_review_at` và `COUNT`, lọc `deleted_at`, không dùng `listDuePhotos` (giới hạn 10 thẻ).
+- `review-snapshot.ts`: snapshot `schemaVersion` 1 gồm `generatedAt`, `validUntil`, `totalCount`, `nextDueAt`, `entries` (date, dueCount). `review-snapshot.repository.ts` chỉ đọc `next_review_at` của `photos` (lọc `deleted_at`) và `card_cache`, không dùng hàm lấy phiên ôn (giới hạn 10 mục).
 - 25 entry: hiện tại và mỗi giờ tiếp theo trong 24 giờ; thẻ đến hạn giữa hai entry có thể hiện chậm tới một giờ. Entry cuối và sau `validUntil` chuyển sang trạng thái dữ liệu cũ, không giữ count mãi.
 - Publisher iOS (`publish.ios.ts`) chạy tuần tự sau create/review/delete, khi foreground và khi đổi ngôn ngữ; lỗi widget không làm hỏng thao tác học đã lưu. Xoá dữ liệu thay timeline bằng snapshot rỗng. Web/Android không có widget.
 
@@ -224,22 +224,22 @@ Trạng thái: `IMPLEMENTED` (có code và test tự động; “chờ UAT/đo�
 | ID | Yêu cầu | Nơi triển khai | Trạng thái |
 |---|---|---|---|
 | FR-01 | Course/Week; camera mặc định Tuần hiện tại | `client/app/(tabs)/courses.tsx`, `courses/[courseId].tsx`; `server/src/courses/` | PARTIAL (UAT đổi tài khoản, ownership integration test) |
-| FR-02 | Nạp PDF/PPTX, Deck `READY` | Files picker + hàng đợi SQLite (retry, 401 chỉ tạm dừng); `server/src/decks/`, BullMQ + LibreOffice/Poppler/Sharp | PARTIAL (PPTX/failure fixtures, UAT; OCR trang scan hoãn) |
-| FR-03 | Duyệt slide | Lưới thumbnail theo Deck; signed private image | PARTIAL (chưa viewer toàn màn hình/cache offline) |
+| FR-02 | Nạp PDF/PPTX, Deck `READY` | Files picker + hàng đợi SQLite (retry, 401 chỉ tạm dừng); `server/src/decks/`, BullMQ + LibreOffice/Poppler/Sharp | PARTIAL (PPTX/failure fixtures, UAT; trang scan OCR bằng Tesseract + Claude từ Đợt 12) |
+| FR-03 | Duyệt slide | Lưới thumbnail theo Deck; ảnh qua `/v1/media`; `SlideViewer` toàn màn hình | PARTIAL (chưa cache ảnh offline) |
 | FR-04 | Capture theo ngữ cảnh, OCR on-device | `client/app/captures/new`, `vision-ocr`, outbox `capture_jobs`; `server/src/captures/` | IMPLEMENTED, chờ UAT |
 | FR-05 | Marks/ghi chú vùng `[0,1]` | Chỉ note | DEFERRED |
 | FR-06 | Khớp slide, bắt buộc chọn slide/`NONE` | Màn xác nhận (1 gợi ý + 3 lựa chọn), outbox offline; `server/src/slides/` | IMPLEMENTED, chờ đo top-1/top-3 |
 | FR-07 | Highlight | — | DEFERRED |
-| FR-08 | Sinh Card, kiểm quote, khử trùng | Processor `CARD_GENERATION` qua `LlmPort`; draft inbox tab Card | IMPLEMENTED, chờ đo tỉ lệ Accept |
-| FR-09 | Duyệt Card | `client/app/(tabs)/cards.tsx`; `PATCH /cards/{id}` | IMPLEMENTED, chờ UAT |
+| FR-08 | Sinh Card, kiểm quote, khử trùng | Processor `CARD_GENERATION` qua `LlmPort`; tab Thẻ ôn (Nháp) | IMPLEMENTED, chờ đo tỉ lệ Accept |
+| FR-09 | Duyệt Card | `client/app/(tabs)/cards.tsx` (Nháp / Đã duyệt, sửa, bỏ); `PATCH /cards/{id}` | IMPLEMENTED, chờ UAT |
 | FR-10 | AI provider (BYOK, Apple, hệ thống) | `client/app/ai-provider.tsx`; `/me/ai-provider`; `key-cipher.ts`, `url-guard.ts` | IMPLEMENTED, chờ thử key thật |
 | FR-11 | Probe rút gọn | Nút Kiểm tra; `POST /me/ai-provider/test` | PARTIAL (capability matrix hoãn) |
 | FR-12 | Fallback provider | `LlmPort` + adapter; chưa có chain | DEFERRED |
 | FR-13 | Quota/usage | Rate limit toàn cục, retry job; chưa có `AiUsage` | PARTIAL |
-| FR-14 | Lịch ôn 1/3/7/14 | `card_cache` + `card_review_outbox` (SQLite v9); `/cards/due`, `/reviews/sync` | IMPLEMENTED, chờ UAT offline→online, 2 thiết bị |
-| FR-15 | Phiên ôn (confidence, 3 giây, lật thẻ) | Tab Ôn tập | IMPLEMENTED, chờ UAT |
+| FR-14 | Lịch ôn 1/3/7/14 (giãn tới 365 ngày) | `card_cache` + `card_review_outbox` + `card_review_log` (SQLite v13–v14); `/cards/due`, `/reviews/sync` | IMPLEMENTED, chờ UAT offline→online, 2 thiết bị |
+| FR-15 | Phiên ôn (confidence, 3 giây, lật thẻ) | Tab Ôn tập (lọc theo môn, ôn tiếp sau 10 thẻ, luyện lại thẻ quên, ôn trước hạn) | IMPLEMENTED, chờ UAT |
 | FR-16 | Nhắc cục bộ | `refreshReviewReminder` | IMPLEMENTED, chờ UAT |
-| FR-17 | Heatmap | Heatmap v1 + labels; chưa aggregate `CardReview` | PARTIAL |
+| FR-17 | Heatmap | Lịch tháng ở Hôm nay (ôn thẻ + ảnh, theo nhật ký trên máy); màn Hiệu suất học | IMPLEMENTED, chờ UAT |
 | FR-18 | Publish Course Pack | Thay bằng chia sẻ môn học trong server (chỉ đọc, `/shared/*`) | REPLACED (Pack: DEFERRED) |
 | FR-19 | Import Course Pack | — | DEFERRED |
 | FR-20 | Báo cáo/gỡ Pack | Báo cáo vi phạm đã gỡ; host dùng `courseSharing` ở `/admin` | REPLACED |
@@ -251,8 +251,8 @@ Trạng thái: `IMPLEMENTED` (có code và test tự động; “chờ UAT/đo�
 
 | Hạng mục | Bằng chứng | Trạng thái |
 |---|---|---|
-| Expo + SQLite + file private | `client/src/db/database.ts`, `migrations.ts` (v7 Capture outbox, v8 confirm, v9 card/review outbox) | IMPLEMENTED |
-| Module server | `server/src/app.module.ts`: admin, ai, ai-provider, auth, captures, cards, courses, decks, jobs, shared, slides, storage, tutor, status, health | IMPLEMENTED |
+| Expo + SQLite + file private | `client/src/db/database.ts`, `migrations.ts` (v7 Capture outbox, v8 confirm, v9 card/review outbox, … v13 nhật ký ôn, v14 lịch giãn và ngày thi) | IMPLEMENTED |
+| Module server | `server/src/app.module.ts`: admin, ai, ai-provider, auth, captures, cards, courses, decks, jobs, shared, slides, storage (gồm `media`), tutor, status, health | IMPLEMENTED |
 | OpenAPI | `contracts/openapi.yaml` v0.3.0, mọi endpoint đã có implementation | IMPLEMENTED |
 | Redis/MinIO | `docker-compose.yml`, `jobs/processing-queue.service.ts`, StorageService; thiếu observability | PARTIAL |
 | Production deploy | `deploy/docker-compose.production.yml`, `server/Dockerfile`, `scripts/setup-server.sh`; trang `/status` + worker heartbeat; chưa chạy trên VPS thật | PARTIAL |

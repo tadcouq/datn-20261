@@ -228,7 +228,7 @@ trong `app.json`, xoá `client/ios` hoặc app khỏi simulator.
 
 ### 5.5 Phạm vi test được trên Simulator
 
-Test được: khởi động, routing, theme, SQLite migrations, Library/Review/Progress/Settings, đăng ký/login/refresh/
+Test được: khởi động, routing, theme, SQLite migrations, Hôm nay/Môn học/Chụp/Thẻ ôn/Ôn tập/Hiệu suất/AI/Cài đặt, thiết lập lần đầu, đăng ký/login/refresh/
 xoá tài khoản, restart app, SecureStore, local notifications, offline/online (tắt Server). Không thay được
 device UAT: Simulator không có camera vật lý (luồng Capture, permission, chất lượng ảnh phải test trên iPhone
 thật), background delivery của thông báo, hiệu năng I/O, low-storage, timezone và app lifecycle.
@@ -256,7 +256,6 @@ Biến `EXPO_PUBLIC_*` đóng vào bundle lúc build:
 ```bash
 export EXPO_PUBLIC_API_BASE_URL=http://localhost:3000/v1
 export EXPO_PUBLIC_APP_ENV=development
-export EXPO_PUBLIC_ENABLE_SOCIAL=true
 xcodebuild -workspace client/ios/StudySnap.xcworkspace -scheme StudySnap -configuration Release \
   -sdk iphonesimulator -destination id=<UDID> -derivedDataPath <dd> \
   CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= build
@@ -273,7 +272,9 @@ Kiểm tra nhanh bằng deep link:
 xcrun simctl openurl <UDID> studysnap://courses/new
 ```
 
-Các đường dẫn khác: `courses`, `courses/<id>`, `tutor/<id>`, `tutor/plan/<id>`.
+Các đường dẫn khác: `courses`, `courses/<id>`, `tutor/<id>`, `tutor/plan/<id>`, `performance`, `performance?courseId=<id>`, `ai`, `settings`, `developer-settings`. Màn `welcome`/`setup-ai` chỉ mở được theo trạng thái đăng nhập (nhóm route được bảo vệ).
+
+Simulator không có công cụ chạm tự động; chạm bằng AppleScript vào cửa sổ DeviceHub chỉ dùng khi không ai đang dùng máy (cú chạm có thể rơi vào cửa sổ khác).
 
 ### 6.2 IPA không ký
 
@@ -282,7 +283,6 @@ Dùng IP LAN của máy Server và tắt AI phía app:
 ```bash
 export EXPO_PUBLIC_API_BASE_URL=http://<LAN IP>:3000/v1
 export EXPO_PUBLIC_APP_ENV=development
-export EXPO_PUBLIC_ENABLE_SOCIAL=true
 export EXPO_PUBLIC_ENABLE_AI=false
 xcodebuild -workspace client/ios/StudySnap.xcworkspace -scheme StudySnap -configuration Release \
   -destination generic/platform=iOS -archivePath <a>.xcarchive \
@@ -350,12 +350,12 @@ docker compose config --quiet
 Khi báo lỗi API, cung cấp HTTP status, `error.code` và `traceId`; không gửi token,
 password, signed media URL hoặc nội dung ảnh.
 
-## 10. Dev mode trong ứng dụng
+## 10. Đổi máy chủ trong ứng dụng
 
-Mở **Cài đặt** ở đầu bất kỳ tab nào, mục **Dev mode**. Tính năng có cả trong bản release; URL mặc định vẫn
+Lần mở đầu, bước 2 của thiết lập (`/welcome`) nhập và kiểm tra địa chỉ máy chủ, kèm lời khuyên khi lỗi (Tailscale, HTTP bị iOS chặn, cùng Wi-Fi). Sau đó dùng **Cài đặt → Máy chủ** (công tắc **Dùng máy chủ khác**). Tính năng có cả trong bản release; URL mặc định vẫn
 là `EXPO_PUBLIC_API_BASE_URL` của bản build.
 
-1. Nhập URL API đầy đủ gồm prefix (ví dụ `http://192.168.1.10:3000/v1`); sửa ô URL sẽ tự bật Dev mode.
+1. Nhập URL API đầy đủ gồm prefix (ví dụ `http://192.168.1.10:3000/v1`); sửa ô URL sẽ tự bật tuỳ chọn này. Dùng được IP LAN, IP Tailscale `100.x` hoặc `https://<máy>.ts.net/v1` (`scripts/tailscale-https.sh`).
 2. **Kiểm tra kết nối** thử `/health/live` và `/health/ready` (độ trễ, thời điểm đo; chỉ phản hồi đúng
    envelope StudySnap mới tính là thành công; không gửi Authorization, không tự lưu).
 3. **Lưu và áp dụng**. Nếu URL đổi, app yêu cầu xác nhận đăng xuất; cache của tài khoản cũ bị xoá khi tài khoản
@@ -364,7 +364,7 @@ là `EXPO_PUBLIC_API_BASE_URL` của bản build.
 
 URL lưu trên thiết bị. Chỉ dùng máy chủ tin cậy vì đăng nhập sau khi đổi URL gửi thông tin tới máy đó.
 Điện thoại phải truy cập được IP của host Docker và cổng đã publish (không dùng hostname Compose hay
-localhost của máy tính). Server internet phải dùng HTTPS hợp lệ; Dev mode không vượt qua ATS: cấu hình iOS
+localhost của máy tính). Server internet phải dùng HTTPS hợp lệ; tuỳ chọn này không vượt qua ATS: cấu hình iOS
 hiện chỉ cho local networking, nên HTTP tuỳ ý có thể bị chặn trên bản release. Web còn cần CORS phía backend.
 
 ## 11. Web local

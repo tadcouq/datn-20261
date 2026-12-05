@@ -18,7 +18,8 @@ You start with no context, and the documents can lag behind the code. Establish 
 - Since 17/11/2026 the main working branch is `demo`. It holds the newest code (it was stacked on
   `dot10-tutor-runtimes`, which sits on `dot9-tutor-roadmap` and `v2-ai-test`). Confirm with `git log`.
   The `v2` branch stops before Đợt 7 and carries only a short summary for the owner
-  (`docs/progress.md`, `docs/features.md`).
+  (`docs/progress.md`, `docs/features.md`, on `v2` only). On `demo` the product overview for readers
+  outside the team is `docs/product-brief.md`.
 - When a document and the code disagree, the code and `git log` are right. Fix the document as part of
   your work.
 - Commit on `demo`. Do not open new branches by default. Make a short-lived branch off `demo` only when

@@ -14,8 +14,6 @@ mạnh của một sản phẩm edtech, và cả điểm yếu, thiếu sót, r�
 - **Không viết quá sự thật.** Phân biệt ba mức như `docs/status.md`: *có code và test tự động*; *đã chạy
   thật* (Docker, HTTP, Simulator, CLI thật); *chưa kiểm chứng* (iPhone thật, người dùng thật, số đo chất
   lượng). Sản phẩm **chưa** có khảo sát người dùng hay số đo hiệu quả học tập; đừng viết như thể đã có.
-- `README.md` trên `demo` hiện còn dấu xung đột gộp (`<<<<<<< Updated upstream`, commit `e83c753`); đừng
-  trích README làm nguồn cho tới khi được sửa.
 - **Sơ đồ trực quan** (HTML tương tác, không nằm trong git, ở thư mục `archify/` của checkout chính,
   dựng lại 05/12/2026): `studysnap-runtime-architecture.html` (kiến trúc runtime),
   `studysnap-database-erd.html` (17 bảng, sinh từ `server/prisma/schema.prisma`),
@@ -385,8 +383,7 @@ stateDiagram-v2
 
 **Lỗi đã biết (xem `docs/status.md` mục 5)**
 - Một test gia sư phụ thuộc thời gian thỉnh thoảng đỏ khi máy tải nặng; app có lần bị đăng xuất sau khi bị tắt
-  giữa chừng (nghi xoay refresh token); vài lỗi nhỏ của tiến trình gia sư (M1–M15) đang hoãn; README còn dấu
-  xung đột gộp.
+  giữa chừng (nghi xoay refresh token); vài lỗi nhỏ của tiến trình gia sư (M1–M15) đang hoãn.
 
 ## 9. Số liệu kỹ thuật (05/12/2026)
 
