@@ -3,7 +3,7 @@
 Tài liệu này mô tả StudySnap đủ chi tiết để một người (hoặc một agent) chưa từng mở mã nguồn viết được
 báo cáo đồ án quanh sản phẩm: bài toán, người dùng, chức năng, luồng sử dụng thực tế, kiến trúc, điểm
 mạnh của một sản phẩm edtech, và cả điểm yếu, thiếu sót, rủi ro. Viết ngày 05/12/2026 từ nhánh `demo`
-(commit `cc6f151`, hết Đợt 21).
+(commit `cc6f151`, hết Đợt 21); mục 6 (cơ chế gia sư) bổ sung 06/12/2026.
 
 ## 0. Cách dùng tài liệu này
 
@@ -199,6 +199,7 @@ Mỗi mục ghi màn hình/đường dẫn chính để tra mã. "Đợt" là đ
 - Runtime: **Claude CLI** hoặc **Codex CLI** tự host, chủ máy chủ chọn mặc định ở `/admin`. **Quyền hai tầng**:
   chủ máy chủ mở cho thành viên, mỗi thành viên tự bật. Chạy trên máy chủ, không chạy trên iPhone, không dùng
   khoá API của người học. Giao diện gọi là "Claude Agent (server)".
+- Cơ chế chi tiết, trí nhớ, cách cá nhân hoá và so sánh với việc chỉ dùng chat AI: **mục 6**.
 
 ### 5.10 Màn "AI" — một chỗ cho mọi việc AI làm (Đợt 18)
 | Việc | Lựa chọn | Dữ liệu rời máy |
@@ -227,7 +228,237 @@ Mỗi mục ghi màn hình/đường dẫn chính để tra mã. "Đợt" là đ
 - Ảnh slide qua liên kết ký HMAC sống 300 giây. Cảnh báo rõ khi dùng DeepSeek (máy chủ đặt tại Trung Quốc) và khi
   dùng gói thuê bao cá nhân của nhà cung cấp AI để phục vụ người khác.
 
-## 6. Luồng sử dụng thực tế (use case)
+## 6. Gia sư AI: cơ chế, trí nhớ và khác biệt so với chỉ dùng chat AI
+
+Mục này viết từ mã nguồn (`server/src/tutor/`, `server/src/ai/claude-cli/`, `server/src/ai/codex-cli/`,
+`client/app/tutor/`). Mỗi khẳng định có chỗ tra ở cuối đoạn. Phân biệt rõ hai loại cơ chế: **máy chủ cưỡng chế**
+(code từ chối lời gọi sai, có test) và **model được hướng dẫn** (viết trong prompt `server/src/tutor/prompts/*.md`,
+model làm theo nhưng không có gì bảo đảm). Khi viết báo cáo, đừng gán loại thứ hai là "hệ thống đảm bảo".
+
+### 6.1 Ý tưởng cốt lõi: model ngôn ngữ trong một khung sư phạm
+
+Một ứng dụng chat AI (ChatGPT, Claude, Gemini…) là một ô hội thoại tự do: người học hỏi gì, model trả lời nấy,
+model tự quyết dạy thế nào và không có gì kiểm tra nó đã dạy đúng tài liệu hay đã kiểm tra người học chưa.
+
+Gia sư StudySnap đảo vai: **gia sư dẫn buổi học, người học trả lời**. Model không được viết thẳng cho người học;
+mọi thứ người học thấy đi qua **9 công cụ** có schema chặt (`server/src/tutor/tool-schemas.ts`), và máy chủ kiểm
+từng lời gọi trước khi chuyển tới app:
+
+| Công cụ | Pha | Chờ người học | Máy chủ kiểm gì |
+|---|---|---|---|
+| `probe` | Thăm dò | Có | Đúng pha; câu trắc nghiệm phải có 2–5 lựa chọn |
+| `probe_done` | Thăm dò → Điều kiện | Không | Tóm tắt `known` (đã biết) và `gaps` (lỗ hổng) |
+| `ask_pref` | Điều kiện học | Có | Đúng pha; **tối đa 4 câu** |
+| `prefs_done` | Điều kiện → Kế hoạch | Không | Thời lượng 5–240 phút, độ sâu `overview/standard/deep`, kiểu câu hỏi `choice/free/mixed`; lưu vào buổi |
+| `plan_init` | Kế hoạch | Không | Phải có điều kiện học trước; **lộ trình là DAG**: 1–16 bước, khoá không trùng, phụ thuộc tồn tại, **không có vòng**, có bước mục tiêu |
+| `explain` | Dạy | Không | Bước phải nằm trong kế hoạch; **mọi nguồn `slide:N`/`capture:N` phải có thật trong tài liệu buổi** |
+| `quiz` (`predict`/`check`) | Dạy | Có | Bước phải có trong kế hoạch; **đáp án `answerKey` bị cắt khỏi dữ liệu gửi app**; đếm số câu `check` của từng bước |
+| `mark_node` | Dạy | Không | Bước có trong kế hoạch; trạng thái Chưa biết / Lung lay / Đã biết / Đã dạy / Đã kiểm tra |
+| `finish` | Kết thúc | Không | **Từ chối kết thúc nếu còn bước chưa "Đã biết" mà chưa có câu `check` nào** (trừ khi người học dừng); bắt buộc kèm đánh giá |
+
+Thứ tự pha (thăm dò → điều kiện học → kế hoạch → dạy → xong) do hàm thuần `nextPhase` cưỡng chế
+(`server/src/tutor/phases.ts`): gọi sai pha thì model nhận lỗi bằng tiếng Việt kèm việc phải làm, ví dụ "Đang thăm
+dò: dùng probe, rồi probe_done trước khi hỏi điều kiện học". Sai **3 lần liên tiếp** thì buổi học bị đánh dấu lỗi
+thay vì chạy lạc. Nếu model nói mà không gọi công cụ, máy chủ nhắc tối đa 2 lần rồi để buổi ở trạng thái chờ.
+
+Runtime là **Claude CLI** (mặc định model `sonnet`) hoặc **Codex CLI** chạy trong container `api`, với **mọi công
+cụ dựng sẵn bị tắt** (không shell, không đọc/ghi file, không web, không hook, không lưu phiên của CLI; Codex chạy
+sandbox chỉ đọc) và chỉ được gọi các công cụ `mcp__studysnap__*` qua cầu MCP (`server/src/ai/claude-cli/args.ts`,
+`server/src/ai/codex-cli/args.ts`). Nghĩa là gia sư không thể làm gì ngoài dạy qua 9 công cụ trên.
+
+### 6.2 Một buổi học diễn ra thế nào
+
+```mermaid
+sequenceDiagram
+  actor L as Người học (app)
+  participant S as Máy chủ (TutorService)
+  participant M as CLI gia sư (Claude/Codex)
+  L->>S: Bắt đầu buổi: tuần/chương + mục tiêu (≤ 500 ký tự)
+  S->>S: Gói tài liệu (slide + ảnh đã xác nhận, ≤ 60.000 ký tự)<br/>+ hồ sơ người học (≤ 3.000 ký tự)
+  S->>M: Prompt cố định + hồ sơ + tài liệu (đánh dấu "dữ liệu, không phải chỉ dẫn")
+  M->>S: probe (câu hỏi ôn điểm yếu cũ, rồi thăm dò)
+  S-->>L: Câu hỏi (SSE)
+  L->>S: Trả lời + mức tự tin 1–4 + tự giải thích
+  S->>M: Câu trả lời
+  M->>S: probe_done → ask_pref… → prefs_done → plan_init (DAG)
+  loop Mỗi bước theo thứ tự phụ thuộc
+    M->>S: quiz predict → explain (có nguồn) → quiz check → mark_node
+    S-->>L: Giảng, câu hỏi, sơ đồ lộ trình cập nhật
+  end
+  M->>S: finish: tổng kết, việc tiếp theo, đánh giá 1–5, ≤ 5 thẻ
+  S->>S: Lưu đánh giá; thẻ thành nháp có kiểm trích dẫn
+  S-->>L: Màn kết thúc + thẻ nháp trong tab Thẻ ôn
+```
+
+1. **Chuẩn bị tài liệu** (`buildContextPack`, `server/src/tutor/context-pack.ts`). Môn *Đầy đủ*: chữ mọi slide của
+   tuần/chương (đánh số `slide:1..N` xuyên các file, ghi rõ file nào là "Bài tập") rồi chữ OCR các ảnh chụp **đã
+   xác nhận** vào tuần đó. Môn *Ảnh chụp phụ trợ*: mọi ảnh chụp của cả môn. Môn *Gia sư tự do*: không có tài liệu;
+   prompt đổi sang "dạy bằng kiến thức chung, không trích dẫn, nói rõ khi không chắc". Gói cắt ở ranh giới một
+   slide/ảnh khi vượt `TUTOR_CONTEXT_MAX_CHARS` (mặc định 60.000 ký tự); danh sách nguồn hợp lệ chỉ gồm phần
+   được đưa vào, nên gia sư không thể trích một slide bị cắt.
+2. **Thăm dò thích nghi** (prompt `10-probe.md`): tối đa 5 câu, mỗi câu một ý hẹp; bắt đầu từ ý gần mục tiêu
+   nhất; trả lời đúng và chắc thì không hỏi lại các ý nền, sai hoặc tự tin thấp thì lùi về ý nền hơn. Không giảng,
+   không nói đáp án trong pha này.
+3. **Hỏi điều kiện học** (`15-prefs.md`): thời lượng, độ sâu, thi hay hiểu, kiểu câu hỏi; bỏ câu người học đã nói.
+4. **Lập lộ trình** (`20-plan.md`): các bước từ chỗ người học đang đứng tới mục tiêu, số bước và số câu kiểm tra
+   mỗi bước (`quizTarget` 1–3) vừa với thời lượng và độ sâu đã chọn; bước đã chắc khi thăm dò được bỏ qua hoặc
+   đánh dấu "Đã biết". Lộ trình hiện thành sơ đồ node trên app.
+5. **Dạy từng bước** (`30-teach.md`): cho đoán trước (`predict`, kích hoạt kiến thức cũ) → giảng ngắn, dựa trên
+   điều người học vừa nói, một ví dụ, trích nguồn → câu `check` đòi vận dụng, không chỉ nhắc định nghĩa → nếu sai,
+   tự tin thấp hoặc phần tự giải thích lộ hiểu nhầm: chỉ ra chỗ nhầm, **giảng lại theo cách khác**, kiểm tra lại;
+   không đi tiếp khi nền chưa vững.
+6. **Kết thúc**: gia sư gọi `finish` khi bước mục tiêu đạt "Đã kiểm tra", hoặc khi người học bấm dừng (máy chủ báo
+   gia sư dừng ngay và cho **90 giây** để đánh giá phần đã học; quá hạn thì đóng buổi không có đánh giá).
+
+**Câu trả lời của người học** không chỉ là đáp án: app cho chọn mức tự tin **Đoán / Hơi chắc / Khá chắc / Chắc
+chắn** và gõ phần **tự giải thích** (tối đa 4.000 ký tự mỗi phần, `TutorAnswerDto`). Prompt yêu cầu gia sư đọc kỹ
+phần này vì nó cho biết người học nghĩ gì, không chỉ đúng hay sai. Đây là điểm sư phạm khác với chat: "đúng nhưng
+đoán bừa" và "sai vì hiểu nhầm X" được xử lý khác nhau.
+
+**Bền bỉ**: mọi sự kiện của buổi (câu hỏi, câu trả lời, lời giảng, đổi pha, lỗi) được lưu vào bảng `tutor_events`
+theo số thứ tự. App mất mạng hay bị tắt thì mở lại và nhận tiếp từ sự kiện cuối đã thấy. Tiến trình CLI chết (quá
+5 phút một lượt, rảnh 10 phút, máy chủ khởi động lại, lỗi) thì nút **Tiếp tục** dựng tiến trình mới và **phát lại
+toàn bộ nhật ký** để gia sư tiếp tục đúng chỗ, không hỏi lại câu đã trả lời. Máy chủ mất đăng nhập CLI thì buổi báo
+lỗi "Server mất đăng nhập…" và runtime chuyển sang cần đăng nhập lại ở `/admin`. Token và chi phí được ghi theo từng buổi (hiện ở `/admin`).
+
+### 6.3 Gia sư ghi nhớ gì, và bằng cách nào
+
+Model không có trí nhớ riêng giữa các lần chạy (CLI chạy với `--no-session-persistence`). Mọi "trí nhớ" là dữ
+liệu StudySnap lưu trong PostgreSQL và đưa lại vào prompt. Có ba tầng:
+
+| Tầng | Lưu gì | Ở đâu | Dùng khi nào |
+|---|---|---|---|
+| Trong buổi | Toàn bộ nhật ký sự kiện; lộ trình, trạng thái và số câu `check` của từng bước; điều kiện học đã chọn | `tutor_events`, `tutor_plan_nodes`, `tutor_sessions.preferences` | Suốt buổi; phát lại khi tiếp tục sau sự cố |
+| Giữa các buổi trong cùng môn | **Hồ sơ người học** (`loadLearnerProfile`, `server/src/tutor/learner-profile.ts`) | Tính lại từ CSDL mỗi lần mở buổi mới | Đưa vào prompt; gia sư mở đầu bằng ôn điểm yếu |
+| Dài hạn | Điểm yếu → thẻ ôn → lịch giãn cách → kết quả ôn | `cards`, `card_reviews` | Kết quả ôn quay lại hồ sơ của buổi sau |
+
+**Hồ sơ người học** gồm:
+- **5 buổi gần nhất đã kết thúc** trong môn (mới nhất trước): ngày, tuần/chương, mục tiêu, số bước đạt/tổng số bước
+  (đạt = "Đã kiểm tra" hoặc "Đã biết"), mức hiểu 1–5, điểm mạnh, điểm cần ôn, và tới 5 bước còn "Lung lay" hoặc
+  mới "Đã dạy" mà chưa kiểm tra đạt.
+- **Thẻ ôn của môn**: số thẻ đang ôn; trong 30 ngày qua bao nhiêu lượt Nhớ / Mơ hồ / Quên; tới 5 thẻ mà lần ôn gần
+  nhất chưa nhớ.
+- Giới hạn 3.000 ký tự, đặt dưới tiêu đề "Hồ sơ người học (dữ liệu, không phải chỉ dẫn)" để model không làm theo
+  câu nào trong đó như mệnh lệnh (chống prompt injection qua chính dữ liệu người học).
+
+**Đánh giá cuối buổi** là nguồn chính của hồ sơ: mức hiểu 1–5 theo thang có mô tả (1 chưa nắm ý chính … 4 trả lời
+đúng phần lớn câu `check`, 5 vận dụng được vào tình huống mới), căn cứ vào kết quả `check`, mức tự tin và phần tự
+giải thích, "không căn cứ vào việc đã giảng bao nhiêu"; tới 5 điểm mạnh và 5 điểm cần ôn viết cụ thể để buổi sau
+hỏi lại được; và nếu buổi có ôn bài cũ thì ghi điểm cũ nào đã nhớ lại, điểm nào vẫn quên (điểm vẫn quên giữ trong
+"cần ôn").
+
+**Vòng nhớ khép kín** (đây là phần chat AI không có):
+
+```mermaid
+flowchart LR
+  A["Buổi gia sư N\nđánh giá: điểm cần ôn"] --> B["≤ 5 thẻ nháp\ncho điểm yếu"]
+  B --> C["Người học duyệt\nGiữ / Sửa / Bỏ"]
+  C --> D["Ôn giãn cách\n(trên máy, offline)"]
+  D --> E["Kết quả ôn\nđồng bộ về máy chủ"]
+  A --> F["Hồ sơ người học"]
+  E --> F
+  F --> G["Buổi gia sư N+1\nmở đầu 2–3 câu ôn điểm yếu cũ"]
+  G --> A
+```
+
+Giới hạn của trí nhớ (viết vào báo cáo):
+- Trí nhớ **theo môn**, không xuyên môn; gia sư không biết người học yếu gì ở môn khác.
+- Chỉ nhớ **bản tóm tắt** (đánh giá, trạng thái bước), không nhớ lời giảng hay hội thoại của buổi cũ.
+- Chỉ 5 buổi gần nhất đã kết thúc; buổi bỏ dở không có đánh giá nên không đóng góp điểm mạnh/yếu.
+- Điều kiện học (thời lượng, độ sâu) lưu theo buổi, **không mang sang buổi sau**: mỗi buổi gia sư hỏi lại.
+- Kết quả ôn chỉ vào hồ sơ khi app đã đồng bộ lên máy chủ; lượt ôn offline chưa đồng bộ thì gia sư chưa thấy.
+- Gia sư không biết ngày thi của môn và không đọc lịch ôn sắp tới.
+- Mức hiểu 1–5 là **model tự chấm**, chưa được đối chiếu với kết quả thi hay giáo viên.
+
+### 6.4 Gia sư tối ưu nội dung giảng cho từng người như thế nào
+
+| Cơ chế cá nhân hoá | Ai bảo đảm |
+|---|---|
+| Chỉ dạy trong tài liệu của tuần/chương (hoặc kiến thức nền cần để hiểu nó), trích `slide:N`/`capture:N` | Nguồn có thật: **máy chủ**. "Chỉ dạy trong tài liệu": prompt |
+| Thăm dò thích nghi, bỏ ý nền đã chắc, lùi về ý nền khi sai | Prompt |
+| Lộ trình bắt đầu từ chỗ người học đang đứng, bỏ bước đã biết | DAG hợp lệ: **máy chủ**. Chọn bước: prompt |
+| Số bước, số câu kiểm tra, kiểu câu hỏi theo thời lượng/độ sâu/kiểu người học chọn | Prompt (máy chủ lưu và đếm `quizTarget`) |
+| Không kết thúc khi còn bước chưa được kiểm tra | **Máy chủ** |
+| Giảng lại theo cách khác khi sai, tự tin thấp hoặc tự giải thích lộ hiểu nhầm | Prompt |
+| Mở đầu bằng 2–3 câu ôn điểm yếu cũ, ưu tiên điểm liên quan mục tiêu hôm nay; điểm cũ còn yếu đưa vào lộ trình | Dữ liệu hồ sơ: **máy chủ**. Chọn câu hỏi: prompt |
+| Thẻ chỉ viết cho điểm yếu, không viết cho điều đã vững; mỗi thẻ một ý | Prompt |
+| Trích dẫn trong thẻ phải khớp nguyên văn nguồn, thẻ trùng mặt trước với thẻ có sẵn của tuần bị bỏ, thẻ luôn là nháp | **Máy chủ** (`writeTutorCards`, dùng chung bộ kiểm `finalizeCards` với thẻ AI khác; trích dẫn không khớp bị đánh dấu `SUSPECT`) |
+| Đáp án câu kiểm tra không lộ ra app trước khi người học trả lời | **Máy chủ** (`publicView`) |
+
+### 6.5 Độ phủ của gia sư trong tiến trình học
+
+| Giai đoạn học | Gia sư tham gia thế nào |
+|---|---|
+| Thu thập tài liệu (slide, ảnh chụp) | Gián tiếp: gia sư dạy từ đúng slide của tuần/chương và ảnh người học **đã xác nhận** gắn vào đó; tài liệu càng đầy đủ, buổi học càng bám bài |
+| Hiểu bài mới | Trực tiếp: thăm dò → lộ trình → giảng → kiểm tra |
+| Ghi nhớ | Viết thẻ nháp cho điểm yếu, đưa vào cùng lịch ôn giãn cách với thẻ khác |
+| Ôn và tự kiểm tra | Kết quả ôn (thẻ hay quên) quay lại làm đầu vào cho buổi sau |
+| Theo dõi tiến bộ | Màn **Hiệu suất học** theo môn: số buổi, mức hiểu qua các buổi ("2/5 → 4/5"), điểm cần ôn, % lộ trình đã kiểm tra; `/admin` xem lại sơ đồ lộ trình từng buổi |
+| Quay lại sau gián đoạn | Màn **Hôm nay** nhắc "buổi gia sư đang dở"; buổi tiếp tục được sau sự cố |
+| Trước thi | Người học tự mở buổi cho chương yếu (UC-07); gia sư **không** tự biết ngày thi |
+
+Phần gia sư **không phủ**: không chạy khi offline (cần máy chủ); không tự chủ động mở buổi hay nhắc học (chỉ
+"buổi đang dở"); không nhìn ảnh, chỉ đọc chữ OCR (công thức, hình vẽ, sơ đồ trong ảnh có thể mất); không chấm bài
+nộp hay bài tập dài; không theo dõi xuyên môn.
+
+### 6.6 So sánh với việc chỉ dùng chat AI để học và ôn
+
+So sánh với cách dùng phổ biến: mở một ứng dụng chat AI chung, dán/tải slide lên, hỏi giải thích và nhờ ra câu
+hỏi ôn. (So theo cách dùng điển hình, không theo số liệu của sản phẩm cụ thể; một số ứng dụng chat có chế độ học,
+dự án hay bộ nhớ riêng, nên trong báo cáo hãy nêu đúng phiên bản đem ra so.)
+
+| Khía cạnh | Chỉ dùng chat AI | Gia sư StudySnap |
+|---|---|---|
+| Ai dẫn buổi học | Người học phải biết hỏi gì, theo thứ tự nào | Gia sư dẫn: thăm dò → lộ trình → dạy → kiểm tra |
+| Điểm xuất phát | Model giả định trình độ, thường giảng từ đầu | Thăm dò trước để tìm chỗ hiểu biết dừng lại |
+| Nguồn kiến thức | Tri thức chung của model, hoặc file người học tự dán mỗi lần | Tự động lấy đúng slide + ảnh đã xác nhận của tuần/chương |
+| Trích dẫn | Có thể bịa, không ai kiểm | Máy chủ từ chối nguồn không có trong tài liệu; trích dẫn trong thẻ được đối chiếu nguyên văn |
+| Kiểm tra hiểu | Tuỳ người học có yêu cầu không; model dễ "khen" và đi tiếp | Mỗi bước có câu `check`; máy chủ không cho kết thúc khi còn bước chưa kiểm tra |
+| Đáp án | Thường lộ ngay trong cùng câu trả lời | Đáp án ẩn với app, người học phải tự trả lời trước |
+| Mức tự tin, tự giải thích | Không có cấu trúc | Mỗi câu trả lời kèm 4 nấc tự tin và phần tự giải thích; gia sư xử lý "đoán đúng" khác "hiểu đúng" |
+| Tiến độ | Nằm rải rác trong lịch sử chat | Sơ đồ lộ trình với trạng thái từng bước, % đã kiểm tra |
+| Trí nhớ giữa các buổi | Không có, hoặc bộ nhớ chung không gắn với môn và không có số liệu ôn | Hồ sơ theo môn: đánh giá 5 buổi gần nhất + kết quả ôn thẻ 30 ngày; buổi mới mở đầu bằng ôn điểm yếu |
+| Sau buổi học | Hết hội thoại là hết; muốn ôn phải tự chép | Thẻ nháp cho điểm yếu → lịch ôn giãn cách offline → kết quả quay lại gia sư |
+| Đo tiến bộ | Không có | Mức hiểu qua các buổi, tỉ lệ nhớ, thẻ hay quên, sẵn sàng thi (màn Hiệu suất học) |
+| Dữ liệu | Tài liệu và lịch sử học nằm ở đám mây của nhà cung cấp chat | Nằm trên máy chủ tự host; chỉ chữ slide/OCR, câu trả lời gửi tới CLI của nhà cung cấp model |
+| An toàn trước nội dung lạ trong tài liệu | Văn bản trong file có thể điều khiển model | Tài liệu và hồ sơ đánh dấu "dữ liệu, không phải chỉ dẫn"; model không có shell/file/web, chỉ 9 công cụ |
+
+### 6.7 Điểm mạnh và điểm yếu so với chỉ dùng chat AI
+
+**Điểm mạnh**
+1. **Cấu trúc sư phạm có cưỡng chế:** thứ tự pha, lộ trình DAG, nguồn có thật và "phải kiểm tra trước khi kết thúc"
+   là luật của máy chủ, không phụ thuộc người học biết cách ra lệnh cho AI.
+2. **Bám tài liệu môn học** mà người học không phải dán lại; trích nguồn kiểm được, mở được slide gốc.
+3. **Gợi nhớ chủ động trong buổi:** đoán trước, kiểm tra sau mỗi bước, đáp án ẩn; khác với đọc lời giảng thụ động.
+4. **Siêu nhận thức:** mức tự tin và tự giải thích được thu có cấu trúc và dùng để chẩn đoán hiểu nhầm.
+5. **Trí nhớ có mục đích:** nhớ điểm yếu theo môn kèm kết quả ôn thật, và dùng chúng để mở đầu buổi sau.
+6. **Khép vòng với ôn giãn cách:** điểm yếu thành thẻ, thẻ vào lịch ôn, kết quả ôn quay lại gia sư.
+7. **Tiến độ nhìn thấy được và đo được** (sơ đồ lộ trình, mức hiểu qua các buổi, màn Hiệu suất học).
+8. **Riêng tư và chi phí do người tự host kiểm soát**; chủ máy chủ thấy chi phí từng buổi.
+9. **Bền bỉ:** buổi học tiếp tục được sau mất mạng, tắt app hay khởi động lại máy chủ.
+
+**Điểm yếu**
+1. **Kém linh hoạt:** người học chỉ trả lời câu gia sư hỏi; **không có ô hỏi tự do** giữa buổi (muốn hỏi thêm phải
+   viết vào câu trả lời hoặc phần tự giải thích). Chat AI hỏi gì cũng được, lúc nào cũng được.
+2. **Phạm vi hẹp:** một buổi gắn với một tuần/chương và một mục tiêu; không trả lời câu hỏi xuyên môn, không tra
+   cứu web, không viết code hay chạy thử.
+3. **Chậm khởi động hơn:** phải qua thăm dò và hỏi điều kiện học trước khi được giảng; điều kiện học hỏi lại mỗi buổi.
+   Với một câu hỏi nhanh, chat AI hiệu quả hơn.
+4. **Chỉ đọc chữ:** không thấy ảnh, công thức hay hình vẽ như chat AI đa phương thức; chất lượng phụ thuộc OCR và
+   bị cắt ở 60.000 ký tự tài liệu mỗi buổi.
+5. **Cá nhân hoá phần lớn nằm ở prompt:** thăm dò thích nghi, giảng lại theo cách khác, chọn điểm ôn là model được
+   hướng dẫn, không được bảo đảm; mức hiểu 1–5 do model tự chấm.
+6. **Cần máy chủ và CLI đã đăng nhập:** không offline, phụ thuộc nhà cung cấp Claude/Codex; dùng gói thuê bao cá nhân
+   cho người khác có rủi ro điều khoản (mục 9).
+7. **Chưa có số đo:** chưa có bằng chứng thực nghiệm rằng học với gia sư tốt hơn học bằng chat AI; chưa đo chất
+   lượng giảng, độ đúng của đánh giá 1–5 hay tỉ lệ thẻ gia sư được giữ. Đề xuất đo ở mục 12.
+
+**Trạng thái kiểm chứng của mục này** (theo `docs/status.md`): luật pha, kiểm DAG, kiểm nguồn, chặn kết thúc, hồ sơ
+người học, thẻ từ gia sư và ẩn đáp án **có code và test tự động** (`server/src/tutor/*.test.ts`). Buổi học thật với
+Claude CLI, gồm mở đầu bằng ôn điểm yếu của buổi trước, **đã chạy thật** (Đợt 11). Hiệu quả học tập, chất lượng
+giảng và mức độ cá nhân hoá thực tế **chưa kiểm chứng**.
+
+## 7. Luồng sử dụng thực tế (use case)
 
 Mỗi use case: tác nhân, tiền điều kiện, luồng chính, luồng phụ/ngoại lệ, kết quả, giá trị học tập.
 
@@ -325,7 +556,7 @@ stateDiagram-v2
 | T5 | Buổi gia sư 25 phút cho chương khó | Gia sư, lộ trình node, thẻ từ gia sư |
 | CN | Xem tiến bộ, đặt mục tiêu tuần sau | Hiệu suất học, lịch tháng |
 
-## 7. Điểm mạnh (góc nhìn sản phẩm edtech)
+## 8. Điểm mạnh (góc nhìn sản phẩm edtech)
 
 1. **Dựa trên khoa học học tập:** ôn giãn cách, gợi nhớ chủ động (thẻ hỏi–đáp, tự chấm), siêu nhận thức (chọn
    mức chắc chắn trước khi lật, chỉ số "tự đánh giá đúng"), học có hướng dẫn (gia sư thăm dò → lộ trình → kiểm tra).
@@ -348,7 +579,7 @@ stateDiagram-v2
 10. **Mở rộng được:** registry runtime gia sư (Claude/Codex, thêm runtime mới), cổng LLM với adapter nhiều provider,
     ba loại môn cho ba kiểu học.
 
-## 8. Điểm yếu, thiếu sót, rủi ro (cần viết trung thực trong báo cáo)
+## 9. Điểm yếu, thiếu sót, rủi ro (cần viết trung thực trong báo cáo)
 
 **Phạm vi và nền tảng**
 - Chỉ iPhone (iOS 16.4+); không có Android, không có web cho người học. AI trên máy cần iOS 26+ (Apple
@@ -385,7 +616,7 @@ stateDiagram-v2
 - Một test gia sư phụ thuộc thời gian thỉnh thoảng đỏ khi máy tải nặng; app có lần bị đăng xuất sau khi bị tắt
   giữa chừng (nghi xoay refresh token); vài lỗi nhỏ của tiến trình gia sư (M1–M15) đang hoãn.
 
-## 9. Số liệu kỹ thuật (05/12/2026)
+## 10. Số liệu kỹ thuật (05/12/2026)
 
 | Mục | Giá trị |
 |---|---|
@@ -397,7 +628,7 @@ stateDiagram-v2
 | Đồ thị mã nguồn | 451 file, 3.140 node, 6.979 cạnh |
 | Quyết định sản phẩm | 15 quyết định D-xx trong `docs/architecture.md` §1.2 |
 
-## 10. Lịch sử phát triển (rút gọn)
+## 11. Lịch sử phát triển (rút gọn)
 
 | Đợt | Nội dung chính |
 |---|---|
@@ -420,24 +651,24 @@ stateDiagram-v2
 
 (Số hiệu đợt 4–10 gộp; chi tiết từng đợt ở `docs/status.md` mục 4.)
 
-## 11. Gợi ý khi viết báo cáo đồ án
+## 12. Gợi ý khi viết báo cáo đồ án
 
 - **Chương bài toán và cơ sở lý thuyết:** spacing effect, testing effect, metacognition/calibration, intelligent
   tutoring systems, privacy-by-design, offline-first; đặt StudySnap cạnh Anki, Quizlet, các trợ lý ghi chú/AI học
   tập (chỉ so sánh theo tính năng công khai, không khẳng định số liệu của sản phẩm khác).
-- **Chương phân tích thiết kế:** use case mục 6, quyết định D-xx (vì sao không tự gắn slide, vì sao thẻ AI là nháp,
+- **Chương phân tích thiết kế:** use case mục 7, quyết định D-xx (vì sao không tự gắn slide, vì sao thẻ AI là nháp,
   vì sao tự host), ERD 17 bảng, sơ đồ kiến trúc và luồng dữ liệu (archify), hợp đồng OpenAPI.
 - **Chương triển khai:** client offline-first (SQLite + outbox), worker ingest, cổng LLM nhiều provider, runtime gia
   sư qua CLI + MCP, bảo mật khoá và SSRF, web quản trị.
-- **Chương kiểm thử:** test tự động (số liệu mục 9), kiểm chứng chạy thật theo `docs/status.md` (Docker, HTTP,
+- **Chương kiểm thử:** test tự động (số liệu mục 10), kiểm chứng chạy thật theo `docs/status.md` (Docker, HTTP,
   Simulator, CLI thật), ảnh chụp màn hình; nói rõ phần chưa kiểm chứng.
 - **Chương đánh giá (đề xuất nếu còn thời gian):** UAT 5–10 sinh viên trong 2 tuần; đo Accept rate thẻ AI, độ chính
   xác khớp slide top-1/top-3 trên tập ảnh thật (đã có script `match-eval`), tỉ lệ nhớ theo tuần, thời gian từ chụp
   tới có thẻ, mức hài lòng (SUS); so sánh nhóm có/không gia sư nếu được.
-- **Chương hạn chế và hướng phát triển:** mục 8 + Android/web, FSRS, đồng bộ lịch sử ôn từ máy chủ, chấm điểm tự
+- **Chương hạn chế và hướng phát triển:** mục 9 + mục 6.7 + Android/web, FSRS, đồng bộ lịch sử ôn từ máy chủ, chấm điểm tự
   luận, cộng tác nhóm, triển khai một máy chủ chung cho lớp học với khoá API hợp lệ.
 
-## 12. Phụ lục — bản đồ màn hình và mã nguồn
+## 13. Phụ lục — bản đồ màn hình và mã nguồn
 
 | Màn hình | Route | File chính |
 |---|---|---|
