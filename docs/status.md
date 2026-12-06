@@ -4,7 +4,7 @@ Cập nhật gần nhất: **05/12/2026**, `demo` hết Đợt 21. `demo` là nh
 
 Tài liệu liên quan: [hồ sơ sản phẩm cho báo cáo](product-brief.md), [README](../README.md), [kiến trúc](architecture.md), [phát triển](development.md), [triển khai](deployment.md). Nhật ký kiểm chứng chi tiết của từng đợt (tên IPA, IP, số đo từng lệnh) nằm trong lịch sử git của file này trước 05/12/2026.
 
-**Sơ đồ Archify** (không đưa vào git): `archify/` ở checkout chính, dựng lại 05/12/2026 bằng Archify 3.3.4 từ candidate `archify/src-20261205/` — `studysnap-runtime-architecture.html`, `studysnap-database-erd.html` (sinh từ `schema.prisma`), `studysnap-db-dataflow.html`, `studysnap-user-journey.html`; bản cũ ở `archify/old-20261123/`, `archify/old-20261117/`. Sau khi đổi Prisma schema, sinh lại ERD bằng `prisma_erd.py`/`erd_candidate.py` trong thư mục candidate rồi chạy `finalize`.
+**Sơ đồ Archify** (không đưa vào git): `archify/` ở checkout chính, dựng 05/12/2026 bằng Archify 3.3.4; chỉ giữ bốn file kết quả — `studysnap-runtime-architecture.html`, `studysnap-database-erd.html` (sinh từ `schema.prisma`), `studysnap-db-dataflow.html`, `studysnap-user-journey.html`. Bản cũ, thư mục candidate và file trung gian đã xoá 06/12/2026; sau khi đổi Prisma schema, dựng lại bằng skill `archify` từ đầu.
 
 **Graphify (05/12/2026): hiện hành (code-only).** Graph ở `graphify-out/` của checkout chính, dựng bằng `graphify update .` từ `demo` @ `cc6f151`: 451 file, 3.140 node, 6.979 cạnh, 125 cộng đồng. Phần tài liệu chưa vào graph (`/graphify . --update`, tốn token LLM, chủ dự án quyết định). `.claude/graphify-out-dot12/`, `.claude/graphify-out-dot10/` là graph cũ. Quy tắc dùng: [agent-rules](agent-rules.md) mục 6.
 

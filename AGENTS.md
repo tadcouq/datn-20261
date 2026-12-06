@@ -15,11 +15,10 @@ You start with no context, and the documents can lag behind the code. Establish 
 - Read `docs/status.md` first. It holds the current state, what has been verified, the assumptions that
   wait for the owner, the history by batch ("Đợt") and the known bugs. Then read
   `docs/architecture.md`, `docs/development.md` or `docs/deployment.md` as the task needs.
-- Since 17/11/2026 the main working branch is `demo`. It holds the newest code (it was stacked on
-  `dot10-tutor-runtimes`, which sits on `dot9-tutor-roadmap` and `v2-ai-test`). Confirm with `git log`.
-  The `v2` branch stops before Đợt 7 and carries only a short summary for the owner
-  (`docs/progress.md`, `docs/features.md`, on `v2` only). On `demo` the product overview for readers
-  outside the team is `docs/product-brief.md`.
+- Since 17/11/2026 the main working branch is `demo`; `main` mirrors it. Since 06/12/2026 these are the
+  only two branches; the older ones (`v2`, `dot10-tutor-runtimes`, the `worktree-*` branches) were
+  merged and deleted. Confirm with `git log`. The product overview for readers outside the team is
+  `docs/product-brief.md`.
 - When a document and the code disagree, the code and `git log` are right. Fix the document as part of
   your work.
 - Commit on `demo`. Do not open new branches by default. Make a short-lived branch off `demo` only when
@@ -130,7 +129,7 @@ The next agent knows only what is written down.
 - Update `docs/status.md` when a batch lands: current state, the new test counts, what was verified
   and where, what was not, new assumptions, and a short entry in the history by batch. Update
   `docs/architecture.md`, `docs/development.md` or `docs/deployment.md` when behaviour, commands or
-  configuration changed. Tell the owner what to refresh in their summary on `v2`.
+  configuration changed. Update `docs/product-brief.md` when a change alters what it describes.
 - After a large change, record whether the graphify graph needs a rebuild (section 6.3).
 - Commit in small steps with conventional subjects, as in the existing history:
   `feat(tutor): …`, `fix(client): …`, `docs: …`. Do not add a `Co-Authored-By` trailer.
