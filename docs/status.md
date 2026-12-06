@@ -2,7 +2,7 @@
 
 Cập nhật gần nhất: **05/12/2026**, `demo` hết Đợt 21. `demo` là nhánh làm việc chính (quy tắc: [agent-rules](agent-rules.md) mục 1); nhánh ngắn hạn chỉ dùng khi nhiều agent làm song song rồi gộp lại.
 
-Tài liệu liên quan: [hồ sơ sản phẩm cho báo cáo](product-brief.md), [README](../README.md), [kiến trúc](architecture.md), [phát triển](development.md), [triển khai](deployment.md). Nhật ký kiểm chứng chi tiết của từng đợt (tên IPA, IP, số đo từng lệnh) nằm trong lịch sử git của file này trước 05/12/2026.
+Tài liệu liên quan: [hồ sơ sản phẩm cho báo cáo](product-brief.md), [bản thảo báo cáo Chương 2–5](thesis-draft.md), [README](../README.md), [kiến trúc](architecture.md), [phát triển](development.md), [triển khai](deployment.md). Nhật ký kiểm chứng chi tiết của từng đợt (tên IPA, IP, số đo từng lệnh) nằm trong lịch sử git của file này trước 05/12/2026.
 
 **Sơ đồ Archify** (không đưa vào git): `archify/` ở checkout chính, dựng 05/12/2026 bằng Archify 3.3.4; chỉ giữ bốn file kết quả — `studysnap-runtime-architecture.html`, `studysnap-database-erd.html` (sinh từ `schema.prisma`), `studysnap-db-dataflow.html`, `studysnap-user-journey.html`. Bản cũ, thư mục candidate và file trung gian đã xoá 06/12/2026; sau khi đổi Prisma schema, dựng lại bằng skill `archify` từ đầu.
 

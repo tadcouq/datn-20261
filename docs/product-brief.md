@@ -165,8 +165,9 @@ Mỗi mục ghi màn hình/đường dẫn chính để tra mã. "Đợt" là đ
 ### 5.6 Ôn tập
 - Phiên ôn tối đa 10 thẻ: đọc câu hỏi → chọn **mức chắc chắn 1–5** → chờ tối thiểu 3 giây → lật thẻ → tự chấm
   **Nhớ / Mơ hồ / Quên** → xem nguồn (slide).
-- Lịch giãn cách mặc định 1/3/7/14 ngày (tuỳ chỉnh được); nhớ chắc (tự tin 4–5) thì giãn nhanh hơn; quên thì
-  về đầu. Lọc theo môn; **"Ôn trước hạn để luyện thi"** (không ghi vào lịch); dòng nhắc ngày thi và số thẻ
+- Lịch giãn cách mặc định 1/3/7/14 ngày (tuỳ chỉnh được), sau đó nhân đôi tới 365 ngày; nhớ thì lên một bậc;
+  mơ hồ thì ôn lại sau khoảng đầu (tụt một bậc nếu đã tự tin 4–5); quên thì về đầu, và nếu đã tự tin 4–5 thì quay
+  lại sau 12 giờ (`client/src/domain/card-review.ts`). Lọc theo môn; **"Ôn trước hạn để luyện thi"** (không ghi vào lịch); dòng nhắc ngày thi và số thẻ
   chưa vững.
 - **Offline-first**: lịch tính trên máy, ghi nhật ký + outbox SQLite, đồng bộ `POST /reviews/sync` khi có mạng.
   Nhắc ôn bằng thông báo cục bộ; widget iOS hiện số việc đến hạn.
