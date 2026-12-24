@@ -1,5 +1,3 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
-
 # StudySnap
 
 Ứng dụng iPhone-first để chụp, tổ chức và ôn tập nội dung giảng đường, chạy trên máy chủ tự host. Monorepo pnpm:
